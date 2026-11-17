@@ -48,7 +48,7 @@ cgap-branchless = { path = "crates/cgap-branchless", version = "26.11.5", defaul
 
 [workspace.package]
 license-file = "LICENSE.md"
-version = "26.11.5"
+version = "26.11.17"
 edition = "2021"
 # MSRV-02 (DOD-01 F2): workspace-scope MSRV. Matches crates/cli's declared
 # 1.85 (edition-2021-era stable features). Members opt in via

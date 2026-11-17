@@ -3,7 +3,7 @@ name = "journal-export"
 # Lane-12 std host crate: sealed-journal -> IPC1 windows -> parquet export.
 # Standalone [workspace] (root manifest member list is NOT lane-12's file —
 # crates/cli precedent). publish=false: internal court surface.
-version = "26.11.5"
+version = "26.11.17"
 edition = "2021"
 rust-version = "1.85"
 license-file = "../../LICENSE.md"
