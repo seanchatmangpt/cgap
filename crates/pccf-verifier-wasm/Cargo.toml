@@ -1,0 +1,34 @@
+[package]
+name = "pccf-verifier-wasm"
+rust-version = "1.85"
+version = "26.11.19"
+edition = "2021"
+description = "Browser/edge verifier for the 736-byte PCCf hot envelope. Zero logic deps; wasm-bindgen only at the JS boundary. Target artifact <250 KB. NOT graphlaw.wasm."
+license-file = "../../LICENSE.md"
+publish = false
+repository = "https://github.com/seanchatmangpt/cgap"
+authors = ["Sean Chatman <info@chatmangpt.com>"]
+categories = ["no-std", "wasm"]
+keywords = ["pccf", "ocel", "wasm", "verifier"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Standalone workspace (cgap-ocel2 / wasm-footprint pattern): NOT a root
+# workspace member. Keeps the size fence away from frozen-duckdb / arrow /
+# parquet path deps that live in cgap-ocel2.
+[workspace]
+
+[dependencies]
+# Boundary only. Verifier logic in src/envelope.rs has zero crate deps.
+wasm-bindgen = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
