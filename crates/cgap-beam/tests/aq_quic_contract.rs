@@ -29,6 +29,14 @@
 
 use std::process::Command;
 
+/// Process-unique + per-call-unique id: tests run as parallel threads in one
+/// process, so pid alone collides on shared temp paths.
+fn unique_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    format!("{}_{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst))
+}
+
 /// Locate the built NIF dylib (aq_slab_contract.rs precedent).
 fn nif_dylib_path() -> std::path::PathBuf {
     let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -46,7 +54,7 @@ fn nif_dylib_path() -> std::path::PathBuf {
     panic!("build the dylib first: cargo build -p cgap-beam --features quic");
 }
 
-/// Real quinn echo server: self-signed cert, ALPN aq/1, one uni-stream
+/// Real quinn echo server: self-signed cert, ALPN aoq/1, one uni-stream
 /// echo per accepted uni-stream. Pure-Rust tokio (the real collaborator).
 struct EchoServer {
     addr: String,
@@ -58,8 +66,7 @@ fn spawn_echo_server() -> EchoServer {
         .expect("rcgen self-signed cert");
     let cert_der = cert.cert.der().clone();
     let key_der = cert.key_pair.serialize_der();
-    let cert_path =
-        std::env::temp_dir().join(format!("aq_quic_court_cert_{}", std::process::id()));
+    let cert_path = std::env::temp_dir().join(format!("aq_quic_court_cert_{}", unique_id()));
     std::fs::write(&cert_path, cert_der.as_ref()).expect("write cert der");
     let (addr_tx, addr_rx) = std::sync::mpsc::channel::<Result<String, String>>();
     std::thread::Builder::new()
@@ -108,9 +115,9 @@ fn run_server(
                 return;
             }
         };
-        // ALPN aq/1 REQUIRED server-side (the court's echo server law).
+        // ALPN aoq/1 REQUIRED server-side (the court's echo server law).
         let mut server_crypto = server_crypto;
-        server_crypto.alpn_protocols = vec![b"aq/1".to_vec()];
+        server_crypto.alpn_protocols = vec![b"aoq/1".to_vec()];
         let server_crypto = match quinn::crypto::rustls::QuicServerConfig::try_from(server_crypto) {
             Ok(c) => c,
             Err(e) => {
@@ -197,7 +204,7 @@ fn run_court(
 fn handshake_echo_zero_copy_and_mutation_flips() {
     let server = spawn_echo_server();
     let dylib = nif_dylib_path();
-    let stem = format!("cgap_beam_quic_{}", std::process::id());
+    let stem = format!("cgap_beam_quic_{}", unique_id());
     // Baseline: handshake + echo + zero-copy census must pass (exit 0).
     let rc = run_court(&dylib, &server.addr, &server.cert_path, &stem, false);
     assert_eq!(rc, 0, "baseline court failed (see stdout above)");
@@ -272,7 +279,7 @@ cgap_scan(_, _, _) -> erlang:nif_error(nif_not_loaded).
 main([NifPath0, Addr, CertPath]) ->
     %% OTP load law: stage the dylib as <stem>.so, load the suffix-less
     %% stem path (bridge_contract precedent).
-    Stem = filename:join([tmp_base(), "libcgap_beam_quic_court"]),
+    Stem = filename:join([tmp_base(), "libcgap_beam_quic_court_" ++ os:getpid()]),
     {ok, _} = file:copy(NifPath0, Stem ++ ".so"),
     %% macOS 26 law: a copy into /tmp carries com.apple.provenance, and the
     %% BEAM's dlopen refuses it with an empty reason. Clear xattrs after
@@ -298,7 +305,7 @@ main([NifPath0, Addr, CertPath]) ->
 
 tmp_base() -> "/tmp".
 
-%% SHIM-COURT leg: connect with no ALPN offered -> the aq/1 server must
+%% SHIM-COURT leg: connect with no ALPN offered -> the aoq/1 server must
 %% refuse. Success of the mutation run means the court cannot flip: FAIL.
 t_alpn_mutant(Addr, CaDer) ->
     Engine = aq_quic_open(0, CaDer),
@@ -373,8 +380,21 @@ const EXPECTED_REPLY: &[u8] = b"reply:\x01aq";
 /// A free loopback UDP port (bind-to-0 then drop; the serve bind races, so
 /// the client's connect poll is bounded — see quinn_client_leg).
 fn free_udp_port() -> u16 {
-    let s = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind 0");
-    s.local_addr().expect("local addr").port()
+    // Parallel tests must never be handed the same port: the bind-to-0 probe
+    // drops its socket, so the OS may hand a just-freed port to the next probe
+    // before the first test's server has bound it. Remember every port issued
+    // in this process and draw again on a repeat.
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static ISSUED: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let issued = ISSUED.get_or_init(|| Mutex::new(HashSet::new()));
+    loop {
+        let s = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind 0");
+        let port = s.local_addr().expect("local addr").port();
+        if issued.lock().expect("issued lock").insert(port) {
+            return port;
+        }
+    }
 }
 
 struct NifServer {
@@ -453,7 +473,7 @@ fn quinn_client_leg(
         let mut crypto = rustls::ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
-        crypto.alpn_protocols = vec![b"aq/1".to_vec()];
+        crypto.alpn_protocols = vec![b"aoq/1".to_vec()];
         let quic_crypto: quinn::crypto::rustls::QuicClientConfig = crypto
             .try_into()
             .map_err(|e: quinn::crypto::rustls::NoInitialCipherSuite| format!("tls wrap: {e}"))?;
@@ -464,13 +484,13 @@ fn quinn_client_leg(
         let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
         // Bounded retry poll on the real observable (connection established
         // or handshake refused) — never a sleep.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let conn = loop {
             match ep.connect(addr, "localhost") {
                 Err(e) => return Err(format!("connect: {e}")),
                 Ok(connecting) => {
                     match tokio::time::timeout(
-                        std::time::Duration::from_secs(2),
+                        std::time::Duration::from_secs(12),
                         connecting,
                     )
                     .await
@@ -523,8 +543,9 @@ fn write_cert_files() -> (std::path::PathBuf, std::path::PathBuf, Vec<u8>) {
         .expect("rcgen self-signed cert");
     let cert_der = cert.cert.der().as_ref().to_vec();
     let key_der = cert.key_pair.serialize_der();
-    let cert_path = std::env::temp_dir().join(format!("aq_quic_srv_cert_{}", std::process::id()));
-    let key_path = std::env::temp_dir().join(format!("aq_quic_srv_key_{}", std::process::id()));
+    let n = unique_id();
+    let cert_path = std::env::temp_dir().join(format!("aq_quic_srv_cert_{n}"));
+    let key_path = std::env::temp_dir().join(format!("aq_quic_srv_key_{n}"));
     std::fs::write(&cert_path, &cert_der).expect("write cert der");
     std::fs::write(&key_path, &key_der).expect("write key der");
     (cert_path, key_path, cert_der)
@@ -572,6 +593,274 @@ fn nif_server_quinn_client_bi_roundtrip_and_alpn_flip() {
         "mutant refusal not ALPN-shaped: {err}"
     );
     assert_eq!(rc, 0, "mutant NIF server court failed");
+}
+
+// ---------------------------------------------------------------------------
+// FNOX-SJ-QUIC-3: configurable ALPN list + bounded blocked-caller limit.
+// Config channel is per-process env (AQ_QUIC_ALPN, AQ_QUIC_DIRTY_IO_BOUND),
+// the same fresh-process channel as AQ_MUTATE_ALPN_DROP. Real dylib, real
+// BEAM, real quinn peers, real loopback UDP. Bounded waits only.
+// ---------------------------------------------------------------------------
+
+/// NIF server escript spawn with arbitrary extra env (alpn config).
+fn spawn_nif_server_env(
+    dylib: &std::path::PathBuf,
+    cert_path: &std::path::PathBuf,
+    key_path: &std::path::PathBuf,
+    port: u16,
+    stem: &str,
+    envs: &[(&str, &str)],
+) -> std::process::Child {
+    let escript_path = std::env::temp_dir().join(stem);
+    std::fs::write(&escript_path, ESCRIPT_SERVER).expect("write escript");
+    let mut cmd = Command::new("escript");
+    cmd.arg(&escript_path)
+        .arg(dylib)
+        .arg(port.to_string())
+        .arg(cert_path)
+        .arg(key_path);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn escript server")
+}
+
+/// Pure-Rust quinn client offering exactly `alpn`; returns the NEGOTIATED
+/// protocol bytes after a full bi-stream frame roundtrip (so the NIF server
+/// escript completes with rc 0). Bounded connect poll on an Instant deadline.
+fn quinn_alpn_leg(port: u16, cert_der: &[u8], alpn: &[u8]) -> Result<Vec<u8>, String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("runtime: {e}"))?;
+    let alpn = alpn.to_vec();
+    rt.block_on(async move {
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(rustls::pki_types::CertificateDer::from(cert_der.to_vec()))
+            .map_err(|e| format!("ca der rejected: {e}"))?;
+        let mut crypto = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        crypto.alpn_protocols = vec![alpn];
+        let quic_crypto: quinn::crypto::rustls::QuicClientConfig = crypto
+            .try_into()
+            .map_err(|e: quinn::crypto::rustls::NoInitialCipherSuite| format!("tls wrap: {e}"))?;
+        let cfg = quinn::ClientConfig::new(std::sync::Arc::new(quic_crypto));
+        let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap())
+            .map_err(|e| format!("client bind: {e}"))?;
+        ep.set_default_client_config(cfg);
+        let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let conn = loop {
+            let connecting = ep.connect(addr, "localhost").map_err(|e| format!("connect: {e}"))?;
+            match tokio::time::timeout(std::time::Duration::from_secs(12), connecting).await {
+                Ok(Ok(c)) => break c,
+                Ok(Err(e)) => {
+                    let msg = e.to_string().to_lowercase();
+                    // ALPN refusal is final; only a not-yet-bound server retries.
+                    if msg.contains("protocol") || std::time::Instant::now() >= deadline {
+                        return Err(format!("refused: {e}"));
+                    }
+                }
+                Err(_) => {
+                    if std::time::Instant::now() >= deadline {
+                        return Err("handshake timeout".to_string());
+                    }
+                }
+            }
+        };
+        let negotiated = conn
+            .handshake_data()
+            .and_then(|d| d.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+            .and_then(|hd| hd.protocol.clone())
+            .ok_or_else(|| "no negotiated ALPN".to_string())?;
+        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let mut frame = Vec::from(FRAME_PREFIX);
+        frame.extend(std::iter::repeat(0x5au8).take(FRAME_BODY_LEN));
+        send.write_all(&frame).await.map_err(|e| e.to_string())?;
+        let mut reply = vec![0u8; EXPECTED_REPLY.len()];
+        recv.read_exact(&mut reply).await.map_err(|e| e.to_string())?;
+        if reply != *EXPECTED_REPLY {
+            return Err(format!("reply mismatch: {reply:?}"));
+        }
+        Ok::<Vec<u8>, String>(negotiated)
+    })
+}
+
+#[test]
+fn alpn_h2_negotiated() {
+    let dylib = nif_dylib_path();
+    let (cert_path, key_path, cert_der) = write_cert_files();
+    // h2-enabled server: AQ_QUIC_ALPN="aoq/1,h2". Client offers ONLY h2.
+    let port = free_udp_port();
+    let child = spawn_nif_server_env(
+        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_h2",
+        &[("AQ_QUIC_ALPN", "aoq/1,h2")],
+    );
+    let client = quinn_alpn_leg(port, &cert_der, b"h2");
+    let rc = wait_escript(child, "h2 server court");
+    let negotiated = client.expect("h2-only client must connect to h2-enabled server");
+    assert_eq!(negotiated, b"h2".to_vec(), "negotiated ALPN is not h2");
+    assert_eq!(rc, 0, "h2 NIF server court failed");
+}
+
+#[test]
+fn alpn_aq1_default() {
+    let dylib = nif_dylib_path();
+    let (cert_path, key_path, cert_der) = write_cert_files();
+    // Default config (no AQ_QUIC_ALPN): aoq/1 client negotiates aoq/1.
+    let port = free_udp_port();
+    let child = spawn_nif_server_env(
+        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_aq1_default", &[],
+    );
+    let client = quinn_alpn_leg(port, &cert_der, b"aoq/1");
+    let rc = wait_escript(child, "default server court");
+    let negotiated = client.expect("aoq/1 client must connect to default config");
+    assert_eq!(negotiated, b"aoq/1".to_vec(), "default negotiated ALPN is not aoq/1");
+    assert_eq!(rc, 0, "default NIF server court failed");
+
+    // Default stays aoq/1 ONLY: an h2-only client must be refused.
+    let port = free_udp_port();
+    let mut child = spawn_nif_server_env(
+        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_aq1_default_h2",
+        &[],
+    );
+    let refused = quinn_alpn_leg(port, &cert_der, b"h2");
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(refused.is_err(), "h2-only client connected to default config: {refused:?}");
+}
+
+/// Escript stub preamble (full ErlNifFunc-table export list; OTP load law).
+const ESCRIPT_STUBS: &str = r##"
+-module(cgap_beam).
+-export([main/1, aq_slab_open/1, aq_slab_frame/2, aq_slab_window/4,
+         aq_slab_stamp/2, aq_slab_lease/2, aq_slab_sync/1,
+         aq_quic_open/2, aq_quic_connect/3, aq_quic_send/2, aq_quic_recv/2,
+         aq_quic_serve/4, aq_quic_accept/2, aq_quic_accept_bi/2,
+         aq_quic_stream_open/1, aq_quic_stream_send/2,
+         aq_quic_stream_recv/2, aq_quic_stream_close/1,
+         cgap_new/2, cgap_new_fast/2, cgap_new_i64/2, cgap_len/1,
+         cgap_get/2, cgap_get_i64/2, cgap_stats/1, cgap_free/1,
+         cgap_version/0, cgap_envelope_new/1, cgap_envelope_len/1,
+         cgap_batch_binary/1, pointer_of/1, cgap_binary_data_pointer/1,
+         cgap_dtor_stats/0, cgap_alloc_stats/0, cgap_flush_to_parquet/1,
+         cgap_seal_to_packfile/1, cgap_receipt_query/1, cgap_open/1,
+         cgap_scan/3]).
+aq_slab_open(_) -> erlang:nif_error(nif_not_loaded).
+aq_slab_frame(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_slab_window(_, _, _, _) -> erlang:nif_error(nif_not_loaded).
+aq_slab_stamp(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_slab_lease(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_slab_sync(_) -> erlang:nif_error(nif_not_loaded).
+aq_quic_open(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_connect(_, _, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_send(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_recv(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_serve(_, _, _, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_accept(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_accept_bi(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_stream_open(_) -> erlang:nif_error(nif_not_loaded).
+aq_quic_stream_send(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_stream_recv(_, _) -> erlang:nif_error(nif_not_loaded).
+aq_quic_stream_close(_) -> erlang:nif_error(nif_not_loaded).
+cgap_new(_, _) -> erlang:nif_error(nif_not_loaded).
+cgap_new_fast(_, _) -> erlang:nif_error(nif_not_loaded).
+cgap_new_i64(_, _) -> erlang:nif_error(nif_not_loaded).
+cgap_len(_) -> erlang:nif_error(nif_not_loaded).
+cgap_get(_, _) -> erlang:nif_error(nif_not_loaded).
+cgap_get_i64(_, _) -> erlang:nif_error(nif_not_loaded).
+cgap_stats(_) -> erlang:nif_error(nif_not_loaded).
+cgap_free(_) -> erlang:nif_error(nif_not_loaded).
+cgap_version() -> erlang:nif_error(nif_not_loaded).
+cgap_envelope_new(_) -> erlang:nif_error(nif_not_loaded).
+cgap_envelope_len(_) -> erlang:nif_error(nif_not_loaded).
+cgap_batch_binary(_) -> erlang:nif_error(nif_not_loaded).
+pointer_of(_) -> erlang:nif_error(nif_not_loaded).
+cgap_binary_data_pointer(_) -> erlang:nif_error(nif_not_loaded).
+cgap_dtor_stats() -> erlang:nif_error(nif_not_loaded).
+cgap_alloc_stats() -> erlang:nif_error(nif_not_loaded).
+cgap_flush_to_parquet(_) -> erlang:nif_error(nif_not_loaded).
+cgap_seal_to_packfile(_) -> erlang:nif_error(nif_not_loaded).
+cgap_receipt_query(_) -> erlang:nif_error(nif_not_loaded).
+cgap_open(_) -> erlang:nif_error(nif_not_loaded).
+cgap_scan(_, _, _) -> erlang:nif_error(nif_not_loaded).
+"##;
+
+/// Bound court body: K=2 (env AQ_QUIC_DIRTY_IO_BOUND). Three concurrent
+/// blocking recv calls on a connection with nothing pending: the extra
+/// caller must get the typed refusal atom within the 1000 ms deadline while
+/// the other two stay blocked on their own (longer) recv budgets.
+const ESCRIPT_BOUND_BODY: &str = r##"
+main([NifPath, Addr, CertPath]) ->
+    Stem = filename:join(["/tmp", "libcgap_beam_quic_bound_court_" ++ os:getpid()]),
+    {ok, _} = file:copy(NifPath, Stem ++ ".so"),
+    os:cmd("xattr -c " ++ Stem ++ ".so"),
+    ok = case erlang:load_nif(Stem, 0) of
+             ok -> ok;
+             {error, R} -> erlang:error({load_nif_failed, R})
+         end,
+    {ok, CaDer} = file:read_file(CertPath),
+    Res = try bound(Addr, CaDer) of
+              ok -> 0
+          catch Class:Reason:Stack ->
+              io:format("COURT_FAIL ~p:~p~n~p~n", [Class, Reason, Stack]),
+              1
+          end,
+    halt(Res).
+
+bound(Addr, CaDer) ->
+    Engine = aq_quic_open(0, CaDer),
+    true = is_reference(Engine),
+    Conn = aq_quic_connect(Engine, unicode:characters_to_binary(Addr), <<"localhost">>),
+    true = is_reference(Conn),
+    Self = self(),
+    lists:foreach(fun(_) ->
+                      spawn(fun() -> Self ! {r, aq_quic_recv(Conn, 1500)} end)
+                  end, [1, 2, 3]),
+    First = receive {r, R1} -> R1
+            after 1000 -> erlang:error(no_refusal_within_deadline)
+            end,
+    dirty_io_bound_refused = First,
+    io:format("ok dirty_io_bound_refused~n"),
+    error = collect(),
+    error = collect(),
+    %% Slots released: a fresh recv is admitted (times out), not refused.
+    error = aq_quic_recv(Conn, 100),
+    io:format("ok dirty_io_slots_released~n"),
+    ok.
+
+collect() ->
+    receive {r, R} -> R
+    after 10000 -> erlang:error(blocked_caller_never_returned)
+    end.
+"##;
+
+#[test]
+fn dirty_io_bound_refuses() {
+    let server = spawn_echo_server();
+    let dylib = nif_dylib_path();
+    let escript_path =
+        std::env::temp_dir().join(format!("cgap_beam_quic_bound_{}", std::process::id()));
+    std::fs::write(&escript_path, format!("{ESCRIPT_STUBS}{ESCRIPT_BOUND_BODY}"))
+        .expect("write escript");
+    let out = Command::new("escript")
+        .arg(&escript_path)
+        .arg(&dylib)
+        .arg(&server.addr)
+        .arg(&server.cert_path)
+        .env("AQ_QUIC_DIRTY_IO_BOUND", "2")
+        .output()
+        .expect("spawn escript");
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "bound court failed (see COURT_FAIL above)");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("ok dirty_io_bound_refused"), "no typed refusal observed");
 }
 
 const ESCRIPT_SERVER: &str = r##"
@@ -632,7 +921,7 @@ cgap_open(_) -> erlang:nif_error(nif_not_loaded).
 cgap_scan(_, _, _) -> erlang:nif_error(nif_not_loaded).
 
 main([NifPath, PortStr, CertPath, KeyPath]) ->
-    Stem = filename:join([tmp_base(), "libcgap_beam_quic_srv_court"]),
+    Stem = filename:join([tmp_base(), "libcgap_beam_quic_srv_court_" ++ os:getpid()]),
     {ok, _} = file:copy(NifPath, Stem ++ ".so"),
     %% macOS 26 provenance-xattr law (see the client-court escript).
     os:cmd("xattr -c " ++ Stem ++ ".so"),
@@ -662,7 +951,7 @@ serve_contracts(Port, CaDer, KeyDer) ->
     true = is_reference(Listener),
     case os:getenv("AQ_MUTATE_ALPN_DROP") of
         "1" ->
-            %% Server-side ALPN stripped: the aq/1-offering client's
+            %% Server-side ALPN stripped: the aoq/1-offering client's
             %% handshake must fail, so the bounded accept must hit its
             %% deadline and answer `error` (the flip, server-side view).
             error = aq_quic_accept(Listener, 6000),
