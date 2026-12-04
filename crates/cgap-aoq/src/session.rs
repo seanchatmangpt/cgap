@@ -30,6 +30,7 @@ use crate::aead::{self, Nonce96, TAG_LEN};
 use crate::codec;
 use crate::error::AoqError;
 use crate::header::AoqHeader;
+use crate::pin_table::PinTable;
 
 /// ML-KEM-768 encapsulation key width (const-pinned).
 pub const EK_BYTES: usize = 1184;
@@ -139,6 +140,9 @@ pub enum SessionError {
     /// receive side opens under `recv_key` with the covered span as AAD;
     /// ciphertext-byte and AAD-byte tamper both land here).
     AeadMismatch,
+    /// Peer fingerprint refused by the configured pin table (identity pin
+    /// mismatch or table full); the session is unchanged.
+    PinRefused,
 }
 
 impl From<AoqError> for SessionError {
@@ -172,6 +176,7 @@ impl core::fmt::Display for SessionError {
             Self::SessionClosed => f.write_str("session closed"),
             Self::KemRefused { op } => write!(f, "kem refused op {op}"),
             Self::AeadMismatch => f.write_str("aead open mismatch"),
+            Self::PinRefused => f.write_str("peer pin refused"),
         }
     }
 }
@@ -368,6 +373,8 @@ pub struct Session<'k, K: KemSeam> {
     /// Injected randomness seam (reserved for upstream key/entropy
     /// injection; the wire nonce is deterministic epoch/ordinal/seq).
     rng: &'k dyn RandomnessSeam,
+    /// Optional peer identity pin table; `None` = no pin check.
+    pins: Option<&'k mut PinTable>,
 }
 
 impl<'k, K: KemSeam> Session<'k, K> {
@@ -404,7 +411,17 @@ impl<'k, K: KemSeam> Session<'k, K> {
             send_key: [0u8; 32],
             recv_key: [0u8; 32],
             rng,
+            pins: None,
         }
+    }
+
+    /// Configure a peer identity pin table: at handshake completion the
+    /// session fingerprint is verified against it under the peer's header
+    /// `key_id`; a mismatch refuses with [`SessionError::PinRefused`].
+    #[must_use]
+    pub fn with_pin_table(mut self, pins: &'k mut PinTable) -> Self {
+        self.pins = Some(pins);
+        self
     }
 
     /// Current state.
@@ -566,6 +583,14 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 }
                 if frame.payload[CT_BYTES..FINISH_BODY_BYTES] != want[..] {
                     return Err(SessionError::ConfirmMismatch);
+                }
+                // Pin check last: refusal leaves the session unchanged.
+                if self.pins.is_some() {
+                    let fp = self.fingerprint_checked()?;
+                    if let Some(pins) = self.pins.as_mut() {
+                        pins.verify(frame.header.key_id, fp)
+                            .map_err(|_| SessionError::PinRefused)?;
+                    }
                 }
                 self.advance();
                 self.state = SessionState::Established;

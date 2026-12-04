@@ -107,7 +107,8 @@ fn clamp16(n: usize) -> u16 {
 ///   a w64-span window is the shortest lawful verified window)
 /// - pad bytes nonzero outside the body_len/tag law region:
 ///   [`AoqError::ReservedNotZero`]
-/// - tag absent (all zero): [`AoqError::DigestMismatch { expected: 0, got: 0 }`]
+/// - tag absent (all zero) or mismatched: [`AoqError::DigestMismatch { expected: 0, got: 0 }`]
+///   (zeros in both cases: no tag bytes leak)
 ///   (absent-vs-mismatch collapse; cgap-arrow's `IpcError::TagMissing`
 ///   carries the finer class on that surface)
 ///
@@ -178,14 +179,10 @@ pub fn verify_window(
         });
     }
     if !ct_eq(&tag, expected_tag) {
+        // No tag bytes leak: mismatch carries zeros, like the absent case.
         return Err(AoqError::DigestMismatch {
-            expected: u32::from_le_bytes([
-                expected_tag[0],
-                expected_tag[1],
-                expected_tag[2],
-                expected_tag[3],
-            ]),
-            got: u32::from_le_bytes([tag[0], tag[1], tag[2], tag[3]]),
+            expected: 0,
+            got: 0,
         });
     }
     // 9: full window law — body pad zero, EOS present (classification

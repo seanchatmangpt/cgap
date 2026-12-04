@@ -359,7 +359,8 @@ mod imp {
             // AEAD open refused: an authenticity failure (P2 M1 typed landing).
             | SessionError::AeadMismatch
             // Confirm-tag law (v3): authenticity failure, same frozen band.
-            | SessionError::ConfirmMismatch => AOQ_STATUS_DIGEST_MISMATCH,
+            | SessionError::ConfirmMismatch
+        | SessionError::PinRefused => AOQ_STATUS_DIGEST_MISMATCH,
             SessionError::RekeyRequired { .. } => AOQ_STATUS_BUSY,
             SessionError::SessionClosed => AOQ_STATUS_EPOCH_RETIRED,
             SessionError::Wire(AoqError::HeaderTooShort { .. })
