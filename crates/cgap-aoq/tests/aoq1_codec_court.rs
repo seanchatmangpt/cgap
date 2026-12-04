@@ -138,7 +138,7 @@ fn error_class_codes_are_stable() {
 fn kem_aead_seams_refuse_loudly() {
     // R-K1 law: cgap-aoq hosts seams only; every call is a typed refusal.
     assert!(matches!(
-        cgap_aoq::kem::encapsulate(0xBEEF, &[0u8; 32]),
+        cgap_aoq::kem::encapsulate_with_entropy(0xBEEF, &[0u8; 32], &[0u8; 32]),
         Err(AoqError::KemKernelNotAdmitted { kernel_id: 0xBEEF })
     ));
     assert!(matches!(
