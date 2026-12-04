@@ -131,7 +131,8 @@ pub enum SessionError {
     RekeyRequired { used: u32, budget: u32 },
     /// Session is Closed; nothing is lawful.
     SessionClosed,
-    /// KEM seam refused the operation (`op`: 0 encapsulate, 1 decapsulate).
+    /// KEM seam refused the operation (`op`: 0 encapsulate, 1 decapsulate,
+    /// 2 kdf: the infallible `kdf` returned the all-zero REFUSED sentinel).
     KemRefused { op: u8 },
     /// Authenticated open refused: tag/AAD/ct diverged under the session
     /// direction key (v3 wire law, Stage 2, 2026-11-04 — wired: the
@@ -299,6 +300,19 @@ pub fn parse_frame(buf: &[u8]) -> Result<Frame<'_>, SessionError> {
     })
 }
 
+/// Reject the all-zero REFUSED sentinel an infallible `KemSeam::kdf` returns
+/// on refusal (a lawful 256-bit digest is all-zero with probability 2^-256).
+///
+/// # Errors
+/// [`SessionError::KemRefused`] `{ op: 2 }` on the sentinel.
+fn kdf_checked(d: [u8; 32]) -> Result<[u8; 32], SessionError> {
+    if d == [0u8; 32] {
+        Err(SessionError::KemRefused { op: 2 })
+    } else {
+        Ok(d)
+    }
+}
+
 /// Two-round KDF: `round2 = H(ctx ‖ H(ctx ‖ ss) ‖ ek)`.
 #[must_use]
 pub fn derive<K: KemSeam>(kem: &K, ctx: &[u8], ss: &[u8; SS_BYTES], ek: &[u8]) -> [u8; 32] {
@@ -443,8 +457,11 @@ impl<'k, K: KemSeam> Session<'k, K> {
 
     /// Canonical fingerprint of the full session state — the byte-identity
     /// witness for no-mutation-on-refusal courts.
-    #[must_use]
-    pub fn fingerprint(&self) -> [u8; 32] {
+    ///
+    /// # Errors
+    /// [`SessionError::KemRefused`] `{ op: 2 }` when the kdf returned the
+    /// all-zero REFUSED sentinel.
+    pub fn fingerprint_checked(&self) -> Result<[u8; 32], SessionError> {
         let mut s_le = [0u8; 1];
         s_le[0] = self.state.id();
         let mut e_le = [0u8; 2];
@@ -455,7 +472,7 @@ impl<'k, K: KemSeam> Session<'k, K> {
         o_le.copy_from_slice(&self.ordinal.to_le_bytes());
         let mut b_le = [0u8; 4];
         b_le.copy_from_slice(&self.budget_used.to_le_bytes());
-        self.kem.kdf(&[
+        kdf_checked(self.kem.kdf(&[
             b"cgap-aoq/fp/2",
             &s_le,
             &e_le,
@@ -466,7 +483,15 @@ impl<'k, K: KemSeam> Session<'k, K> {
             &self.pending_ct,
             &self.send_key,
             &self.recv_key,
-        ])
+        ]))
+    }
+
+    /// Infallible fingerprint view: a kdf refusal surfaces as the all-zero
+    /// REFUSED sentinel (never a valid digest); use
+    /// [`Session::fingerprint_checked`] to receive the typed refusal.
+    #[must_use]
+    pub fn fingerprint(&self) -> [u8; 32] {
+        self.fingerprint_checked().unwrap_or([0u8; 32])
     }
 
     /// Advance the machine by one frame. The full 4x5 (state, kind) table
@@ -502,15 +527,18 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 let mut ek = [0u8; EK_BYTES];
                 ek.copy_from_slice(frame.payload[..EK_BYTES].as_ref());
                 let (ct, ss) = self.kem.encapsulate(&ek)?;
-                self.transcript = transcript_tag(self.kem, &ek, &ss, self.epoch);
+                let transcript = kdf_checked(transcript_tag(self.kem, &ek, &ss, self.epoch))?;
                 // Direction-split traffic keys from the handshake master:
                 // derive(CTX_HANDSHAKE, ss, ek), then keyed split via the
                 // const CTX_SEND/CTX_RECV contexts (lawful order: the
                 // contexts bind the direction; swapping them at either
                 // site flips the direction-separation court).
-                let hs_master = derive(self.kem, CTX_HANDSHAKE, &ss, &ek);
-                self.send_key = self.kem.kdf(&[CTX_SEND, &hs_master]);
-                self.recv_key = self.kem.kdf(&[CTX_RECV, &hs_master]);
+                let hs_master = kdf_checked(derive(self.kem, CTX_HANDSHAKE, &ss, &ek))?;
+                let send_key = kdf_checked(self.kem.kdf(&[CTX_SEND, &hs_master]))?;
+                let recv_key = kdf_checked(self.kem.kdf(&[CTX_RECV, &hs_master]))?;
+                self.transcript = transcript;
+                self.send_key = send_key;
+                self.recv_key = recv_key;
                 self.pending_ct = ct;
                 self.advance();
                 self.state = SessionState::HandshakeWait;
@@ -532,6 +560,10 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 // recv_key ‖ transcript ‖ ct_echo; verify before any
                 // mutation (law 4).
                 let want = confirm_tag(self.kem, &self.recv_key, &self.transcript, &echo);
+                if want == [0u8; FINISH_TAG_BYTES] {
+                    // REFUSED sentinel: never comparable to a wire tag.
+                    return Err(SessionError::KemRefused { op: 2 });
+                }
                 if frame.payload[CT_BYTES..FINISH_BODY_BYTES] != want[..] {
                     return Err(SessionError::ConfirmMismatch);
                 }
@@ -562,10 +594,13 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 // fresh transcript binding the new ek. The rekey keys are
                 // STORED (P2 M1 fix: the prior code derived into a local and
                 // dropped it — the traffic keys never rotated).
-                let rk_master = derive(self.kem, CTX_REKEY, &ss, &ek);
-                self.send_key = self.kem.kdf(&[CTX_SEND, &rk_master]);
-                self.recv_key = self.kem.kdf(&[CTX_RECV, &rk_master]);
-                self.transcript = self.kem.kdf(&[CTX_TRANSCRIPT, &rk_master, &ek]);
+                let rk_master = kdf_checked(derive(self.kem, CTX_REKEY, &ss, &ek))?;
+                let send_key = kdf_checked(self.kem.kdf(&[CTX_SEND, &rk_master]))?;
+                let recv_key = kdf_checked(self.kem.kdf(&[CTX_RECV, &rk_master]))?;
+                let transcript = kdf_checked(self.kem.kdf(&[CTX_TRANSCRIPT, &rk_master, &ek]))?;
+                self.send_key = send_key;
+                self.recv_key = recv_key;
+                self.transcript = transcript;
                 self.pending_ct = ct;
                 self.budget_used = 0;
                 self.advance();

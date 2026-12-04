@@ -158,7 +158,7 @@ mod imp {
     /// `body_len` words refuse instead of allocating).
     const MAX_BODY: usize = 1 << 20;
     /// Metadata span for alignment-64 AOQ1 windows (`meta_span_for(64)`).
-    const META_SPAN: usize = 120;
+    const META_SPAN: usize = cgap_aoq::verify::META_SPAN_W64 as usize;
 
     // ---------------------------------------------------------------------------
     // Request leg: read one AOQ1 window (typed read faults)
@@ -345,6 +345,8 @@ mod imp {
             // authenticity failure -> same frozen digest-mismatch status.
             | SessionError::Wire(AoqError::AeadMismatch)
             | SessionError::Wire(AoqError::ReservedNotZero)
+            | SessionError::Wire(AoqError::ReservedNonZero)
+            | SessionError::Wire(AoqError::UnknownMode(_))
             | SessionError::UnknownFrameKind { .. }
             | SessionError::TranscriptMismatch => AOQ_STATUS_DIGEST_MISMATCH,
             SessionError::Wire(AoqError::UnknownEpochWire { .. })
@@ -1340,7 +1342,11 @@ mod imp {
                 );
                 app_body[4 + preseal.len()..].copy_from_slice(&aead_tag);
                 let _ = send_key;
-                seal_window(&wire_frame(sess::FrameKind::AppData, ordinal, seq, &app_body), ordinal, seq)
+                seal_window(
+                    &wire_frame(sess::FrameKind::AppData, ordinal, seq, &app_body),
+                    ordinal,
+                    seq,
+                )
             };
             assert_eq!(legacy[ipc::FRAME_FLAG_OFFSET_IN_WINDOW], 0, "legacy shape");
             client.write_all(&legacy).expect("legacy write");

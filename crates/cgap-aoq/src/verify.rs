@@ -65,13 +65,31 @@ impl VerifiedWindow {
     /// Window length implied by `body_len` at alignment 64.
     #[must_use]
     pub const fn window_len(&self) -> usize {
-        8 + META_SPAN_W64 as usize + self.body_len + pad64(self.body_len) + 8
+        8usize
+            .saturating_add(META_SPAN_W64 as usize)
+            .saturating_add(self.body_len)
+            .saturating_add(pad64(self.body_len))
+            .saturating_add(8)
     }
 }
 
-/// `n` padded to 64 (alignment-64 body pad).
+/// `n` padded to 64 (alignment-64 body pad); saturates instead of wrapping.
 const fn pad64(n: usize) -> usize {
-    (n + 63) & !63
+    n.saturating_add(63) & !63
+}
+
+/// Constant-time tag equality: XOR-accumulates every byte, no early exit.
+fn ct_eq(a: &[u8; TAG_BYTES], b: &[u8; TAG_BYTES]) -> bool {
+    let mut acc = 0u8;
+    for i in 0..TAG_BYTES {
+        acc |= a[i] ^ b[i];
+    }
+    core::hint::black_box(acc) == 0
+}
+
+/// `n` clamped into the u16 diagnostic field.
+fn clamp16(n: usize) -> u16 {
+    u16::try_from(n).unwrap_or(u16::MAX)
 }
 
 /// Verify one AOQ1 window: every framing and header-law gate, on `&[u8]`
@@ -104,7 +122,7 @@ pub fn verify_window(
     // 1-4: prefix/span shape (w64 only).
     if buf.len() < HEADER_AT + crate::header::SIZE_BYTES {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: clamp16(buf.len()),
         });
     }
     let cont = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
@@ -113,12 +131,14 @@ pub fn verify_window(
     }
     let span = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
     if span != META_SPAN_W64 {
-        return Err(AoqError::HeaderTooShort { got: span as u16 });
+        return Err(AoqError::HeaderTooShort {
+            got: u16::try_from(span).unwrap_or(u16::MAX),
+        });
     }
     let body_at = HEADER_AT + META_SPAN_W64 as usize;
     if buf.len() < body_at + crate::header::SIZE_BYTES {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: clamp16(buf.len()),
         });
     }
     // 5: header law — composed through the landed codec, never re-declared.
@@ -157,7 +177,7 @@ pub fn verify_window(
             got: 0,
         });
     }
-    if &tag != expected_tag {
+    if !ct_eq(&tag, expected_tag) {
         return Err(AoqError::DigestMismatch {
             expected: u32::from_le_bytes([
                 expected_tag[0],
@@ -171,20 +191,24 @@ pub fn verify_window(
     // 9: full window law — body pad zero, EOS present (classification
     // identity with the cgap-arrow framing surface, court ab8_sweep).
     let body_pad = pad64(body_len);
-    if buf.len() < body_at + body_len + body_pad + 8 {
+    let pad_end = body_at
+        .checked_add(body_len)
+        .and_then(|v| v.checked_add(body_pad))
+        .ok_or(AoqError::HeaderTooShort { got: u16::MAX })?;
+    let eos_end = pad_end
+        .checked_add(8)
+        .ok_or(AoqError::HeaderTooShort { got: u16::MAX })?;
+    if buf.len() < eos_end {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: clamp16(buf.len()),
         });
     }
     // Body pad cleanliness: one fixed range, all-zero gate (restyled from
     // the AB-1 SLA minimal unblock; disclosed in ab-1.md).
-    if !buf[body_at + body_len..body_at + body_len + body_pad]
-        .iter()
-        .all(|&b| b == 0)
-    {
+    if !buf[body_at + body_len..pad_end].iter().all(|&b| b == 0) {
         return Err(AoqError::ReservedNotZero);
     }
-    let eos_at = body_at + body_len + body_pad;
+    let eos_at = pad_end;
     let eos_cont = u32::from_le_bytes([
         buf[eos_at],
         buf[eos_at + 1],
@@ -199,7 +223,7 @@ pub fn verify_window(
     ]);
     if eos_cont != CONTINUATION || eos_tail != 0 {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: clamp16(buf.len()),
         });
     }
     Ok(VerifiedWindow {
@@ -225,14 +249,17 @@ pub fn decrypt_in_place(
 ) -> Result<(), AoqError> {
     let body_at = window.body_at;
     let body_len = window.body_len;
-    if buf.len() < body_at + body_len {
+    let end = body_at
+        .checked_add(body_len)
+        .ok_or(AoqError::HeaderTooShort { got: u16::MAX })?;
+    if buf.len() < end {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: clamp16(buf.len()),
         });
     }
     if keystream.len() < body_len {
         return Err(AoqError::HeaderTooShort {
-            got: keystream.len() as u16,
+            got: clamp16(keystream.len()),
         });
     }
     for i in 0..body_len {

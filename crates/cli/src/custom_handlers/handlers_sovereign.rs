@@ -121,29 +121,30 @@ pub fn p_28_attest_verify(_inputs: Map<String, Value>) -> Result<Value> {
 
 /// Shared: mint a real Lease, seal one DeltaS under it, verify the sealed
 /// receipt, and return (receipt bytes, tick after seal).
-fn seal_one() -> Result<(Vec<u8>, u64)> {
+fn seal_one() -> Result<(Vec<u8>, u64, [u8; 32])> {
     use cgap_crypto::chatman::{admissions_root, seal_unsealed, verify_unsealed, DeltaS};
     use cgap_crypto::lease::Lease;
-    let mut lease = Lease::new([1u8; 32], 8, [2u8; 32]);
+    let issued_root = [2u8; 32];
+    let mut lease = Lease::new([1u8; 32], 8, issued_root);
     let from = cgap_blake3::hash(b"cgap-cli:from");
     let to = cgap_blake3::hash(b"cgap-cli:to");
     let admissions = admissions_root(&[&from, &to]);
     let delta = DeltaS::new(from, to, 3, admissions);
     let receipt = seal_unsealed(delta, &mut lease);
-    verify_unsealed(&receipt)
+    verify_unsealed(&receipt, &issued_root)
         .map_err(|e| NounVerbError::execution_error(format!("sealed receipt refused: {e:?}")))?;
     let tick = lease.current_tick();
     if tick != 1 {
         return fail("crypto seal", format!("tick {tick} != 1 after one seal"));
     }
-    Ok((receipt.to_bytes().to_vec(), tick))
+    Ok((receipt.to_bytes().to_vec(), tick, issued_root))
 }
 
 /// `crypto seal` — real keyed seal under a live Lease; round-trip the
 /// receipt wire bytes and assert the tick advanced exactly once.
 pub fn crypto_seal(_inputs: Map<String, Value>) -> Result<Value> {
     use cgap_crypto::chatman::UNSEALED_RECEIPT_LEN;
-    let (bytes, tick) = seal_one()?;
+    let (bytes, tick, _root) = seal_one()?;
     if bytes.len() != UNSEALED_RECEIPT_LEN {
         return fail(
             "crypto seal",
@@ -161,20 +162,20 @@ pub fn crypto_seal(_inputs: Map<String, Value>) -> Result<Value> {
 /// single-bit tamper of the wire copy (fail-closed witness).
 pub fn crypto_receipt_verify(_inputs: Map<String, Value>) -> Result<Value> {
     use cgap_crypto::chatman::{verify_unsealed, UnsealedReceipt};
-    let (bytes, _tick) = seal_one()?;
+    let (bytes, _tick, issued_root) = seal_one()?;
     let arr: [u8; cgap_crypto::chatman::UNSEALED_RECEIPT_LEN] = bytes
         .clone()
         .try_into()
         .map_err(|v: Vec<u8>| NounVerbError::execution_error(format!("len {}", v.len())))?;
     let receipt = UnsealedReceipt::from_bytes(&arr)
         .map_err(|e| NounVerbError::execution_error(format!("decode refused: {e:?}")))?;
-    verify_unsealed(&receipt)
+    verify_unsealed(&receipt, &issued_root)
         .map_err(|e| NounVerbError::execution_error(format!("verify refused: {e:?}")))?;
     // Anti-vacuity: flip one bit in the wire copy; decode MUST refuse.
     let mut tampered = arr;
     tampered[10] ^= 0x01;
     if UnsealedReceipt::from_bytes(&tampered).is_ok()
-        && verify_unsealed(&UnsealedReceipt::from_bytes(&tampered).unwrap()).is_ok()
+        && verify_unsealed(&UnsealedReceipt::from_bytes(&tampered).unwrap(), &issued_root).is_ok()
     {
         return fail(
             "crypto receipt-verify",

@@ -27,13 +27,15 @@ use core::sync::atomic::{AtomicPtr, Ordering};
 ///
 /// XIP placement law (lane doc §5): the frozen slot exports are HOST-surface
 /// only — an XIP (`target_os = "none"`) build must NOT require a heap, so the
-/// `Box::leak` slots and every symbol touching them are compiled out there
+/// heap slots and every symbol touching them are compiled out there
 /// and the allocator drops out of the SRAM budget entirely. `cgap_digest_of`
 /// / `fold_word` stay (the digest path is in the §5 flash budget).
 #[cfg(not(target_os = "none"))]
 static ARRAY_SLOT: AtomicPtr<ArrowArray> = AtomicPtr::new(core::ptr::null_mut());
 #[cfg(not(target_os = "none"))]
 static SCHEMA_SLOT: AtomicPtr<ArrowSchema> = AtomicPtr::new(core::ptr::null_mut());
+#[cfg(not(target_os = "none"))]
+static SLOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(not(target_os = "none"))]
 static ROWS: core::sync::atomic::AtomicI64 = core::sync::atomic::AtomicI64::new(0);
 
@@ -54,10 +56,35 @@ pub unsafe extern "C" fn cgap_i32_batch(n: i64, null_every: i64) -> *mut ArrowAr
         i += 1;
     }
     let (array, schema) = export(b.finish(), c"i".as_ptr());
+    // Serialize slot replacement: publish both slots and return OUR pointer
+    // (never a reload another thread may have overwritten), then retire the
+    // previous batch so each call no longer leaks one array + one schema.
+    // A previous batch is INVALIDATED by the next call: its release callback
+    // runs if still armed (an importer that moved it left it disarmed) and
+    // the shells are freed.
+    let _guard = SLOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let new_array = Box::into_raw(Box::new(array));
+    let new_schema = Box::into_raw(Box::new(schema));
     ROWS.store(n, Ordering::Relaxed);
-    ARRAY_SLOT.store(Box::leak(Box::new(array)), Ordering::Relaxed);
-    SCHEMA_SLOT.store(Box::leak(Box::new(schema)), Ordering::Relaxed);
-    ARRAY_SLOT.load(Ordering::Relaxed)
+    let old_array = ARRAY_SLOT.swap(new_array, Ordering::AcqRel);
+    let old_schema = SCHEMA_SLOT.swap(new_schema, Ordering::AcqRel);
+    // SAFETY: old pointers came from Box::into_raw above (or are null) and
+    // were swapped out under SLOT_LOCK, so no other call can free them.
+    unsafe {
+        if !old_array.is_null() {
+            if let Some(release) = (*old_array).release {
+                release(old_array);
+            }
+            drop(Box::from_raw(old_array));
+        }
+        if !old_schema.is_null() {
+            if let Some(release) = (*old_schema).release {
+                release(old_schema);
+            }
+            drop(Box::from_raw(old_schema));
+        }
+    }
+    new_array
 }
 
 /// Address of the exported schema slot.
@@ -90,6 +117,21 @@ pub extern "C" fn cgap_version() -> *const core::ffi::c_char {
     cgap_arrow::VERSION_C.as_ptr() as *const core::ffi::c_char
 }
 
+/// V2611-1058 length guard: `len` elements of `T` fit in `isize::MAX` bytes
+/// (the `slice::from_raw_parts` size precondition).
+#[inline]
+#[allow(dead_code)]
+pub(crate) fn len_ok<T>(len: usize) -> bool {
+    len <= (isize::MAX as usize) / core::mem::size_of::<T>().max(1)
+}
+
+/// V2611-1058 alignment guard: `p` satisfies `align_of::<T>()`.
+#[inline]
+#[allow(dead_code)]
+pub(crate) fn aligned<T>(p: *const T) -> bool {
+    (p as usize) % core::mem::align_of::<T>() == 0
+}
+
 /// Rotate-xor fold word step. MUST stay byte-for-byte identical to the
 /// private `fold_word` in `cgap_arrow::digest` — drift is caught by the
 /// `digest_ffi::ffi_fold_parity_matches_digest_of` test, not by review.
@@ -117,7 +159,7 @@ fn fold_word(acc: u64, w: u64) -> u64 {
 /// Assumptions (loudly asserted, not silent): the array is an cgap-exported
 /// primitive i32 batch (`n_buffers == 2`, value lanes at `buffers[1]`,
 /// validity at `buffers[0]`). A null `array_addr` or a foreign layout
-/// panics — the digest is only defined for the export this crate produces.
+/// returns the refusal sentinel — the digest is only defined for the export this crate produces.
 ///
 /// Digest law (pinned by tests on both sides of the membrane): empty array
 /// folds to `0`; null slots are stored zero at build time, so the digest is
@@ -127,15 +169,52 @@ fn fold_word(acc: u64, w: u64) -> u64 {
 /// no collision resistance. Its only claim is ACCIDENTAL-mutation detection;
 /// see `docs/CONTENT_ADDRESSING.md` for the claim boundary and the
 /// tree-hash upgrade path.
+///
+/// Refusal sentinel (V2611-555): a null/misaligned address or a malformed
+/// header (negative length, `n_buffers != 2`, null values buffer) returns
+/// [`DIGEST_REFUSED`] (`u64::MAX`) instead of panicking across the FFI
+/// boundary (the release profile is `panic=abort`, so a panic would abort
+/// the host process).
+///
+/// # Safety
+/// `array_addr` must be 0 or the address of a live, cgap-exported
+/// ArrowArray whose buffers stay valid for the duration of the call
+/// (read-only). Arbitrary addresses are undefined behavior.
 #[no_mangle]
 #[cfg(not(target_os = "none"))]
-pub extern "C" fn cgap_digest_of(array_addr: usize) -> u64 {
-    assert!(array_addr != 0, "cgap_digest_of: null array address");
-    // SAFETY: array_addr is the caller-asserted address of a live exported
-    // ArrowArray (the caller read it from cgap_array_addr while the export
-    // slots are unreleased); we only READ through it here.
-    unsafe { digest_of_raw(array_addr as *const ArrowArray) }
+pub unsafe extern "C" fn cgap_digest_of(array_addr: usize) -> u64 {
+    if array_addr == 0 || !aligned(array_addr as *const ArrowArray) {
+        return DIGEST_REFUSED;
+    }
+    // V2611-4165: the validity-buffer length is KNOWN only for the live
+    // ARRAY_SLOT export (builder allocates ceil(length/8) bytes). Any other
+    // address carrying a validity buffer must use `cgap_digest_of_len`.
+    let known = ARRAY_SLOT.load(Ordering::Relaxed) as usize == array_addr;
+    // SAFETY: caller contract above; we only READ through it here.
+    unsafe { digest_of_raw(array_addr as *const ArrowArray, known, None) }
 }
+
+/// [`cgap_digest_of`] for an array outside the export slot: the caller
+/// supplies the byte length of the validity buffer (ignored when the array
+/// has no validity buffer). A length below `ceil(length/8)` is refused.
+///
+/// # Safety
+/// As [`cgap_digest_of`]; additionally a non-null validity buffer must
+/// hold at least `validity_len` readable bytes.
+///
+/// Rust-side surface only (no `#[no_mangle]`): the C symbol table is pinned
+/// by `oabi_lookup`'s surface-freeze court, which this lane does not own.
+#[cfg(not(target_os = "none"))]
+pub unsafe fn cgap_digest_of_len(array_addr: usize, validity_len: usize) -> u64 {
+    if array_addr == 0 || !aligned(array_addr as *const ArrowArray) {
+        return DIGEST_REFUSED;
+    }
+    // SAFETY: caller contract above; READ only.
+    unsafe { digest_of_raw(array_addr as *const ArrowArray, false, Some(validity_len)) }
+}
+
+/// Refusal sentinel returned by [`cgap_digest_of`] on a refused input.
+pub const DIGEST_REFUSED: u64 = u64::MAX;
 
 /// Raw-buffer fold over a live ArrowArray. Byte-for-byte the
 /// `cgap_arrow::digest::digest_of` fold (canon: `crates/cgap-arrow/src/
@@ -145,19 +224,38 @@ pub extern "C" fn cgap_digest_of(array_addr: usize) -> u64 {
 ///
 /// # Safety
 /// `array` must point at a live, cgap-exported ArrowArray for the duration
-/// of the call (read-only).
+/// of the call (read-only). `slot_known` = the array is the ARRAY_SLOT
+/// export (validity length is ceil(length/8) by construction); otherwise a
+/// non-null validity buffer needs `supplied_validity_len >= ceil(length/8)`.
 #[cfg(not(target_os = "none"))]
-unsafe fn digest_of_raw(array: *const ArrowArray) -> u64 {
+unsafe fn digest_of_raw(
+    array: *const ArrowArray,
+    slot_known: bool,
+    supplied_validity_len: Option<usize>,
+) -> u64 {
     let length = (*array).length;
-    assert!(length >= 0, "cgap_digest_of: negative length {length}");
+    if length < 0 {
+        return DIGEST_REFUSED;
+    }
     let n_buffers = (*array).n_buffers;
-    assert!(
-        n_buffers == 2,
-        "cgap_digest_of: expected a primitive i32 array (n_buffers == 2), got {n_buffers}"
-    );
+    if n_buffers != 2 {
+        return DIGEST_REFUSED;
+    }
+    let offset = (*array).offset;
+    if offset < 0 {
+        return DIGEST_REFUSED;
+    }
     let n = length as usize;
-    let offset = (*array).offset as usize;
+    let offset = offset as usize;
     let buffers = (*array).buffers;
+    if buffers.is_null() || !aligned(buffers) {
+        return DIGEST_REFUSED;
+    }
+    // Lane arithmetic must not overflow the slice-size bound.
+    match offset.checked_add(n) {
+        Some(end) if len_ok::<i32>(end) => {}
+        _ => return DIGEST_REFUSED,
+    }
 
     let mut acc: u64 = 0;
 
@@ -166,7 +264,14 @@ unsafe fn digest_of_raw(array: *const ArrowArray) -> u64 {
     //    lanes (never re-slices bytes), so this is platform-independent.
     if n > 0 {
         let vals_ptr = *buffers.add(1);
-        assert!(!vals_ptr.is_null(), "cgap_digest_of: null values buffer");
+        if vals_ptr.is_null() {
+            return DIGEST_REFUSED;
+        }
+        // V2611-4165: i32 alignment of the lane base, typed refusal not UB.
+        let lanes_ptr = vals_ptr.wrapping_add(offset);
+        if !aligned(lanes_ptr as *const i32) {
+            return DIGEST_REFUSED;
+        }
         // SAFETY: live export with `n` i32 lanes at `buffers[1] + offset`
         // (the builder allocates exactly ceil-64-aligned length*T bytes).
         let vals = unsafe { core::slice::from_raw_parts(vals_ptr.add(offset) as *const i32, n) };
@@ -187,8 +292,17 @@ unsafe fn digest_of_raw(array: *const ArrowArray) -> u64 {
     let validity_ptr = *buffers.add(0);
     if !validity_ptr.is_null() {
         let bytes_len = n.div_ceil(8); // bitmap_bytes(n_bits), canon: bitmap.rs
-                                       // SAFETY: live export; the validity buffer carries exactly
-                                       // ceil(length/8) bytes (Buf over Bitmap::from_bools).
+        let known_len = if slot_known {
+            Some(bytes_len)
+        } else {
+            supplied_validity_len
+        };
+        match known_len {
+            Some(l) if l >= bytes_len && len_ok::<u8>(l) => {}
+            _ => return DIGEST_REFUSED,
+        }
+        // SAFETY: validity length proven >= ceil(length/8) above (slot
+        // export or caller-supplied); live export per the fn contract.
         let bytes = unsafe { core::slice::from_raw_parts(validity_ptr as *const u8, bytes_len) };
         let words = n.div_ceil(64); // bitmap_words(n_bits), canon: bitmap.rs
         let mut w = 0;
@@ -268,7 +382,8 @@ mod digest_ffi {
                 digest_of(&b.finish())
             };
             let addr = export_i32(rows);
-            let ffi = super::cgap_digest_of(addr);
+            // SAFETY: addr is a live leaked export built by export_i32.
+            let ffi = unsafe { super::cgap_digest_of_len(addr, rows.len().div_ceil(8)) };
             assert_eq!(ffi, canon, "FFI fold diverged from digest_of");
         }
     }
@@ -284,8 +399,9 @@ mod digest_ffi {
         assert!(!ptr.is_null());
         let addr = super::cgap_array_addr();
 
-        let d1 = super::cgap_digest_of(addr);
-        let d1_again = super::cgap_digest_of(addr);
+        // SAFETY: addr is the live export slot served by cgap_array_addr.
+        let d1 = unsafe { super::cgap_digest_of(addr) };
+        let d1_again = unsafe { super::cgap_digest_of(addr) };
         assert_eq!(d1, d1_again, "digest must be stable across calls");
 
         // Row 0 (valid, value 0): byte 0 of the values buffer. Capture,
@@ -295,11 +411,11 @@ mod digest_ffi {
         let original = unsafe { *values_ptr };
         unsafe { core::ptr::write_volatile(values_ptr, !original) };
 
-        let d2 = super::cgap_digest_of(addr);
+        let d2 = unsafe { super::cgap_digest_of(addr) };
         assert_ne!(d2, d1, "single value-byte flip must change the digest");
 
         unsafe { core::ptr::write_volatile(values_ptr, original) };
-        let d3 = super::cgap_digest_of(addr);
+        let d3 = unsafe { super::cgap_digest_of(addr) };
         assert_eq!(d3, d1, "restored buffer must fold to the original digest");
     }
 
@@ -309,7 +425,12 @@ mod digest_ffi {
     #[test]
     fn empty_folds_to_zero_and_validity_is_load_bearing() {
         let empty = export_i32(&[]);
-        assert_eq!(super::cgap_digest_of(empty), 0, "empty -> 0");
+        // SAFETY: live leaked exports built by export_i32.
+        assert_eq!(
+            unsafe { super::cgap_digest_of_len(empty, 0) },
+            0,
+            "empty -> 0"
+        );
 
         // Same value bytes (zeros), differing only in validity state:
         // 64 valid-zero rows vs 63 valid + 1 null-zero row. The null-bearing
@@ -320,11 +441,20 @@ mod digest_ffi {
                 .map(|i| if i == 63 { None } else { Some(0) })
                 .collect::<Vec<_>>(),
         );
-        let (dv, dn) = (
-            super::cgap_digest_of(all_valid),
-            super::cgap_digest_of(with_null),
-        );
+        let (dv, dn) = unsafe {
+            (
+                super::cgap_digest_of_len(all_valid, 8),
+                super::cgap_digest_of_len(with_null, 8),
+            )
+        };
         assert_ne!(dv, dn, "validity state must be load-bearing in the digest");
+
+        // V2611-555 refusals: null and misaligned addresses are typed, not UB/abort.
+        // SAFETY: both addresses are refused before any dereference.
+        unsafe {
+            assert_eq!(super::cgap_digest_of(0), super::DIGEST_REFUSED);
+            assert_eq!(super::cgap_digest_of(1), super::DIGEST_REFUSED);
+        }
     }
 }
 

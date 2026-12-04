@@ -80,6 +80,12 @@ pub enum AoqError {
         /// The offending input width in bytes.
         got: usize,
     },
+    /// AoQ1 mode byte (offset 24) outside the admitted set
+    /// `{0x00, 0x01, 0x02, 0x03, 0x80}`. Raised after the digest check.
+    UnknownMode(u8),
+    /// Non-zero byte in the reserved span `[25..60)` of a digest-valid
+    /// header. Raised after the digest and mode checks.
+    ReservedNonZero,
 }
 
 impl AoqError {
@@ -103,6 +109,8 @@ impl AoqError {
             #[cfg(feature = "pqc")]
             Self::PqcSealRefused { class } => 0x50_00 | class.class_code() & 0x00_FF,
             Self::KemShapeMismatch { .. } => 0x00_0E,
+            Self::UnknownMode(_) => 0x00_0F,
+            Self::ReservedNonZero => 0x00_10,
         }
     }
 }
@@ -144,6 +152,8 @@ impl fmt::Display for AoqError {
                 write!(f, "pqc seal refused: class 0x{:04X}", class.class_code())
             }
             Self::KemShapeMismatch { got } => write!(f, "KEM shape mismatch: {got}B"),
+            Self::UnknownMode(m) => write!(f, "unknown AoQ1 mode byte: 0x{m:02X}"),
+            Self::ReservedNonZero => write!(f, "reserved span [25..60) has non-zero byte"),
         }
     }
 }

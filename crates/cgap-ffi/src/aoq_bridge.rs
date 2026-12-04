@@ -126,34 +126,70 @@ const KDF_LABEL: &[u8] = b"cgap-ffi/aoq-bridge/kdf/v1";
 /// no cross-boundary collisions); the label binds every evaluation to this
 /// bridge's domain. See the module-level CG8 supersession disclosure.
 ///
-/// # Panics
-/// `keyed_digest` refuses only on length-accounting overflow of its own
-/// internal bound, which is impossible for any host-bounded input here;
-/// `expect` is the fail-closed surface for that impossible class (a silent
-/// deterministic fallback would launder the failure).
-fn bridge_kdf(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 32] {
-    /// Stack bound: label + up to 8 parts x (8-byte length prefix + 32-byte
-    /// part). Largest lawful caller surface is 2x32-byte parts; the bound
-    /// leaves headroom for the court's 4-part corpus.
-    const KDF_BUF_MAX: usize = KDF_LABEL.len() + 8 * (8 + 32);
+/// # Errors
+/// [`KdfFault::InputTooLarge`] when the parts exceed the stack bound;
+/// [`KdfFault::DigestRefused`] when `keyed_digest` refuses. Never panics
+/// (V2611-4166: no unwind/abort across `extern "C"`).
+pub fn bridge_kdf(key: &[u8; 32], parts: &[&[u8]]) -> Result<[u8; 32], KdfFault> {
+    /// Stack bound: label + up to 16 length prefixes + the largest lawful
+    /// payload. Lawful session.rs inputs (EK_BYTES = 1184, CT_BYTES = 1088):
+    /// fingerprint = 10 parts, 1216 B (13-B ctx + 19 B of counters +
+    /// transcript/pending_ct/send/recv = 32+1088+32+32); transcript_tag =
+    /// 1234 B (ek + ss + epoch + ctx); derive round 2 = 1230 B (ek + round1
+    /// + ctx); confirm_tag = 1170 B (ct_echo + 2x32 + ctx). Payload bound =
+    /// EK_BYTES + CT_BYTES + 8x32 + 64 = 2592 covers every one with slack.
+    const KDF_BUF_MAX: usize = KDF_LABEL.len() + 16 * 8 + (EK_BYTES + CT_BYTES + 8 * 32 + 64);
     let mut buf = [0u8; KDF_BUF_MAX];
     buf[..KDF_LABEL.len()].copy_from_slice(KDF_LABEL);
     let mut n = KDF_LABEL.len();
     for p in parts {
-        // Fail-closed bound: loud panic in every profile (stronger than the
-        // debug_assert floor) -- never silent truncation.
-        assert!(
-            n + 8 + p.len() <= KDF_BUF_MAX,
-            "bridge_kdf input exceeds stack bound ({KDF_BUF_MAX}); refusing loudly"
-        );
+        // Fail-closed bound: typed refusal, never silent truncation.
+        let fits = n
+            .checked_add(8)
+            .and_then(|v| v.checked_add(p.len()))
+            .is_some_and(|end| end <= KDF_BUF_MAX);
+        if !fits {
+            return Err(KdfFault::InputTooLarge);
+        }
         buf[n..n + 8].copy_from_slice(&(p.len() as u64).to_le_bytes());
         n += 8;
         buf[n..n + p.len()].copy_from_slice(p);
         n += p.len();
     }
-    keyed_digest(key, &buf[..n])
-        .expect("keyed_digest length-overflow refusal is impossible for bounded host input")
+    // keyed_digest is single-chunk (<= 1024 B): longer payloads fold through a
+    // keyed chain acc_i = keyed(key, acc_{i-1} || chunk_i), chunks <= 992 B.
+    if n <= 1024 {
+        return keyed_digest(key, &buf[..n]).map_err(|_| KdfFault::DigestRefused);
+    }
+    let mut acc = [0u8; 32];
+    let mut blk = [0u8; 1024];
+    for chunk in buf[..n].chunks(992) {
+        blk[..32].copy_from_slice(&acc);
+        blk[32..32 + chunk.len()].copy_from_slice(chunk);
+        acc = keyed_digest(key, &blk[..32 + chunk.len()]).map_err(|_| KdfFault::DigestRefused)?;
+    }
+    Ok(acc)
 }
+
+/// Why the bridge KDF refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KdfFault {
+    /// Concatenated parts exceed the fixed stack bound.
+    InputTooLarge,
+    /// `keyed_digest` refused its own length accounting.
+    DigestRefused,
+}
+
+impl fmt::Display for KdfFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::InputTooLarge => f.write_str("bridge kdf input exceeds stack bound"),
+            Self::DigestRefused => f.write_str("bridge kdf digest refused"),
+        }
+    }
+}
+
+impl Error for KdfFault {}
 
 // ---------------------------------------------------------------------------
 // Bridge KEM seam
@@ -228,7 +264,13 @@ impl KemSeam for BridgeKem {
     }
 
     fn kdf(&self, parts: &[&[u8]]) -> [u8; 32] {
-        bridge_kdf(&self.kdf_key, parts)
+        // The `KemSeam::kdf` signature is infallible (shared by every seam
+        // impl). A refusal returns the all-zero REFUSED sentinel: no panic
+        // across the FFI edge. Session::step treats an all-zero kdf output
+        // as `SessionError::KemRefused { op: 2 }` and aborts before any
+        // mutation, so the sentinel never becomes key material. Callers
+        // needing the typed fault use `bridge_kdf` directly.
+        bridge_kdf(&self.kdf_key, parts).unwrap_or([0u8; 32])
     }
 }
 
@@ -269,8 +311,10 @@ const AEAD_KEY_LABEL: &[u8] = b"cgap-ffi/aoq-bridge/aead/v1";
 
 /// Derive the AEAD key from a session shared secret (domain-separated
 /// through the bridge KDF).
-#[must_use]
-pub fn aead_key_from_ss(kdf_key: &[u8; 32], ss: &[u8; 32]) -> [u8; 32] {
+///
+/// # Errors
+/// [`KdfFault`] when the KDF refuses.
+pub fn aead_key_from_ss(kdf_key: &[u8; 32], ss: &[u8; 32]) -> Result<[u8; 32], KdfFault> {
     bridge_kdf(kdf_key, &[AEAD_KEY_LABEL, ss])
 }
 
@@ -334,15 +378,19 @@ mod tests {
 
     #[test]
     fn kdf_is_order_sensitive_and_unambiguous() {
-        let a = bridge_kdf(&COURT_KEY, &[b"ab", b"c"]);
-        let b = bridge_kdf(&COURT_KEY, &[b"a", b"bc"]);
+        let a = bridge_kdf(&COURT_KEY, &[b"ab", b"c"]).expect("kdf");
+        let b = bridge_kdf(&COURT_KEY, &[b"a", b"bc"]).expect("kdf");
         assert_ne!(
             a, b,
             "length prefixes must keep part boundaries load-bearing"
         );
-        assert_eq!(a, bridge_kdf(&COURT_KEY, &[b"ab", b"c"]), "deterministic");
+        assert_eq!(
+            a,
+            bridge_kdf(&COURT_KEY, &[b"ab", b"c"]).expect("kdf"),
+            "deterministic"
+        );
         assert_ne!(
-            bridge_kdf(&[8u8; 32], &[b"ab", b"c"]),
+            bridge_kdf(&[8u8; 32], &[b"ab", b"c"]).expect("kdf"),
             a,
             "the KDF key binds the digest"
         );
@@ -350,9 +398,22 @@ mod tests {
 
     #[test]
     fn kdf_handles_empty_and_multi_part() {
-        let e = bridge_kdf(&COURT_KEY, &[b""]);
-        let multi = bridge_kdf(&COURT_KEY, &[b"", b"x", &[0u8; 33], &[0xFF; 9]]);
+        let e = bridge_kdf(&COURT_KEY, &[b""]).expect("kdf");
+        let multi = bridge_kdf(&COURT_KEY, &[b"", b"x", &[0u8; 33], &[0xFF; 9]]).expect("kdf");
         assert_ne!(e, multi);
+    }
+
+    /// V2611-4166 court. Anti-vacuity: restoring the old `assert!` makes
+    /// this test panic instead of observing `Err(InputTooLarge)`.
+    #[test]
+    fn kdf_oversize_is_typed_refusal_not_panic() {
+        let big = [0u8; 4096];
+        assert_eq!(
+            bridge_kdf(&COURT_KEY, &[&big]),
+            Err(KdfFault::InputTooLarge)
+        );
+        let bridge = BridgeKem::new(COURT_KEY, OsEntropy);
+        assert_eq!(bridge.kdf(&[&big]), [0u8; 32], "refused digest, no panic");
     }
 
     #[test]
@@ -389,7 +450,7 @@ mod tests {
         let bridge = BridgeKem::new(COURT_KEY, OsEntropy);
         let (ek, _dk) = bridge.keypair().expect("entropy");
         let (_ct, ss) = bridge.encapsulate_os(&ek).expect("entropy");
-        let key = aead_key_from_ss(&COURT_KEY, &ss);
+        let key = aead_key_from_ss(&COURT_KEY, &ss).expect("kdf");
         let nonce = Nonce96::new(1, 0).expect("lawful epoch");
         let aad = [9u8; aead::AAD_LEN];
         let pt = [0xA5u8; 71];

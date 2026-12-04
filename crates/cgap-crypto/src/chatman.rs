@@ -409,7 +409,7 @@ pub trait Sealer {
 /// Honest scope (wave-6 tightening, A18 D-A18-4 precedent): `Unsealed` is a
 /// MAC-class binding, not a signature. `seal` is a keyed digest re-derivable
 /// by anyone holding the epoch key (`issued_root`), and [`verify_seal`]
-/// authenticates NOTHING by itself — a third party without the key can still
+/// authenticates only under a trusted root the verifier supplies; a party without the key can still
 /// run this comparison; passing it is not authenticity. Asymmetric
 /// non-repudiation waits on the §4 PQC seal (Wave 3).
 ///
@@ -476,8 +476,8 @@ pub struct UnsealedReceipt {
     /// offset 197, 32 B — keyed BLAKE3 over `DeltaS || Phi_lease`,
     /// key = `issued_root` (§3.3/§6). For this tier it is ALSO the binding
     /// carrier: a digest re-derivable only by holders of the epoch key.
-    /// NOT authenticity — [`verify_unsealed`] runs without any key and
-    /// proves integrity-plus-epoch-consistency, nothing more (§4
+    /// [`verify_unsealed`] authenticates only against a trusted root the
+    /// verifier supplies; MAC-class, not a signature (§4
     /// UNSUPPORTED clause; same MAC-not-signature scope the A18 audit
     /// recorded as D-A18-4).
     pub blake3_digest: [u8; DIGEST_LEN],
@@ -560,6 +560,10 @@ pub enum VerifyError {
     /// `issued_root`) did not equal the stored digest — some covered byte
     /// was mutated, or the receipt was built under a different lease epoch.
     DigestMismatch,
+    /// `Phi_lease.issued_root` is not the verifier's trusted epoch root: the
+    /// receipt's own key field is attacker-chosen, so only a root supplied
+    /// out of band can authenticate the digest.
+    UntrustedRoot,
     /// The embedded `DeltaS` failed its own domain-tag check (§3.1) — the
     /// receipt carries a delta that never was an admitted-delta encoding.
     BadDelta(crate::chatman::DeltaError),
@@ -577,6 +581,9 @@ impl core::fmt::Display for VerifyError {
             ),
             VerifyError::DigestMismatch => {
                 write!(f, "keyed digest mismatch over DeltaS || Phi_lease")
+            }
+            VerifyError::UntrustedRoot => {
+                write!(f, "issued_root is not the trusted epoch root")
             }
             VerifyError::BadDelta(e) => write!(f, "receipt carries a non-delta: {e}"),
         }
@@ -620,7 +627,15 @@ pub fn seal_unsealed(delta: DeltaS, lease: &mut Lease) -> UnsealedReceipt {
 ///    impossible for a live lease to emit otherwise, so a receipt claiming
 ///    an exhausted tick is forged by construction (§3.3 step 3's seal check
 ///    degenerates here: the unsealed tier's binding IS the digest).
-pub fn verify_unsealed(receipt: &UnsealedReceipt) -> Result<(), VerifyError> {
+///
+/// `trusted_issued_root` is the epoch key the VERIFIER holds out of band; the
+/// receipt's embedded `issued_root` must equal it (constant-shape compare)
+/// before the digest is recomputed under THAT key. Without this a forger
+/// picks any delta/phi/root and self-keys a passing digest.
+pub fn verify_unsealed(
+    receipt: &UnsealedReceipt,
+    trusted_issued_root: &[u8; 32],
+) -> Result<(), VerifyError> {
     let (magic, version, delta, phi, stored_digest) = (
         receipt.magic,
         receipt.version,
@@ -640,10 +655,18 @@ pub fn verify_unsealed(receipt: &UnsealedReceipt) -> Result<(), VerifyError> {
             tick_ceiling: phi.tick_ceiling,
         });
     }
+    let claimed_root = phi.issued_root;
+    let root_diff = claimed_root
+        .iter()
+        .zip(trusted_issued_root.iter())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+    if root_diff != 0 {
+        return Err(VerifyError::UntrustedRoot);
+    }
     let mut covered = [0u8; DELTA_LEN + PHI_LEASE_LEN];
     covered[0..DELTA_LEN].copy_from_slice(&delta.to_bytes());
     covered[DELTA_LEN..].copy_from_slice(&phi.to_bytes());
-    let recomputed = keyed_digest(&phi.issued_root, &covered)
+    let recomputed = keyed_digest(trusted_issued_root, &covered)
         .expect("192 B digest input: single-chunk bound cannot trip");
     if recomputed != stored_digest {
         return Err(VerifyError::DigestMismatch);

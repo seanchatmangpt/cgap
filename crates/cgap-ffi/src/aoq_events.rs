@@ -103,16 +103,22 @@ impl AoqEvent {
     /// CALLER-SIDE LAW: call this ONLY on the `Ok(())` arm of `step`. On
     /// `Err` build nothing — refusals emit nothing (purity + no-mutation-
     /// on-refusal law; the conformance court asserts the count law).
-    #[must_use]
-    pub fn mint<K: KemSeam>(session: &Session<'_, K>, kind: FrameKind) -> Self {
-        Self {
+    ///
+    /// # Errors
+    /// Propagates [`cgap_aoq::session::SessionError::KemRefused`] when the
+    /// fingerprint kdf refuses; no zero-sentinel row is ever minted.
+    pub fn mint<K: KemSeam>(
+        session: &Session<'_, K>,
+        kind: FrameKind,
+    ) -> Result<Self, cgap_aoq::session::SessionError> {
+        Ok(Self {
             ordinal: session.ordinal(),
             state: session.state().id(),
             kind: kind.id(),
             epoch: session.epoch(),
             budget: session.budget_used(),
-            fingerprint: session.fingerprint(),
-        }
+            fingerprint: session.fingerprint_checked()?,
+        })
     }
 }
 
@@ -125,10 +131,16 @@ impl AoqEvent {
 /// loud [`AoqEventTap::dropped`] counter.
 pub struct AoqEventTap<const CAP: usize = DEFAULT_TAP_CAPACITY> {
     /// Monotonic total-tapped counter; `head & MASK` is the write slot.
+    /// SPSC discipline: the producer is the SOLE writer of `head` and of the
+    /// slots; no other index exists. The oldest retained sequence is derived
+    /// (`head - min(head, CAP)`), so overwrite-on-full never writes a
+    /// consumer-visible index.
     head: AtomicU64,
-    /// Oldest retained sequence; `head - tail` is occupancy.
-    tail: AtomicU64,
     slots: [UnsafeCell<MaybeUninit<AoqEventRow>>; CAP],
+    /// Per-slot seqlock stamp: the sequence a slot currently holds, or `u64::MAX` while the
+    /// producer is rewriting it. A reader accepts a row only when the stamp equals the wanted
+    /// sequence before AND after the copy, so a full ring still retains CAP rows.
+    stamps: [AtomicU64; CAP],
 }
 
 impl<const CAP: usize> AoqEventTap<CAP> {
@@ -144,8 +156,8 @@ impl<const CAP: usize> AoqEventTap<CAP> {
         }
         Self {
             head: AtomicU64::new(0),
-            tail: AtomicU64::new(0),
             slots: [const { UnsafeCell::new(MaybeUninit::uninit()) }; CAP],
+            stamps: [const { AtomicU64::new(u64::MAX) }; CAP],
         }
     }
 
@@ -166,15 +178,15 @@ impl<const CAP: usize> AoqEventTap<CAP> {
             reserved: [0u8; 20],
         };
         let head = self.head.load(Ordering::Relaxed);
-        let tail = self.tail.load(Ordering::Acquire);
-        if head.wrapping_sub(tail) >= CAP as u64 {
-            // Ring full: overwrite the oldest and count it loudly.
-            self.tail.store(tail.wrapping_add(1), Ordering::Release);
-        }
+        // Ring full: the write below overwrites the oldest row; `dropped()`
+        // derives the loss from `head`, so nothing else is written.
         let slot = (head & (CAP as u64 - 1)) as usize;
+        self.stamps[slot].store(u64::MAX, Ordering::Relaxed);
+        core::sync::atomic::fence(Ordering::Release);
         unsafe {
             (*self.slots[slot].get()).write(row);
         }
+        self.stamps[slot].store(head, Ordering::Release);
         self.head.store(head.wrapping_add(1), Ordering::Release);
     }
 
@@ -187,9 +199,8 @@ impl<const CAP: usize> AoqEventTap<CAP> {
     /// Events currently retained (<= CAP).
     #[must_use]
     pub fn len(&self) -> usize {
-        let head = self.head.load(Ordering::Relaxed);
-        let tail = self.tail.load(Ordering::Relaxed);
-        head.wrapping_sub(tail) as usize
+        let head = self.head.load(Ordering::Acquire);
+        head.min(CAP as u64) as usize
     }
 
     /// True when no events are retained.
@@ -210,23 +221,41 @@ impl<const CAP: usize> AoqEventTap<CAP> {
     /// Drain the retained rows in tap order into `out`; returns the copied
     /// count (<= `out.len()` and <= `len()`). Non-destructive: the ring is
     /// untouched (courts replay from a stable snapshot).
+    ///
+    /// Consumer-side validation (no consumer-writable index exists): after
+    /// the copy `head` is re-read, and any row whose slot a concurrent `tap`
+    /// may have begun overwriting (`seq + CAP <= head_after`) is discarded,
+    /// so a returned row is never torn or from a newer sequence. Returned
+    /// rows are a contiguous, in-order suffix of the snapshot.
     #[must_use]
     pub fn drain(&self, out: &mut [AoqEventRow]) -> usize {
         let head = self.head.load(Ordering::Acquire);
-        let tail = self.tail.load(Ordering::Acquire);
-        let retained = (head.wrapping_sub(tail) as usize).min(CAP);
-        let n = retained.min(out.len());
+        let retained = head.min(CAP as u64);
+        let first = head - retained;
+        let n = (retained as usize).min(out.len());
+        let mut skip = 0usize;
         for (i, dst) in out[..n].iter_mut().enumerate() {
-            let seq = head - retained as u64 + i as u64;
+            let seq = first + i as u64;
             let slot = (seq & (CAP as u64 - 1)) as usize;
-            // SAFETY: seq in [head-retained, head) was written by `tap`
-            // before the Release store on head; single-producer law.
-            *dst = unsafe { (*self.slots[slot].get()).assume_init() };
+            let before = self.stamps[slot].load(Ordering::Acquire);
+            // SAFETY: the slot was fully written before its stamp was published with Release; a
+            // concurrent overwrite by the single producer is detected by the stamp re-check.
+            *dst = unsafe { core::ptr::read_volatile((*self.slots[slot].get()).as_ptr()) };
+            core::sync::atomic::fence(Ordering::Acquire);
+            let after = self.stamps[slot].load(Ordering::Relaxed);
+            if before != seq || after != seq {
+                // Torn or overwritten: rows up to and including this one are not a lawful
+                // snapshot; the returned rows are the in-order suffix after it.
+                skip = i + 1;
+            }
         }
-        n
+        if skip > 0 {
+            out.copy_within(skip..n, 0);
+        }
+        n - skip
     }
 }
 
 // SAFETY: single-producer (caller-side law); rows are Copy; slot access is
-// masked by the monotonic head/tail counters exactly like spsc_ring.rs.
+// masked by the monotonic head counter (sole producer-written index).
 unsafe impl<const CAP: usize> Sync for AoqEventTap<CAP> {}

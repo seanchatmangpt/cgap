@@ -228,7 +228,7 @@ fn crypto_seal_verify_roundtrip<const N: usize>(b: Bencher) {
             let receipt = seal_unsealed(*delta, &mut lease);
             // Packed-struct fields read by value only (A16 packed law).
             let digest = receipt.blake3_digest;
-            let verdict = verify_unsealed(&receipt);
+            let verdict = verify_unsealed(&receipt, &issued_root);
             if verdict.is_ok() {
                 verified += 1;
                 checksum = checksum.rotate_left(1) ^ fold32(&digest);

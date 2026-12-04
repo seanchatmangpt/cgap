@@ -21,21 +21,27 @@ pub const ADMITTED_KEM_MAX: u32 = 1;
 /// discipline the FFI host seam (AB-5) uses; this facade is pure
 /// delegation, no crypto logic in this crate.
 ///
+/// Returns `(ct, ss)`: the ciphertext the peer needs is no longer dropped.
+///
 /// # Errors
 /// [`AoqError::KemKernelNotAdmitted`] for any `kernel_id` above
 /// [`ADMITTED_KEM_MAX`]; [`AoqError::KemShapeMismatch`] for a
 /// non-1184-byte `peer_pk` (checked before the kernel is touched).
-pub fn encapsulate(kernel_id: u32, peer_pk: &[u8]) -> Result<[u8; 32], AoqError> {
+pub fn encapsulate(
+    kernel_id: u32,
+    peer_pk: &[u8],
+) -> Result<([u8; kernel::CT_LEN], [u8; 32]), AoqError> {
     if kernel_id > ADMITTED_KEM_MAX {
         return Err(AoqError::KemKernelNotAdmitted { kernel_id });
     }
-    let ek: &[u8; kernel::EK_LEN] =
-        peer_pk.try_into().map_err(|_| AoqError::KemShapeMismatch { got: peer_pk.len() })?;
+    let ek: &[u8; kernel::EK_LEN] = peer_pk
+        .try_into()
+        .map_err(|_| AoqError::KemShapeMismatch { got: peer_pk.len() })?;
     let m = shake32(&[b"w2a/mlkem/m", ek]);
     let mut ct = [0u8; kernel::CT_LEN];
     let mut ss = [0u8; kernel::SS_LEN];
     kernel::encaps(ek, &m, &mut ct, &mut ss);
-    Ok(ss)
+    Ok((ct, ss))
 }
 
 /// Decapsulate a ciphertext (`ct`: exactly 1088 bytes) under a
@@ -50,8 +56,12 @@ pub fn decapsulate(kernel_id: u32, dk: &[u8], ct: &[u8]) -> Result<[u8; 32], Aoq
     if kernel_id > ADMITTED_KEM_MAX {
         return Err(AoqError::KemKernelNotAdmitted { kernel_id });
     }
-    let dk: &[u8; kernel::DK_LEN] = dk.try_into().map_err(|_| AoqError::KemShapeMismatch { got: dk.len() })?;
-    let ct: &[u8; kernel::CT_LEN] = ct.try_into().map_err(|_| AoqError::KemShapeMismatch { got: ct.len() })?;
+    let dk: &[u8; kernel::DK_LEN] = dk
+        .try_into()
+        .map_err(|_| AoqError::KemShapeMismatch { got: dk.len() })?;
+    let ct: &[u8; kernel::CT_LEN] = ct
+        .try_into()
+        .map_err(|_| AoqError::KemShapeMismatch { got: ct.len() })?;
     Ok(kernel::decaps(dk, ct))
 }
 

@@ -16,8 +16,11 @@
 //!   is narrower than the state machine's taxonomy, so the collisions are
 //!   pinned in one mapping (`status_of`), not guessed at call sites.
 //! - **No panics across the boundary.** Every export body runs under
-//!   `catch_unwind`; a caught unwind returns `AOQ_STATUS_BUSY` (the pinned
-//!   internal-fault word) and never propagates.
+//!   `catch_unwind`. That only takes effect in `panic = "unwind"` builds,
+//!   where a caught unwind returns `AOQ_STATUS_BUSY` (the pinned
+//!   internal-fault word). The workspace profiles set `panic = "abort"`, so
+//!   in the shipped cdylib a panic aborts the process and the sidecar
+//!   process boundary (supervisor respawn) is the containment.
 //! - **KemSeam = the real ML-KEM adapter (AB-5).** The host seam wraps
 //!   `cgap_crypto::kem` (FIPS 203 final) with a Shake256 KDF — the seam
 //!   shape the corridor join court proved (AF1-KD-1 closed). Deterministic
@@ -38,8 +41,8 @@ use cgap_crypto::fips202::Shake256;
 
 use crate::aoq::status_maps::{
     AOQ_STATUS_BUSY, AOQ_STATUS_DIGEST_MISMATCH, AOQ_STATUS_EPOCH_MISMATCH,
-    AOQ_STATUS_UNSUPPORTED_VERSION,
     AOQ_STATUS_EPOCH_RETIRED, AOQ_STATUS_INCOMPLETE_FRAME, AOQ_STATUS_KEY_UNKNOWN, AOQ_STATUS_OK,
+    AOQ_STATUS_UNSUPPORTED_VERSION,
 };
 
 // ---------------------------------------------------------------------------
@@ -115,6 +118,9 @@ const fn status_of(err: &SessionError) -> u32 {
         // authenticity failure -> same frozen digest-mismatch status.
         | SessionError::Wire(AoqError::AeadMismatch)
         | SessionError::Wire(AoqError::ReservedNotZero)
+        // v26.12.3 AoQ1 mode byte refusals: frame-integrity law.
+        | SessionError::Wire(AoqError::UnknownMode(_))
+        | SessionError::Wire(AoqError::ReservedNonZero)
         | SessionError::UnknownFrameKind { .. }
         | SessionError::TranscriptMismatch => AOQ_STATUS_DIGEST_MISMATCH,
         // Epoch / transition-table law.
@@ -249,6 +255,11 @@ pub unsafe extern "C" fn cgap_aoq_session_step(
             set_last_error(w);
             return w;
         }
+        if !crate::len_ok::<u8>(frame_len) {
+            let w = AOQ_STATUS_INCOMPLETE_FRAME;
+            set_last_error(w);
+            return w;
+        }
         let bytes = unsafe { std::slice::from_raw_parts(frame_ptr, frame_len) };
         with_table(|t| {
             if !t.live.contains_key(&handle) {
@@ -327,6 +338,14 @@ pub unsafe extern "C" fn cgap_aoq_session_emit_verified(
             set_last_error(w);
             return w;
         }
+        if !crate::len_ok::<u8>(body_len)
+            || !crate::len_ok::<u8>(out_cap)
+            || !crate::aligned(out_len)
+        {
+            let w = AOQ_STATUS_INCOMPLETE_FRAME;
+            set_last_error(w);
+            return w;
+        }
         let payload = if body_len == 0 {
             &[]
         } else {
@@ -384,7 +403,15 @@ pub unsafe extern "C" fn cgap_aoq_session_fingerprint(handle: u64, out32: *mut u
                 set_last_error(w);
                 return w;
             };
-            out.copy_from_slice(&entry.engine.fingerprint());
+            let fp = match entry.engine.fingerprint_checked() {
+                Ok(fp) => fp,
+                Err(e) => {
+                    let w = status_of(&e);
+                    set_last_error(w);
+                    return w;
+                }
+            };
+            out.copy_from_slice(&fp);
             let w = AOQ_STATUS_OK;
             set_last_error(w);
             w

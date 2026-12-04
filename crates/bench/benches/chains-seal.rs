@@ -268,7 +268,7 @@ fn governance_chain_per_row<const N: usize>(b: Bencher) {
             prev_root = receipt.blake3_digest;
             // (4) A16 — pure verify (no tick, no key): integrity +
             // epoch-consistency of the row's governance receipt.
-            if verify_unsealed(&receipt).is_ok() {
+            if verify_unsealed(&receipt, &issued_root).is_ok() {
                 verified += 1;
                 checksum = checksum.rotate_left(1) ^ fold32(&receipt.blake3_digest);
             }
@@ -387,7 +387,7 @@ fn governance_chain_fused_per_row<const N: usize>(b: Bencher) {
             let receipt = seal_unsealed(delta, &mut lease);
             prev_root = receipt.blake3_digest;
             // (4) A16 — pure verify.
-            if verify_unsealed(&receipt).is_ok() {
+            if verify_unsealed(&receipt, &issued_root).is_ok() {
                 verified += 1;
                 checksum = checksum.rotate_left(1) ^ fold32(&receipt.blake3_digest);
             }
@@ -491,7 +491,7 @@ fn blake3_floor_keyed_receipt_chain<const N: usize>(b: Bencher) {
             // digest, sealed under the live lease (one tick per seal —
             // ceiling u64::MAX/2 far exceeds a bench run).
             let receipt = seal_unsealed(delta, &mut lease);
-            if verify_unsealed(&receipt).is_ok() {
+            if verify_unsealed(&receipt, &issued_root).is_ok() {
                 checksum = checksum.rotate_left(1) ^ fold32(&receipt.blake3_digest);
             }
             prev_root = receipt.blake3_digest;
