@@ -54,7 +54,7 @@ fn main() {
         || env::var("CSCB_MUTATE").as_deref() == Ok("zero-tax");
     // ---- (1) deterministic dense corpus (see build_corpus below)
     let (edges, derived_deps, del_mask, alt_support) = build_corpus();
-    let words = (FACTS + 63) / 64;
+    let words = FACTS.div_ceil(64);
     let n_edges = edges.len();
     let n_roots: usize = del_mask.iter().map(|w| w.count_ones() as usize).sum();
     println!(
@@ -210,19 +210,21 @@ fn main() {
     );
 }
 
+type Corpus = (Vec<(u32, u32)>, Vec<u64>, Vec<u64>, Vec<u32>);
+
 /// Deterministic dense corpus (seed 0xA20C_0FFE_E5A7_E000, splitmix64):
 /// parent tree (every fact f>0 has one parent < f) + every-8th chord edge
 /// (~112k edges), 10% Bernoulli deleted roots, 25% alt-supported facts,
 /// `derived_deps` bit set iff the fact has >= 1 lineage parent.
-fn build_corpus() -> (Vec<(u32, u32)>, Vec<u64>, Vec<u64>, Vec<u32>) {
-    let words = (FACTS + 63) / 64;
+fn build_corpus() -> Corpus {
+    let words = FACTS.div_ceil(64);
     let mut st = CORPUS_SEED;
     let mut edges: Vec<(u32, u32)> = Vec::with_capacity(FACTS + FACTS / 8);
     let mut indeg = vec![0u32; FACTS];
-    for f in 1..FACTS {
+    for (f, deg) in indeg.iter_mut().enumerate().skip(1) {
         let p = (dred::splitmix64(&mut st) % f as u64) as u32;
         edges.push((p, f as u32));
-        indeg[f] += 1;
+        *deg += 1;
     }
     for f in (0..FACTS).step_by(8) {
         let p = (dred::splitmix64(&mut st) % FACTS as u64) as u32;

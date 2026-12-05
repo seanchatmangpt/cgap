@@ -81,12 +81,14 @@ fn affine_perm(state: &mut u64, n: usize) -> (u64, u64) {
     (a, b)
 }
 
+type EdgeColumns = (Vec<u64>, Vec<u64>, Vec<u64>);
+
 /// Deterministic self-generated corpus: 500k disjoint two-hop chains
 /// (parent -> mid -> child). Closure adds exactly one derived fact per
 /// chain: total 1_500_000 facts at fixpoint. Layer ids are permuted with
 /// two independent seeded affine permutations so the join is not trivially
 /// index-ordered; the closure size stays an exact closed-form check.
-fn self_gen(edges: usize) -> (Vec<u64>, Vec<u64>, Vec<u64>) {
+fn self_gen(edges: usize) -> EdgeColumns {
     let mut state: u64 = CORPUS_SEED;
     let half = edges / 2;
     let (a1, b1) = affine_perm(&mut state, half);
@@ -107,7 +109,7 @@ fn self_gen(edges: usize) -> (Vec<u64>, Vec<u64>, Vec<u64>) {
 }
 
 /// Fixture format: raw little-endian u64 triplets (s,p,o). B08 lands it.
-fn load_fixture() -> Result<Option<(Vec<u64>, Vec<u64>, Vec<u64>)>, String> {
+fn load_fixture() -> Result<Option<EdgeColumns>, String> {
     match std::fs::read(CORPUS_PATH) {
         Err(_) => Ok(None),
         Ok(bytes) => {
@@ -212,7 +214,7 @@ fn main() {
     let (mut s, p, mut o) = corpus;
     // ANTI-VACUITY mutation: 8-bit clamp of the join-key partition mask.
     if mutate {
-        for w in s.iter_mut().chain(o.iter_mut()).into_iter() {
+        for w in s.iter_mut().chain(o.iter_mut()) {
             *w &= !0xFF;
         }
     }

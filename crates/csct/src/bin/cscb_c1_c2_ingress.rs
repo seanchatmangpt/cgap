@@ -29,11 +29,7 @@
 //! file). The latency gate must then FAIL (exit 1). A mutation run that
 //! still passes is VACUOUS.
 
-// Read the cgap-branchless scan primitive FRESH at compile time - no copy,
-// no Cargo.toml edit (csct is a standalone crate; adding the path dep is
-// not this lane's file). Census law: scan.rs compiles standalone.
-#[path = "../../../cgap-branchless/src/scan.rs"]
-mod scan;
+use cgap_branchless::scan::prefix_max_u8x8;
 
 use std::env;
 use std::fs;
@@ -79,7 +75,7 @@ fn process_frame(frame: &[u8; 24]) -> u64 {
     let x = u64::from_le_bytes(frame[0..8].try_into().unwrap());
     let y = u64::from_le_bytes(frame[8..16].try_into().unwrap());
     let z = u64::from_le_bytes(frame[16..24].try_into().unwrap());
-    let px = scan::prefix_max_u8x8(x.to_le_bytes());
+    let px = prefix_max_u8x8(x.to_le_bytes());
     let fx = u64::from_le_bytes(px);
     // y and z fold in branch-free (rotate/xor), not through a scan call:
     // three scan applications per frame cost ~12 ns/frame measured, above
