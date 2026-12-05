@@ -708,8 +708,8 @@ pub fn read_with_meta(
     let alignment = p.alignment;
     let body_at = p.body_at;
     if let Some(exp) = expected_schema {
-        for i in 0..32 {
-            if exp[i] != meta.schema_digest[i] {
+        for (i, (&e, &got)) in exp.iter().zip(meta.schema_digest.iter()).enumerate() {
+            if e != got {
                 return Err(IpcError::SchemaMismatch { got: Some(i as u8) });
             }
         }
