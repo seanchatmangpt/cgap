@@ -24,10 +24,11 @@ Exit 0 iff every check passes; one PASS line per (check, config).
 """
 import ctypes
 import sys
+from pathlib import Path
 
 import pyarrow as pa
 
-REPO = "/Users/sac/cgap"
+REPO = str(Path(__file__).resolve().parents[1])
 LIB_PATH = f"{REPO}/target/debug/libcgap_ffi.dylib"
 LIB = ctypes.CDLL(LIB_PATH)
 for name, restype in [

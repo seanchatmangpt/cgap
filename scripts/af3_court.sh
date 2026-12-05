@@ -5,7 +5,8 @@
 # Exit 0 = AFTER (fix present) passes AND BEFORE (scalar-leaf mutation)
 # flips to FAIL. A court that cannot flip is FAIL.
 set -u
-REPO=/Users/sac/cgap
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 CRATE=$REPO/crates/cgap-blake3
 SANDBOX=/tmp/af3-court-sandbox.$$
 DID_MUTATE=0

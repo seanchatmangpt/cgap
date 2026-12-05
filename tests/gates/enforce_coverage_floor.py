@@ -20,7 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path("/Users/sac/cgap")
+REPO = Path(__file__).resolve().parents[2]
 VENV = "/tmp/c06-venv/bin"
 DATA_GLOB = "/tmp/c06-cov/.coverage.*"
 TESTED = {
@@ -88,7 +88,7 @@ def combine():
 
 def coverage_rows():
     rc = sh([f"{VENV}/coverage", "json", "-q", "-o", "-",
-             "--rcfile=/Users/sac/cgap/tests/gates/.coveragerc"])
+             f"--rcfile={REPO / 'tests/gates/.coveragerc'}"])
     if rc.returncode != 0:
         print("FLOOR: coverage json failed: %s" % rc.stderr.strip())
         return None

@@ -46,8 +46,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-REPO = os.environ.get("CGAP_ROOT", "/Users/sac/cgap")
+REPO = os.environ.get("CGAP_ROOT", str(Path(__file__).resolve().parents[1]))
 CRATE = os.path.join(REPO, "crates", "cgap-branchless")
 TARGET = "riscv32imc-unknown-none-elf"
 SCRATCH = None  # unique per-run lease (sibling lanes run this gate concurrently)

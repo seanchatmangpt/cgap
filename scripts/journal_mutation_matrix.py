@@ -41,8 +41,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
-REPO = os.environ.get("RC07_REPO", "/Users/sac/cgap")
+REPO = os.environ.get("RC07_REPO", str(Path(__file__).resolve().parents[1]))
 SUBJECT = os.path.join(REPO, "crates/cgap-storage/src/atomic_commit.rs")
 COURT = os.path.join(REPO, "crates/cgap-storage/tests/journal_fault_matrix_court.rs")
 CRATE_DIR = os.path.join(REPO, "crates/cgap-storage")

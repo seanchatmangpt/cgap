@@ -21,8 +21,9 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-REPO = "/Users/sac/cgap"
+REPO = str(Path(__file__).resolve().parents[1])
 IS_DARWIN = sys.platform == "darwin"
 DYLIB_NAME = "libcgap_ffi.dylib" if IS_DARWIN else ("cgap_ffi.dll" if sys.platform == "win32" else "libcgap_ffi.so")
 DEFAULT_DYLIB = os.path.join(REPO, "target/release", DYLIB_NAME)

@@ -18,8 +18,10 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-REPO = "/Users/sac/cgap"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO = str(REPO_ROOT)
 DEFAULT_CLAIMS = "docs/jira/v26.11.2/patent/claims.txt"
 DEFAULT_REPORT = "docs/jira/v26.11.2/patent/ost_report.json"
 
@@ -290,7 +292,7 @@ def run_behavioral_court(repo):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--claims", default=DEFAULT_CLAIMS)
-    ap.add_argument("--corpus", default="/Users/sac/purrdf/corpora")
+    ap.add_argument("--corpus", default=str(REPO_ROOT.parent / "purrdf" / "corpora"))
     ap.add_argument("--report", default=DEFAULT_REPORT)
     args = ap.parse_args()
 

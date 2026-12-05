@@ -3,7 +3,8 @@
 # Snapshot only: sweeper lanes concurrently edit cgap-branchless/csct/bench sources.
 set -euo pipefail
 
-REPO=/Users/sac/cgap
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 TARGET=/tmp/c01-cov
 OUT="$REPO/target/coverage"
 NIGHTBIN="$HOME/.rustup/toolchains/nightly-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin"
