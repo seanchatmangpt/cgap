@@ -53,7 +53,7 @@ struct Corpus {
 }
 
 fn chain_corpus(n: usize) -> Corpus {
-    let words = (n + 63) / 64;
+    let words = n.div_ceil(64);
     let mut derived = vec![0u64; words];
     let mut del = vec![0u64; words];
     let alt = vec![0u32; n];

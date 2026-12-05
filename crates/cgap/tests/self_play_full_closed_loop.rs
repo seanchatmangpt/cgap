@@ -138,7 +138,7 @@ impl Rng {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_490B_BADD_03);
+        z = (z ^ (z >> 27)).wrapping_mul(0x0094_D049_0BBA_DD03);
         z ^ (z >> 31)
     }
     fn pooled(&mut self, pool: u64) -> u64 {
@@ -294,8 +294,7 @@ fn commit_object(
     let mut commit = Vec::new();
     commit.extend_from_slice(&format!("tree {}\n", hex20(&tree_oid)).into_bytes());
     commit.extend_from_slice(
-        &format!("author cgap-sp9 <sp9@cgap> 0 +0000\ncommitter cgap-sp9 <sp9@cgap> 0 +0000\n\n")
-            .into_bytes(),
+        b"author cgap-sp9 <sp9@cgap> 0 +0000\ncommitter cgap-sp9 <sp9@cgap> 0 +0000\n\n",
     );
     commit.extend_from_slice(&format!("cgap-iter {iter}\n").into_bytes());
     commit.extend_from_slice(&format!("cgap-p28-tick {tick}\n").into_bytes());
@@ -373,7 +372,7 @@ fn run_closed_loop_inner(check_alloc: bool) -> Artifacts {
         { STORE_MAX.next_power_of_two() },
         { mask_bytes(STORE_MAX.next_power_of_two()) },
     >::EMPTY;
-    let facts_words = (FACTS + 63) / 64;
+    let facts_words = FACTS.div_ceil(64);
     let mut del_mask = vec![0u64; facts_words];
     let mut derived = vec![0u64; facts_words];
     for f in 0..FACTS {
@@ -424,7 +423,7 @@ fn run_closed_loop_inner(check_alloc: bool) -> Artifacts {
         for r in start..start + DELTA {
             mask.set(r).expect("row within mask capacity");
         }
-        assert_eq!(mask.count() >= DELTA, true, "presence count grows");
+        assert!(mask.count() >= DELTA, "presence count grows");
         // 4. BN3 radix join over the WHOLE store (leased scratch).
         let cols = StatementColumns::new(&store_s, &store_p, &store_o).expect("columns");
         na_unify_radix(&na_rule, &cols, &mut eng, &mut na_out).expect("na radix join ok");
@@ -497,12 +496,12 @@ fn run_closed_loop_inner(check_alloc: bool) -> Artifacts {
     if check_alloc {
         // Anti-vacuity: the budget must sit STRICTLY BELOW the cost of a
         // single store-sized copy — otherwise the assertion is vacuous.
-        assert!(
-            PER_ITER_BUDGET < STORE_MAX * 24,
-            "budget {} must be below one store copy {}",
-            PER_ITER_BUDGET,
-            STORE_MAX * 24
-        );
+        const {
+            assert!(
+                PER_ITER_BUDGET < STORE_MAX * 24,
+                "budget must be below one store copy"
+            );
+        }
         for (i, &b) in per_iter_allocs.iter().enumerate().skip(1) {
             assert!(
                 b <= PER_ITER_BUDGET,

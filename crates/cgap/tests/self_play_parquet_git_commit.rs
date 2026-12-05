@@ -206,7 +206,7 @@ fn self_play_parquet_to_git_commit_roundtrip() {
             "alpha.block"
         };
         tree_rebuilt.extend_from_slice(format!("100644 {name}\0").as_bytes());
-        tree_rebuilt.extend_from_slice(&from_hex(&line_oid));
+        tree_rebuilt.extend_from_slice(&from_hex(line_oid));
     }
     assert_eq!(
         git_object_oid("tree", &tree_rebuilt),
@@ -253,9 +253,8 @@ fn tamper_one_payload_byte_flips_oid_and_refuses_verify() {
     );
 
     // (b) verify-style refusal on the tampered sealed block.
-    let err = verify_seal(&tampered, &digest)
-        .err()
-        .expect("tampered payload must be refused, never Ok");
+    let err =
+        verify_seal(&tampered, &digest).expect_err("tampered payload must be refused, never Ok");
     let _ = err;
 
     // The pristine block still verifies: the refusal is caused by the

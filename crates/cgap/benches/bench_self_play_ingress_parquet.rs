@@ -202,7 +202,7 @@ fn bench_leg(frames: &[Vec<u8>], pre_leased: bool) -> (f64, u64) {
             seal_buf = Vec::new();
             t = t0;
         }
-        checksum = run_pipeline(frames, &mut *builder, &mut seal_buf);
+        checksum = run_pipeline(frames, &mut builder, &mut seal_buf);
         let d = t.elapsed().as_secs_f64();
         if rep >= 1 && d < best {
             best = d;

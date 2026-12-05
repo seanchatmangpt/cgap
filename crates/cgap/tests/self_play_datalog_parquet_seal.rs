@@ -119,11 +119,7 @@ static SP6_COUNTING_ALLOC: Counting = Counting;
 /// static block, write the slab, seal, flush into the PRE-LEASED ring sink
 /// (the per-iteration sequence of the sovereign commit lease). Nothing is
 /// created inside the transaction — the lease grant happened in setup.
-fn seal_tx<'b>(
-    buf: &'b mut [u8],
-    lanes: &[u32],
-    ring: &mut RingSink,
-) -> Result<usize, ParquetError> {
+fn seal_tx(buf: &mut [u8], lanes: &[u32], ring: &mut RingSink) -> Result<usize, ParquetError> {
     let slab = SlabView {
         lanes: &[lanes],
         rows: lanes.len() as u32,

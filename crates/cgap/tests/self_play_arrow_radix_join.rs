@@ -99,7 +99,7 @@ impl CourtRng {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_490B_BADD_03);
+        z = (z ^ (z >> 27)).wrapping_mul(0x0094_D049_0BBA_DD03);
         z ^ (z >> 31)
     }
 
@@ -168,11 +168,11 @@ fn oracle(cols: &StatementColumns<'_>, rule: &Rule, probe_dropped: bool) -> Hash
     let p1 = rule.body[1].p & PAYLOAD_MASK;
     let mut idx0 = Vec::new();
     let mut idx1 = Vec::new();
-    for row in 0..n {
-        if cols.p[row] == p0 {
+    for (row, &p) in cols.p.iter().enumerate().take(n) {
+        if p == p0 {
             idx0.push(row);
         }
-        if cols.p[row] == p1 {
+        if p == p1 {
             idx1.push(row);
         }
     }

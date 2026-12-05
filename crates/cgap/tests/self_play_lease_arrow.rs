@@ -131,7 +131,7 @@ fn current_allocs() -> usize {
 
 /// Build one valid, admissible v1 frame (SP2 geometry, cited): 128 B header
 /// + payload. ROOT lineage, zero upstream receipt, safe-harbor ceiling.
-/// `flags` stays in the legal band (reserved bits 4-7 clear).
+///   `flags` stays in the legal band (reserved bits 4-7 clear).
 fn admitted_frame(flags: u8, payload_len: usize) -> std::vec::Vec<u8> {
     use cgap_gate::penstock::{
         HEADER_LEN, HEADER_VERSION, MAGIC, OABI_DIGEST_LEN, OFF_ATTESTATION, OFF_FLAGS, OFF_MAGIC,
