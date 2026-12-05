@@ -94,17 +94,17 @@ fn block_pool() -> Vec<&'static SealedBlock<'static>> {
 /// One full append run over `n` links against the cyclic block pool.
 /// Returns the chain, the blocks slice reference list, and per-bucket
 /// (wall_ns, allocs, bytes) census.
-// census tuple shape mirrors the court's three measured surfaces 1:1
-#[allow(clippy::type_complexity)]
+type BuiltChain = (
+    RingReceiptChain,
+    Vec<&'static SealedBlock<'static>>,
+    Vec<(u128, usize, usize)>,
+);
+
 fn build_chain(
     n: usize,
     pool: &[&'static SealedBlock<'static>],
     license: &P28LicenseAttestation,
-) -> (
-    RingReceiptChain,
-    Vec<&'static SealedBlock<'static>>,
-    Vec<(u128, usize, usize)>,
-) {
+) -> BuiltChain {
     let mut chain = RingReceiptChain::new();
     let mut blocks: Vec<&'static SealedBlock<'static>> = Vec::with_capacity(n);
     let mut census = Vec::with_capacity(n / BUCKET);

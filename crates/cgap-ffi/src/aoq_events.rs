@@ -143,9 +143,14 @@ pub struct AoqEventTap<const CAP: usize = DEFAULT_TAP_CAPACITY> {
     stamps: [AtomicU64; CAP],
 }
 
+impl<const CAP: usize> Default for AoqEventTap<CAP> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<const CAP: usize> AoqEventTap<CAP> {
     /// Construct an empty tap. Compile-time power-of-two capacity law.
-    #[allow(clippy::new_without_default)]
     #[must_use]
     pub const fn new() -> Self {
         const {

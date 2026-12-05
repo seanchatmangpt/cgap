@@ -247,9 +247,9 @@ fn canonical(name: &str) -> Vec<(&'static str, Kind)> {
 
 /// Rust-twin observed layout: (field, offset) in declaration order, plus
 /// total size and alignment, read mechanically via offset_of!/size_of.
-// the mirror's return shape tracks the parsed C header inventory 1:1
-#[allow(clippy::type_complexity)]
-fn rust_twin_layout(name: &str) -> Option<(Vec<(&'static str, usize)>, usize, usize)> {
+type TwinLayout = (Vec<(&'static str, usize)>, usize, usize);
+
+fn rust_twin_layout(name: &str) -> Option<TwinLayout> {
     match name {
         "cgap_frame_view" => Some((
             vec![

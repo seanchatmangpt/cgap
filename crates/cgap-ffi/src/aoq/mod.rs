@@ -8,9 +8,7 @@
 
 // Variant names ROTATED_1/ROTATED_2 are graph-carried (aoq:rustName); the
 // generated files are never hand-edited, so the lint is waived at the root.
-#[allow(non_camel_case_types)]
 pub mod frame;
 #[allow(non_camel_case_types)]
 pub mod kind_enums;
-#[allow(non_camel_case_types)]
 pub mod status_maps;

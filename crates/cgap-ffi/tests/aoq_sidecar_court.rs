@@ -88,7 +88,6 @@ impl KemSeam for CourtKem {
 struct Sidecar {
     child: Child,
     stream: UnixStream,
-    #[allow(dead_code)]
     sock_path: PathBuf,
     /// Open handle to the sidecar's stdin (the stdin-EOF stop signal);
     /// held for the court's lifetime so the sidecar keeps serving.

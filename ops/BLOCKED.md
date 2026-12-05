@@ -4,35 +4,49 @@ Active operational blockers preventing offline verification or clean admission.
 
 ---
 
-## `B-CARGO-ZEROIZE-1.9.1` — Offline Cargo cache / workspace `Cargo.lock` drift on `zeroize`
+## `B-CARGO-ZEROIZE-1.9.1` — RESOLVED (`zeroize v1.9.1` cached)
 
-- **Status:** `BLOCKED`
-- **Standing basis:** `V17` verified audit on `HEAD` `1429ab68` (Lane E75)
-- **Broken term:** `R_missing_replay` / offline build surface (`--offline --locked` non-reproducible against local Cargo registry cache)
-- **Observed error:**
+- **Previous status:** `BLOCKED` (`V17` audit on `HEAD` `1429ab68`)
+- **Current status:** `RESOLVED` (local offline registry cache `~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/` now contains `zeroize-1.9.1.crate`; `Checking zeroize v1.9.1` succeeds offline).
+- **Re-verification result:** Re-running
+  ```sh
+  cargo +nightly-2026-08-12 clippy --offline --locked -p cgap-p28 -p cgap-fibo -p cgap-bont -p cgap --all-targets -- -W clippy::all -D warnings
+  ```
+  and
   ```sh
   cargo clippy --offline --locked -p cgap-p28 -p cgap-fibo -p cgap-bont -p cgap --all-targets -- -W clippy::all -D warnings
   ```
-  Exits `101` (`failed to download zeroize v1.9.1`).
-- **Root cause:**
-  - Workspace `/Users/sac/cgap/Cargo.lock` pins `zeroize 1.9.1` (referenced in `crates/cgap-crypto/Cargo.toml:25-27`: `zeroize = { version = "1", default-features = false }`, with line 26 noting `# features); Cargo.lock already resolves zeroize 1.9.1.`).
-  - Local offline registry cache `~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/` contains `zeroize-1.8.2` and `zeroize-1.9.2` (matching `crates/cgap-ocel2/Cargo.lock` updated in `1429ab68`), not `zeroize-1.9.1`.
-- **Operator fix options (choose one):**
-  1. **Networked fetch (preserve `Cargo.lock` pin `1.9.1`):**
-     ```sh
-     cd /Users/sac/cgap && cargo fetch
-     ```
-  2. **Offline lockfile alignment (operator decision, align to cached `1.9.2`):**
-     ```sh
-     cd /Users/sac/cgap && cargo update --offline -p zeroize --precise 1.9.2
-     ```
-     *(Optionally update the comment at `crates/cgap-crypto/Cargo.toml:26` if aligned to `1.9.2`.)*
-- **Verification command:**
+  no longer fails to download `zeroize v1.9.1`; both now exit `101` on `B-CLIPPY-CGAP-ARROW` below.
+
+---
+
+## `B-CLIPPY-CGAP-ARROW` — `cgap-arrow` doc-comment clippy errors under `-D warnings`
+
+- **Status:** `BLOCKED`
+- **Observed error:**
   ```sh
-  cd /Users/sac/cgap && cargo clippy --offline --locked -p cgap-p28 -p cgap-fibo -p cgap-bont -p cgap --all-targets -- -W clippy::all -D warnings
+  cargo +nightly-2026-08-12 clippy --offline --locked -p cgap-p28 -p cgap-fibo -p cgap-bont -p cgap --all-targets -- -W clippy::all -D warnings
   ```
-  Expected exit code: `0`.
-- **Rollback (for option 2):**
+  (and the default-toolchain equivalent) exits `101` (`could not compile cgap-arrow (lib) due to 5 previous errors`):
+  - `crates/cgap-arrow/src/ipc.rs:918`: `clippy::empty-line-after-doc-comments`
+  - `crates/cgap-arrow/src/generated_arrow_primitives.rs:96`: `clippy::empty-line-after-doc-comments`
+  - `crates/cgap-arrow/src/generated_arrow_primitives.rs:102-104`: 3x `clippy::doc-lazy-continuation`
+
+---
+
+## `B-CARGO-CHACHA20-0.9.1` — Offline Cargo cache miss on `chacha20 v0.9.1` for `cgap-crypto --all-targets`
+
+- **Status:** `BLOCKED`
+- **Broken term:** `R_missing_replay` / offline build surface (`--offline --locked` non-reproducible against local Cargo registry cache)
+- **Observed error:**
   ```sh
-  git -C /Users/sac/cgap checkout -- Cargo.lock
+  cargo +nightly-2026-08-12 clippy --offline --locked -p cgap-crypto --all-targets -- -W clippy::all -D warnings
+  ```
+  Exits `101`: `failed to download chacha20 v0.9.1`.
+- **Root cause:**
+  - `Cargo.lock` pins `chacha20 0.9.1` (pulled by `[dev-dependencies]` `chacha20poly1305` in `crates/cgap-crypto/Cargo.toml:53`).
+  - Local offline registry cache `~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/` contains `chacha20-0.10.0.crate` and `chacha20-0.10.2.crate`, not `chacha20-0.9.1.crate`.
+- **Operator fix:**
+  ```sh
+  cd /Users/sac/cgap && cargo fetch
   ```

@@ -640,8 +640,8 @@ mod tests {
 
             // 5-tuple is the sweep result row (i, j, admitted, verify_ok,
             // lineage_ok); a named tuple struct would obscure the court body.
-            #[allow(clippy::type_complexity)]
-            let results: Mutex<Vec<(usize, u8, bool, bool, bool)>> = Mutex::new(Vec::new());
+            type SweepRow = (usize, u8, bool, bool, bool);
+            let results: Mutex<Vec<SweepRow>> = Mutex::new(Vec::new());
             // Per-worker owned env (cloned, not captured): the two-closure
             // capture chain is not worth the borrow subtleties.
             struct SweepEnv {

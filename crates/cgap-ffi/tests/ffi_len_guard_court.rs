@@ -141,7 +141,6 @@ fn view(payload_len: usize) -> CgapFrameView {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn eval(v: *const CgapFrameView, bn3_len: usize, out_lanes: *mut i32, lanes_cap: usize) -> u32 {
     let mut count = 0usize;
     // SAFETY: every case under test is refused by a guard before any
