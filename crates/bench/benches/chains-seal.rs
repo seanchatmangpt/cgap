@@ -222,9 +222,11 @@ fn governance_chain_per_row<const N: usize>(b: Bencher) {
         let (mut crossed, mut proven) = (0u64, 0u64);
         let (mut sealed_states, mut verified) = (0u64, 0u64);
         let mut checksum: u64 = 0;
-        for i in 0..N {
+        for (i, (raw, &(amount, crossing))) in
+            c.records.iter().zip(amounts.iter()).enumerate().take(N)
+        {
             // (1) A17 §5 — one attestation verify per admitted row.
-            let Ok(rec) = P28LicenseAttestation::from_bytes(&c.records[i]) else {
+            let Ok(rec) = P28LicenseAttestation::from_bytes(raw) else {
                 continue;
             };
             if rec.validate(&c.instrument_span, Some(&c.parent)).is_err() {
@@ -241,7 +243,6 @@ fn governance_chain_per_row<const N: usize>(b: Bencher) {
                 LeaseEpochSealer::new(Lease::new(meter_lease_id, u64::MAX / 2, issued_root));
             let mut meter = Asc450Meter::new(DEFAULT_SAFE_HARBOR_CEILING_CENTS, &rec, sealer)
                 .expect("lawful corpus: genesis cannot refuse a §5-valid attestation");
-            let (amount, crossing) = amounts[i];
             // The delta's `admissions` root binds the row's admitted
             // evidence: the crossing proof's 168 B digest, or the row's
             // attestation anchor for licensed rows.
@@ -344,9 +345,11 @@ fn governance_chain_fused_per_row<const N: usize>(b: Bencher) {
         let (mut crossed, mut proven) = (0u64, 0u64);
         let (mut sealed_states, mut verified) = (0u64, 0u64);
         let mut checksum: u64 = 0;
-        for i in 0..N {
+        for (i, (raw, &(amount, crossing))) in
+            c.records.iter().zip(amounts.iter()).enumerate().take(N)
+        {
             // (1) A17 §5 — one attestation verify per admitted row.
-            let Ok(rec) = P28LicenseAttestation::from_bytes(&c.records[i]) else {
+            let Ok(rec) = P28LicenseAttestation::from_bytes(raw) else {
                 continue;
             };
             if rec.validate(&c.instrument_span, Some(&c.parent)).is_err() {
@@ -362,7 +365,6 @@ fn governance_chain_fused_per_row<const N: usize>(b: Bencher) {
                 LeaseEpochSealer::new(Lease::new(meter_lease_id, u64::MAX / 2, issued_root));
             let mut meter = Asc450Meter::new(DEFAULT_SAFE_HARBOR_CEILING_CENTS, &rec, sealer)
                 .expect("lawful corpus: genesis cannot refuse a §5-valid attestation");
-            let (amount, crossing) = amounts[i];
             // Hoisted tick: read once per row, passed as an event argument
             // (§4.3).
             let tick = lease.current_tick();
