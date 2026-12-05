@@ -82,7 +82,8 @@ def staleness_guard(bin_path):
 
 def load_anchors():
     """Read the REAL arm-C mutant from AE4's source (never re-typed)."""
-    src = open(AE4).read()
+    with open(AE4) as f:
+        src = f.read()
     mc, mm = CLEAN_RE.search(src), MUTANT_RE.search(src)
     if not (mc and mm):
         return None, None
@@ -100,7 +101,8 @@ def no_mangle_probe(src):
 
 def build_subjects():
     """Arm c subjects as in-memory strings; return dict or None."""
-    clean_raw = open(SELECT_RS).read()
+    with open(SELECT_RS) as f:
+        clean_raw = f.read()
     anchor, mutant_body = load_anchors()
     if anchor is None or anchor not in clean_raw:
         fail(f"[SKIP] AE4 arm-C anchor text not present in {SELECT_RS} "

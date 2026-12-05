@@ -184,7 +184,8 @@ def parse_na_consts(path=BN3_SOURCE):
     Missing file/consts = typed gate failure (fail-closed)."""
     if not os.path.isfile(path):
         fail("MISSING SUBJECT: cgap-bn3 source %s" % path, EXIT_MISSING)
-    src = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
     found = {m.group(1): int(m.group(2)) for m in _NA_CONST_RE.finditer(src)}
     need = {"CONSTS", "VARS", "ATOMS", "MATCHES", "ROWS"}
     missing = need - set(found)
@@ -450,14 +451,16 @@ def main():
         # Run against a /tmp copy with NA_MAX_MATCHES halved.
         root = private_dir(os.path.join(_USER_TMP, "cscb-sram-bn3-pin"))
         mutated = os.path.join(root, "noalloc.rs")
-        src = open(BN3_SOURCE, encoding="utf-8").read()
+        with open(BN3_SOURCE, encoding="utf-8") as f:
+            src = f.read()
         mutated_src, n = re.subn(r"pub const NA_MAX_MATCHES: usize = 2048;",
                                  "pub const NA_MAX_MATCHES: usize = 1024;",
                                  src)
         if n != 1:
             fail("bn3-pin court could not inject the NA_MAX_MATCHES "
                  "mutation (subn=%d) — VACUOUS COURT" % n)
-        open(mutated, "w", encoding="utf-8").write(mutated_src)
+        with open(mutated, "w", encoding="utf-8") as f:
+            f.write(mutated_src)
         probe = subprocess.run(
             [sys.executable, os.path.abspath(__file__),
              "--subject", "bn3", "--bn3-source", mutated],

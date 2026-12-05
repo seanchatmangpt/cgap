@@ -125,7 +125,8 @@ def allowlist_fns():
     #[export_name = \"branchless_*\"] convention across the crate src."""
     fns = set()
     for path in glob.glob(os.path.join(CRATE, "src", "*.rs")):
-        src = open(path).read()
+        with open(path) as f:
+            src = f.read()
         for m in re.finditer(r"pub (?:const )?fn ([A-Za-z0-9_]+)", src):
             fns.add(m.group(1))
         for m in re.finditer(r'#\[export_name\s*=\s*"([^"]+)"\]', src):
@@ -227,9 +228,10 @@ def linked_witness(scratch, fns):
     `pub use`) linked for riscv32imc; llvm-objdump -d over the archive."""
     shim_dir = os.path.join(scratch, "shim")
     os.makedirs(os.path.join(shim_dir, "src"), exist_ok=True)
-    open(os.path.join(shim_dir, "Cargo.toml"), "w").write(
-        SHIM_TOML.replace("{crate}", CRATE))
-    open(os.path.join(shim_dir, "src", "lib.rs"), "w").write(SHIM_LIB)
+    with open(os.path.join(shim_dir, "Cargo.toml"), "w") as f:
+        f.write(SHIM_TOML.replace("{crate}", CRATE))
+    with open(os.path.join(shim_dir, "src", "lib.rs"), "w") as f:
+        f.write(SHIM_LIB)
     tdir = os.path.join(scratch, "witness-target")
     env = {"RUSTFLAGS": "-C opt-level=3 -C link-dead-code=yes -C debuginfo=0",
            "CARGO_TARGET_DIR": tdir}
@@ -286,12 +288,14 @@ def mutant_court(scratch, fns):
     mut = os.path.join(scratch, "mutant")
     shutil.copytree(CRATE, mut, ignore=shutil.ignore_patterns("target", "tests"))
     sel = os.path.join(mut, "src", "select.rs")
-    src = open(sel).read()
+    with open(sel) as f:
+        src = f.read()
     if CLEAN_SELECT not in src:
         print("[SKIP] mutant anchor text not found in select.rs (loud)",
               file=sys.stderr)
         return None
-    open(sel, "w").write(src.replace(CLEAN_SELECT, MUTANT_SELECT))
+    with open(sel, "w") as f:
+        f.write(src.replace(CLEAN_SELECT, MUTANT_SELECT))
     tdir = os.path.join(scratch, "mutant-target")
     p = emit_asm_build(mut, tdir)
     if p.returncode != 0:
@@ -301,7 +305,8 @@ def mutant_court(scratch, fns):
     if emit is None:
         print("[SKIP] mutant .s emit missing (loud)", file=sys.stderr)
         return None
-    per_fn = census_asm(open(emit).read(), fns)
+    with open(emit) as f:
+        per_fn = census_asm(f.read(), fns)
     flagged = "cmov_u64" in per_fn and per_fn["cmov_u64"]
     return bool(flagged)
 
@@ -312,7 +317,8 @@ def branchy_selfcheck(scratch):
     ref = os.path.join(scratch, "branchy_ref")
     os.makedirs(ref, exist_ok=True)
     src_path = os.path.join(ref, "branchy.rs")
-    open(src_path, "w").write(BRANCHY_REF)
+    with open(src_path, "w") as f:
+        f.write(BRANCHY_REF)
     obj = os.path.join(ref, "branchy.o")
     sysroot_dir = sysroot()
     rustc = os.path.join(sysroot_dir, "bin", "rustc")
@@ -357,7 +363,8 @@ def extract_member(arc_path, prefix, all_members=False):
     bodies with all_members=True). Handles GNU extended names (`/N` ->
     `//` string table) and BSD `#1/<len>` inline names."""
     import struct
-    data = open(arc_path, "rb").read()
+    with open(arc_path, "rb") as f:
+        data = f.read()
     if data[:8] != b"!<arch>\n":
         return None
     hits = [] if all_members else None
@@ -395,7 +402,8 @@ def elf32_text_section(path, sym_substr):
     section carrying `sym_substr` (rustc emits per-function .text.<mangled>
     sections for riscv32imc objects)."""
     import struct
-    d = open(path, "rb").read()
+    with open(path, "rb") as f:
+        d = f.read()
     if d[:4] != b"\x7fELF" or d[4] != 1:
         return None
     e_shoff, = struct.unpack_from("<I", d, 0x20)
@@ -514,9 +522,6 @@ def binary_mutant_court(scratch, witness_arc, fns):
         result = flipped
         break
     return result
-    print(f"[BINMUT] subject was scratch copy; original archive sha256 "
-          f"{'UNCHANGED (restore verified)' if before_sha == after_sha else 'CHANGED — FAIL-CLOSED'}")
-    return flipped
 
 
 def pick_zero_branch_target(fns):
@@ -584,7 +589,8 @@ def main():
         print("[SKIP] no cgap_branchless*.s produced (loud) — emit=asm "
               "surface changed; census arm not run")
         return 3
-    per_fn = census_asm(open(emit).read(), fns)
+    with open(emit) as f:
+        per_fn = census_asm(f.read(), fns)
     censused = sorted(fn for fn in fns)
     hits = {fn: per_fn.get(fn, {}) for fn in censused}
 

@@ -146,7 +146,8 @@ def main() -> int:
                     help="drop one registry cell and require the court to flip")
     args = ap.parse_args()
 
-    cells = {c["id"]: c for c in json.load(open(REGISTRY))["cells"]}
+    with open(REGISTRY) as f:
+        cells = {c["id"]: c for c in json.load(f)["cells"]}
 
     if args.self_check:
         # Meta-level anti-vacuity: delete one witnessed flip receipt from a

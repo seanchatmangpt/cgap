@@ -133,7 +133,8 @@ def check_workspace_freshness():
     except ValueError:
         return record(name, "RED", "cargo metadata returned invalid JSON")
     try:
-        doc = open(CLAUDE_MD).read()
+        with open(CLAUDE_MD) as f:
+            doc = f.read()
     except OSError as e:
         return record(name, "RED", "CLAUDE.md unreadable: {}".format(e))
     m = re.search(r"(\d+)-crate root", doc)
@@ -360,7 +361,8 @@ def check_c09_lsl():
     name = "c09-lsl-ratified"
     p = os.path.join(CGAP_ROOT, "crates/bench/src/bin/ctq_report.rs")
     try:
-        src = open(p).read()
+        with open(p) as f:
+            src = f.read()
     except OSError as e:
         return record(name, "WARN", "ctq_report.rs unreadable: {}".format(e),
                       "expected crates/bench/src/bin/ctq_report.rs")
@@ -402,7 +404,8 @@ def check_c10_dispatch_ledger():
         return record(name, "WARN", "no dispatch ledger: " + LEDGER_PATH,
                       "seed docs/jira/v26.11.2/lanes/dispatch-ledger.jsonl (TC-11)")
     try:
-        raw_rows = open(LEDGER_PATH).read().splitlines()
+        with open(LEDGER_PATH) as f:
+            raw_rows = f.read().splitlines()
     except OSError as e:
         return record(name, "RED", "ledger unreadable: {}".format(e))
     now = time.time()

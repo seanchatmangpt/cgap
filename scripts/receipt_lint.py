@@ -325,8 +325,10 @@ def layer_flip_check():
         # FLIP C: tps-01's own corrected rows -> silent (self-compliance).
         src = ("/Users/sac/cgap/docs/jira/v26.11.2/audit/"
                "tps-01-reality-ledger.md")
+        with open(src, "r", errors="replace") as sf:
+            src_text = sf.read()
         with open(doc, "w") as f:
-            f.write(open(src, "r", errors="replace").read())
+            f.write(src_text)
         fs = layer_qualifier_scan(doc, tmp)
         if fs:
             sys.stderr.write("VACUOUS GATE: tps-01 corrected rows flagged "
@@ -598,7 +600,8 @@ def key_crash_court():
         # 'rule' key — the real script must answer with a typed
         # MISSING-RULE-KEY row naming the file + key, never a traceback.
         mut = os.path.join(tmp, "mutated.py")
-        src = open(real, "r").read()
+        with open(real, "r") as f:
+            src = f.read()
         m1 = src.replace('"rule": "DOC-RECEIPT-002"',
                          '"x-rule": "DOC-RECEIPT-002"')
         if m1 == src:
@@ -797,7 +800,8 @@ def gap_flip_check():
     root = sandbox("a", "fixture-gap-a.md")
     fd = os.path.join(root, "waves", "fixture-gap-a.md")
     try:
-        base = open(fd).read()
+        with open(fd) as f:
+            base = f.read()
         rc = main(["--root", root, "--dir", "waves", "--strict"])
         if rc != 0:
             sys.stderr.write("VACUOUS GATE: GAP-A fixture not silent as "
@@ -811,21 +815,24 @@ def gap_flip_check():
         if mut1 == base:
             sys.stderr.write("VACUOUS GATE: GAP-A mutation A1 is a no-op\n")
             return 1
-        open(fd, "w").write(mut1)
+        with open(fd, "w") as f:
+            f.write(mut1)
         if main(["--root", root, "--dir", "waves", "--strict"]) != 1 or \
                 "DOC-RECEIPT-001" not in rules_cited(root):
             sys.stderr.write("VACUOUS GATE: GAP-A flattened CTQ row did "
                              "not fire 001\n")
             return 1
-        open(fd, "w").write(base.replace(
-            "[receipt: receipts/w9-gap-a-receipt.md]",
-            "[receipt: receipts/w9-nope-missing.md]"))
+        with open(fd, "w") as f:
+            f.write(base.replace(
+                "[receipt: receipts/w9-gap-a-receipt.md]",
+                "[receipt: receipts/w9-nope-missing.md]"))
         if main(["--root", root, "--dir", "waves", "--strict"]) != 1 or \
                 "DOC-RECEIPT-001" not in rules_cited(root):
             sys.stderr.write("VACUOUS GATE: GAP-A dropped receipt cite "
                              "did not fire 001\n")
             return 1
-        open(fd, "w").write(base)
+        with open(fd, "w") as f:
+            f.write(base)
         shutil.rmtree(root, ignore_errors=True)
         results.append("A")
     finally:
@@ -835,7 +842,8 @@ def gap_flip_check():
     root = sandbox("b", "fixture-gap-b.md")
     fb = os.path.join(root, "waves", "fixture-gap-b.md")
     try:
-        base = open(fb).read()
+        with open(fb) as f:
+            base = f.read()
         if main(["--root", root, "--dir", "waves", "--strict"]) != 1 or \
                 "DOC-RECEIPT-002" not in rules_cited(root):
             sys.stderr.write("VACUOUS GATE: GAP-B dangling receipt cite "
@@ -858,7 +866,8 @@ def gap_flip_check():
     root = sandbox("c", "fixture-gap-c.md")
     fc = os.path.join(root, "waves", "fixture-gap-c.md")
     try:
-        base = open(fc).read()
+        with open(fc) as f:
+            base = f.read()
         fs = doc_receipt_scan(fc, root)
         if any(f["rule"] == "DOC-RECEIPT-003" for f in fs):
             sys.stderr.write("VACUOUS GATE: GAP-C interop honesty header "
@@ -868,7 +877,8 @@ def gap_flip_check():
             l for l in base.splitlines()
             if "sealed-by" not in l.lower()
             and "DIVERGENCE-NAMED" not in l) + "\n"
-        open(fc, "w").write(stripped)
+        with open(fc, "w") as f:
+            f.write(stripped)
         fs = doc_receipt_scan(fc, root)
         if not any(f["rule"] == "DOC-RECEIPT-003" for f in fs):
             sys.stderr.write("VACUOUS GATE: stripped header did not fire "
@@ -882,7 +892,8 @@ def gap_flip_check():
     root = sandbox("d", "fixture-gap-d.md")
     fx = os.path.join(root, "waves", "fixture-gap-d.md")
     try:
-        base = open(fx).read()
+        with open(fx) as f:
+            base = f.read()
         if main(["--root", root, "--dir", "waves", "--strict"]) != 0:
             sys.stderr.write("VACUOUS GATE: GAP-D deferral fixture not "
                              "silent as shipped\n")
@@ -892,7 +903,8 @@ def gap_flip_check():
         if mut == base:
             sys.stderr.write("VACUOUS GATE: GAP-D mutation is a no-op\n")
             return 1
-        open(fx, "w").write(mut)
+        with open(fx, "w") as f:
+            f.write(mut)
         if main(["--root", root, "--dir", "waves", "--strict"]) != 1 or \
                 "DOC-RECEIPT-001" not in rules_cited(root):
             sys.stderr.write("VACUOUS GATE: GAP-D un-parked deferral did "

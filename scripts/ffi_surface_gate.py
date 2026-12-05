@@ -171,7 +171,8 @@ def self_check():
 
     # Mutation 2: drop one prototype (cgap_version) from a sandbox header.
     h2 = sandbox_copy(DEFAULT_HEADER, "drop_proto.h")
-    lines = [ln for ln in open(h2) if not ln.startswith("const char* cgap_version")]
+    with open(h2) as fh:
+        lines = [ln for ln in fh if not ln.startswith("const char* cgap_version")]
     with open(h2, "w") as fh:
         fh.writelines(lines)
     results.append(expect(run_gate(dylib, h2), FAIL,

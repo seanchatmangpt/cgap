@@ -74,11 +74,12 @@ def enumerate_subjects(repo):
     if not os.path.isfile(cli_mf):
         return None, "cli manifest absent: " + cli_mf
     name = None
-    for line in open(cli_mf):
-        s = line.strip()
-        if s.startswith("name") and "=" in s:
-            name = s.split("=", 1)[1].strip().strip('"')
-            break
+    with open(cli_mf) as f:
+        for line in f:
+            s = line.strip()
+            if s.startswith("name") and "=" in s:
+                name = s.split("=", 1)[1].strip().strip('"')
+                break
     subs.append({"name": name, "version": None, "manifest": cli_mf,
                  "cli": True})
     return subs, None
@@ -86,12 +87,13 @@ def enumerate_subjects(repo):
 
 def publish_flag(manifest):
     """True iff manifest has an uncommented `publish = true` line."""
-    for line in open(manifest):
-        s = line.strip()
-        if s.startswith("publish") and "true" in s.split("#")[0]:
-            return True
-        if s.startswith("publish") and "false" in s.split("#")[0]:
-            return False
+    with open(manifest) as f:
+        for line in f:
+            s = line.strip()
+            if s.startswith("publish") and "true" in s.split("#")[0]:
+                return True
+            if s.startswith("publish") and "false" in s.split("#")[0]:
+                return False
     # Cargo semantics: an absent publish field defaults to publishable.
     return True
 

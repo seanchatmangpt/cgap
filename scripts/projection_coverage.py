@@ -130,7 +130,8 @@ def template_outputs(root, info):
     for name in sorted(os.listdir(troot)):
         if not name.endswith(".tmpl"):
             continue
-        text = open(os.path.join(troot, name)).read()
+        with open(os.path.join(troot, name)) as f:
+            text = f.read()
         m = re.match(r"^---\n(.*?)\n---", text, re.S)
         if not m:
             continue
@@ -422,7 +423,11 @@ def post_state(sbx, tracked):
     st = {}
     for rel in tracked:
         p = os.path.join(sbx, rel)
-        st[rel] = open(p, "rb").read() if os.path.isfile(p) else None
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                st[rel] = f.read()
+        else:
+            st[rel] = None
     return st
 
 

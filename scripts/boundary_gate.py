@@ -1244,7 +1244,8 @@ def mode_strings(report=None):
                 files_scanned += 1
                 p = os.path.join(root, fn)
                 try:
-                    body = open(p, encoding="utf-8", errors="replace").read()
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        body = f.read()
                 except OSError as exc:
                     print("STRINGS GATE: cannot read %s: %s" % (p, exc),
                           file=sys.stderr)
@@ -1654,9 +1655,9 @@ def mode_cross_gate_court(report=None):
                         os.path.join(sandbox, "ontology-packs/fibo/src/lib.rs")):
                     fail("arm F: sandbox vocab source missing after the "
                          "crate clone (ontology-packs/fibo/src/lib.rs)")
-                gate_src = open(
-                    os.path.join(sandbox, "scripts/boundary_gate.py"),
-                    encoding="utf-8").read()
+                with open(os.path.join(sandbox, "scripts/boundary_gate.py"),
+                          encoding="utf-8") as f:
+                    gate_src = f.read()
                 # Anchored to the call-site line form (newline + exactly the
                 # 4-space-indented call) so the anchor literal inside THIS
                 # court's own source cannot double-match.

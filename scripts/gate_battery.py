@@ -192,7 +192,8 @@ def prove_refusal():
     before_sha = sha256_file(BN3_SOURCE)
     sandbox = tempfile.mkdtemp(prefix="gate_battery_prove.")
     mutated = os.path.join(sandbox, "noalloc.rs")
-    src = open(BN3_SOURCE, encoding="utf-8").read()
+    with open(BN3_SOURCE, encoding="utf-8") as f:
+        src = f.read()
     mutated_src, n = NA_MATCHES_RE.subn(
         "pub const NA_MAX_MATCHES: usize = 1024;", src)
     if n != 1:

@@ -84,7 +84,8 @@ def resolve_shorthand(repo, name):
     return None
 
 try:
-    text = open(path, encoding="utf-8", errors="replace").read()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
 except OSError as e:
     print("FAIL-READ\t%s:0\tunreadable: %s" % (path, e))
     sys.exit(0)
