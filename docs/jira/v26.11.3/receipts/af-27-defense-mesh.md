@@ -1,5 +1,7 @@
 # AF-27: defense telemetry mesh (macro-benchmark)
 
+Standing: ALIVE
+
 Status: ALIVE (host std test harness; target-unmeasured items disclosed below)
 
 Lane: AF-27, implementation lane, v26.11.3 (macro-benchmark: defense

@@ -1,5 +1,7 @@
 # YD-1 Receipt: licenses gate closed via `[[licenses.clarify]]` (LicenseRef-P28-SIL)
 
+Standing: ALIVE
+
 Date: 2026-11-04
 Lane: YD-1 (XD-1 close condition)
 Repo: /Users/sac/cgap

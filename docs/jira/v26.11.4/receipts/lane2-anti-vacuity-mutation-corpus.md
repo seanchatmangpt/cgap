@@ -1,5 +1,7 @@
 # Lane-2 Anti-Vacuity Mutation Corpus (v26.11.4)
 
+Standing: ALIVE
+
 Status: ALIVE — every corpus leg executed this session against sandboxed
 subjects; meta-court PASS (exit 0) with witness receipts; meta self-check
 flips. Supersedes the unwitnessed draft corpus scripts of 39b53add

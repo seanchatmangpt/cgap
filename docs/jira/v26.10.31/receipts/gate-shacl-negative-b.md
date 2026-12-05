@@ -1,5 +1,7 @@
 # Receipt: gate-shacl-negative-b
 
+Standing: ALIVE
+
 | Field | Value |
 |---|---|
 | Receipt ID | gate-shacl-negative-b |

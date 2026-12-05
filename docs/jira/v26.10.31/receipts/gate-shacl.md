@@ -1,5 +1,7 @@
 # Receipt: gate-shacl
 
+Standing: UNVERIFIED
+
 | Field | Value |
 |---|---|
 | Receipt ID | gate-shacl |

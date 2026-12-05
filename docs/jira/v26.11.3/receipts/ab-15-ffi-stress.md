@@ -1,5 +1,7 @@
 # AB-15 — FFI Stress Receipt (Rust + Python, one receipt, both sides)
 
+Standing: PARTIAL
+
 Lane: STRESS AB-15 (subject read-only; the lane owns only the files listed
 under "Landed"). Date: 2026-11-03, session 21:40-22:20 PST. Repo:
 /Users/sac/cgap. No git commands run.

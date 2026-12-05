@@ -1,5 +1,7 @@
 # XD-5 Receipt: AOQ Error Taxonomy Documentation Split (XC-5r rec #4, doc half)
 
+Standing: PARTIAL
+
 Lane: XC-5r documentation half. Date: 2026-11-04.
 
 ## Subject

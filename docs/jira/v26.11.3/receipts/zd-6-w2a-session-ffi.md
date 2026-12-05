@@ -1,5 +1,7 @@
 # Receipt: W2-A — cgap-ffi session C-ABI surface (zd-6, wave 2)
 
+Standing: ALIVE
+
 Status: ALIVE (all commands below ran this session, exit codes cited)
 Lane: W2-A, docs/jira/v26.11.3/plans/wave-2-membrane-plan.md §1
 Date: 2026-11-04
