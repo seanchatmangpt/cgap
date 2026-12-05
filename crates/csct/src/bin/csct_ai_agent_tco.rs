@@ -25,10 +25,15 @@ use std::fs;
 use std::process::Command;
 use std::process::exit;
 
-use facts::{ARBITRAGE_FORMULA, AS_OF_MAX_AGE_DAYS, CLAIM_STANDING, FLOOR_MULTIPLE,
-            PACK_IRI, PACK_VERSION, PACK_VERSION_DATE, SOURCED_LINES, TcoLine};
-use ledgers::{REFUSAL_BAD_ENVELOPE_CODE, REFUSAL_BUDGET_EXCEEDED_CODE,
-              REFUSAL_WITNESS_INVALID_CODE};
+use facts::{
+    ARBITRAGE_FORMULA, AS_OF_MAX_AGE_DAYS, BIN_SUFFIX, CLAIM_STANDING, FLOOR_MULTIPLE,
+    PACK_IRI, PACK_VERSION, PACK_VERSION_DATE, SOURCED_LINES, TcoLine,
+};
+use ledgers::{
+    LEDGER_FLOOR_MULTIPLE, LEDGER_PACK_IRI, LEDGER_PACK_VERSION, LEDGER_ROLES,
+    LEDGER_SOURCED_LINE_COUNTS, LEDGER_UNSUPPORTED_LINE_COUNTS, REFUSAL_BAD_ENVELOPE_CODE,
+    REFUSAL_BUDGET_EXCEEDED_CODE, REFUSAL_WITNESS_INVALID_CODE,
+};
 use unsupported::{UNSUPPORTED_LINE_IDS, UNSUPPORTED_NEEDED_DOCUMENTS};
 
 /// Repos whose git HEAD is recorded in every receipt (identity field).
@@ -215,7 +220,7 @@ fn jesc(s: &str) -> String {
 fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y2 = if m <= 2 { y - 1 } else { y };
     let era = if y2 >= 0 { y2 } else { y2 - 399 } / 400;
-    let yoe = (y2 - era * 400) as i64;
+    let yoe = y2 - era * 400;
     let mp = ((m + 9) % 12) as i64;
     let doy = (153 * mp + 2) / 5 + d as i64 - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
@@ -266,7 +271,81 @@ fn parse_mutation(s: &str) -> Mutation {
     }
 }
 
+/// Cross-check the generated `facts` and `ledgers` projections for coherence
+/// before reading any ledger file.
+fn verify_manifest_consistency() {
+    if BIN_SUFFIX.is_empty() {
+        andon(REFUSAL_BAD_ENVELOPE_CODE, "empty bin_suffix projection");
+    }
+    if LEDGER_PACK_IRI != PACK_IRI || LEDGER_PACK_VERSION != PACK_VERSION {
+        andon(
+            REFUSAL_BAD_ENVELOPE_CODE,
+            Box::leak(
+                format!(
+                    "{BIN_SUFFIX}: facts/ledgers pack mismatch ({PACK_IRI}@{PACK_VERSION} vs {LEDGER_PACK_IRI}@{LEDGER_PACK_VERSION})"
+                )
+                .into_boxed_str(),
+            ),
+        );
+    }
+    if LEDGER_FLOOR_MULTIPLE != FLOOR_MULTIPLE {
+        andon(
+            REFUSAL_BAD_ENVELOPE_CODE,
+            Box::leak(
+                format!(
+                    "{BIN_SUFFIX}: facts/ledgers floor_multiple mismatch ({FLOOR_MULTIPLE} vs {LEDGER_FLOOR_MULTIPLE})"
+                )
+                .into_boxed_str(),
+            ),
+        );
+    }
+    if LEDGER_ROLES.is_empty()
+        || LEDGER_ROLES.len() != LEDGER_SOURCED_LINE_COUNTS.len()
+        || LEDGER_ROLES.len() != LEDGER_UNSUPPORTED_LINE_COUNTS.len()
+    {
+        andon(
+            REFUSAL_BAD_ENVELOPE_CODE,
+            Box::leak(
+                format!("{BIN_SUFFIX}: ledger manifest array length mismatch").into_boxed_str(),
+            ),
+        );
+    }
+    for (idx, role) in LEDGER_ROLES.iter().enumerate() {
+        if role.is_empty() {
+            andon(
+                REFUSAL_BAD_ENVELOPE_CODE,
+                Box::leak(
+                    format!("{BIN_SUFFIX}: empty ledger role at index {idx}").into_boxed_str(),
+                ),
+            );
+        }
+    }
+    if SOURCED_LINES.is_empty() && LEDGER_SOURCED_LINE_COUNTS.iter().any(|&c| c != 0) {
+        andon(
+            REFUSAL_BAD_ENVELOPE_CODE,
+            Box::leak(
+                format!(
+                    "{BIN_SUFFIX}: ledger manifest claims sourced lines when SOURCED_LINES is empty"
+                )
+                .into_boxed_str(),
+            ),
+        );
+    }
+    if UNSUPPORTED_LINE_IDS.is_empty() && LEDGER_UNSUPPORTED_LINE_COUNTS.iter().any(|&c| c != 0) {
+        andon(
+            REFUSAL_BAD_ENVELOPE_CODE,
+            Box::leak(
+                format!(
+                    "{BIN_SUFFIX}: ledger manifest claims unsupported lines when UNSUPPORTED_LINE_IDS is empty"
+                )
+                .into_boxed_str(),
+            ),
+        );
+    }
+}
+
 fn main() {
+    verify_manifest_consistency();
     let mut ledger_path: Option<String> = None;
     let mut mutation = Mutation::None;
     let mut emit_receipt: Option<String> = None;
@@ -321,7 +400,8 @@ fn main() {
     let ledger_blake3 = blake3_hex(&ledger_bytes);
 
     // ---- facts into mutable memory (B1: the on-disk pack is never touched) ----
-    let mut lines: Vec<(usize, String, String, String, u128, u128, String, String, String)> =
+    type LineEntry = (usize, String, String, String, u128, u128, String, String, String);
+    let mut lines: Vec<LineEntry> =
         SOURCED_LINES
             .iter()
             .enumerate()
