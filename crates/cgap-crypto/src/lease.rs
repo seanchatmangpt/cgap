@@ -484,7 +484,10 @@ mod guard_courts {
                         .arg("-L")
                         .arg(format!("dependency={}", blake3.parent().unwrap().display()))
                         .arg("-L")
-                        .arg(format!("dependency={}", zeroize.parent().unwrap().display()))
+                        .arg(format!(
+                            "dependency={}",
+                            zeroize.parent().unwrap().display()
+                        ))
                         .arg("-o")
                         .arg(&mutant_out)
                         .arg(&mutant)
