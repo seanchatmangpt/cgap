@@ -34,7 +34,7 @@ const TARGET: &str = "riscv32imc-unknown-none-elf";
 #[test]
 fn src_tree_compiles_no_std_for_rv32imc_esp32_c3_class() {
     let lib_text = format!(
-        "#![no_std]\n#![allow(dead_code)]\nmod frame {{\n{FRAME_SRC}\n}}\nmod dma_ring {{\n{DMA_SRC}\n}}\nmod isomorphism {{\n{ISO_SRC}\n}}\n"
+        "#![no_std]\npub mod frame {{\n{FRAME_SRC}\n}}\npub mod dma_ring {{\n{DMA_SRC}\n}}\npub mod isomorphism {{\n{ISO_SRC}\n}}\n"
     );
 
     let dir = std::env::temp_dir().join(format!("cgap-a04-rv32imc-{}", std::process::id()));
@@ -71,7 +71,7 @@ fn host_target_baseline_same_text_compiles_clean() {
     // an always-fail court would fail here too, so a red RV32IMC row below
     // is attributable to the target, not the harness.
     let lib_text = format!(
-        "#![no_std]\n#![allow(dead_code)]\nmod frame {{\n{FRAME_SRC}\n}}\nmod dma_ring {{\n{DMA_SRC}\n}}\nmod isomorphism {{\n{ISO_SRC}\n}}\n"
+        "#![no_std]\npub mod frame {{\n{FRAME_SRC}\n}}\npub mod dma_ring {{\n{DMA_SRC}\n}}\npub mod isomorphism {{\n{ISO_SRC}\n}}\n"
     );
     let dir = std::env::temp_dir().join(format!("cgap-a04-rv32imc-host-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");

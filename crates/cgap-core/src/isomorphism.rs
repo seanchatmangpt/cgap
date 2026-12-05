@@ -7,8 +7,6 @@
 //! §8.2 fail-loud report line. The executed court itself lives in
 //! `tests/identity_court.rs`.
 
-#![allow(dead_code)] // Kernel ABI for consumer lanes (A14/A17/A19); unused here by design.
-
 /// The triumvirate tiers (§8.1): wire (network frame), memory (DMA ring
 /// slot), disk (Arrow batch view / Parquet page view). The court asserts
 /// the same bytes across all four projections.

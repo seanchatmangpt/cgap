@@ -17,7 +17,6 @@
 //! detect `((x & ~HI) + ~HI) | x` (bit 7 set iff byte != 0, no cross-byte
 //! borrow — the shorter `(x - LO) & ~x & HI` form false-positives on 0x01
 //! bytes that borrow into the lane above), expanded to `0xFF` lanes.
-#![allow(clippy::needless_range_loop)]
 
 const HI: u64 = 0x8080_8080_8080_8080;
 

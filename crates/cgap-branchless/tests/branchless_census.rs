@@ -133,7 +133,6 @@ fn write_wrapper(path: &Path, modules: &[&str], no_std: bool) {
     if no_std {
         body.push_str("#![no_std]\n");
     }
-    body.push_str("#![allow(dead_code)]\n");
     for m in modules {
         body.push_str(&format!(
             "#[path = \"{CRATE_DIR}/src/{m}\"] pub mod {};\n",
@@ -410,8 +409,7 @@ fn census_mask_form_sandbox(tag: &str) {
     fs::create_dir_all(work()).unwrap();
     let src = Path::new(work()).join(format!("mask_form_{tag}.rs"));
     fs::write(&src,
-        "#![allow(dead_code)]\n\
-         #[no_mangle]\n\
+        "#[no_mangle]\n\
          pub unsafe fn select_slice_mask_form<'a>(cond: &[bool], a: &'a [u64], b: &'a [u64]) -> &'a [u64] {\n\
          \x20   // SAFETY: caller contract is a uniform non-empty mask (the\n\
          \x20   // checked wrapper resolves emptiness in the cold path);\n\
@@ -476,8 +474,7 @@ fn census_branchy_reference(tag: &str) {
     let src = Path::new(work()).join(format!("branchy_{tag}.rs"));
     fs::write(
         &src,
-        "#![allow(dead_code)]\n\
-         #[inline(never)]\n\
+        "#[inline(never)]\n\
          fn arm_a(x: u64) -> u64 { x.wrapping_add(7) }\n\
          #[inline(never)]\n\
          fn arm_b(x: u64) -> u64 { x.wrapping_mul(3) }\n\
@@ -509,7 +506,7 @@ fn census_branchy_reference(tag: &str) {
 /// target WITHOUT `--inline-threshold=0` (the caller census needs the
 /// `#[inline]` hints to actually inline at the call site).
 fn caller_probe_src() -> String {
-    let mut s = String::from("#![no_std]\n#![allow(dead_code)]\n");
+    let mut s = String::from("#![no_std]\n");
     for m in ["select", "swar", "eytzinger"] {
         s.push_str(&format!(
             "#[path = \"{CRATE_DIR}/src/{m}.rs\"] pub mod {m};\n"

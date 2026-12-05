@@ -14,8 +14,6 @@
 //! (§5.1 component), and A17 §2.2/§6 attestation validity (`FrameError::
 //! AttestationMismatch`).
 
-#![allow(dead_code)] // Kernel ABI for consumer lanes (A14/A17/A19); unused here by design.
-
 /// 0x43 0x47 0x41 0x50 — ASCII "CGAP" (§6, `magic` field).
 pub const FRAME_MAGIC: [u8; 4] = *b"CGAP";
 

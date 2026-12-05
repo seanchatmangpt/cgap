@@ -10,8 +10,6 @@
 //! test-only; the crate source stays alloc-free, enforced by
 //! `tests/source_scan_gate.rs`).
 
-#![allow(dead_code)] // Kernel ABI for consumer lanes (A14/A17/A19); unused here by design.
-
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::frame::CgapFrameHeader;

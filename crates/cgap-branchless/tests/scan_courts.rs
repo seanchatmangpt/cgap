@@ -501,9 +501,7 @@ fn census_scan_hot_cells_zero_branch() {
     let obj = d.join("scan.o");
     fs::write(
         &src,
-        format!(
-            "#![no_std]\n#![allow(dead_code)]\n#[path = \"{CRATE_DIR}/src/scan.rs\"] pub mod scan;\n"
-        ),
+        format!("#![no_std]\n#[path = \"{CRATE_DIR}/src/scan.rs\"] pub mod scan;\n"),
     )
     .expect("write wrapper");
     assert!(
@@ -530,7 +528,7 @@ fn census_scan_hot_cells_zero_branch() {
     let ref_src = d.join("naive_ref.rs");
     fs::write(
         &ref_src,
-        "#![no_std]\n#![allow(dead_code)]\n#[inline(never)]\npub fn naive_serial_prefix_sum(a: [u32; 8], n: usize) -> [u32; 8] {\n    let mut out = [0u32; 8];\n    let mut acc = 0u32;\n    let mut i = 0usize;\n    while i < n {\n        acc = acc.wrapping_add(a[i]);\n        out[i] = a[i];\n        acc = acc.wrapping_sub(a[i]);\n        out[i] = acc;\n        i += 1;\n    }\n    out\n}\n",
+        "#![no_std]\n#[inline(never)]\npub fn naive_serial_prefix_sum(a: [u32; 8], n: usize) -> [u32; 8] {\n    let mut out = [0u32; 8];\n    let mut acc = 0u32;\n    let mut i = 0usize;\n    while i < n {\n        acc = acc.wrapping_add(a[i]);\n        out[i] = a[i];\n        acc = acc.wrapping_sub(a[i]);\n        out[i] = acc;\n        i += 1;\n    }\n    out\n}\n",
     )
     .expect("write naive ref");
     let ref_obj = d.join("naive_ref.o");
@@ -560,7 +558,7 @@ fn census_scan_hot_cells_zero_branch() {
     fs::write(
         &mut_src,
         format!(
-            "#![no_std]\n#![allow(dead_code)]\n#[path = \"{}/scan.rs\"] pub mod scan;\n",
+            "#![no_std]\n#[path = \"{}/scan.rs\"] pub mod scan;\n",
             d.join("scan_sandbox_src").display()
         ),
     )

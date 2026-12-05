@@ -361,7 +361,7 @@ fn census_target(label: &'static str, arch: &'static str, extra: &[&str]) {
     fs::write(
         &wrapper,
         format!(
-            "#![no_std]\n#![allow(dead_code)]\n\
+            "#![no_std]\n\
              #[path = \"{CRATE_DIR}/src/transpose.rs\"] pub mod transpose;\n\
              #[no_mangle] #[inline(never)] pub fn census_t8(x: u64) -> u64 {{ core::hint::black_box(transpose::transpose_8x8(core::hint::black_box(x))) }}\n\
              #[no_mangle] #[inline(never)] pub fn census_t64(rows: [u64; 64]) -> [u64; 64] {{ core::hint::black_box(transpose::transpose_64x64(core::hint::black_box(rows))) }}\n"
