@@ -406,7 +406,6 @@ struct CycleSpec {
     strict: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_cycle(
     spec: CycleSpec,
     tx: &mut UnixStream,

@@ -139,7 +139,6 @@ impl AoqWriter {
     /// # Errors
     /// [`AoqError::BufferTooShort`] when `body` exceeds the u32 `body_len`
     /// padding word (documented overflow-class representative).
-    #[allow(clippy::missing_panics_doc)] // slicing at pinned consts, never panics
     pub fn frame_segments<'a>(
         &mut self,
         epoch: u16,

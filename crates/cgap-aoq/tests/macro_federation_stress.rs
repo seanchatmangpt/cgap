@@ -33,8 +33,6 @@
 //! (min-of-N mean per decode, asserted < 100 ns against the codec's
 //! real decode).
 
-#![allow(clippy::cast_precision_loss, clippy::too_many_lines)]
-
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
@@ -316,15 +314,38 @@ fn node_loop(
         rx.write_all(&ack).expect("node write ack");
     }
     // --- Post-stream verification phase ----------------------------------
-    // 1. Chain integrity: GENESIS-parent law + per-record digests.
     let chain_verified = chain.verify_all().is_ok();
     assert!(chain_verified, "ep {ep}: chain spoliation");
 
-    // 2. Plaintext-absence court: scan the ciphertext slab AND the chain
-    //    slab raw bytes for the identifier pattern; zero hits required.
-    //    Safety: `AoqChainRecord` is `repr(C)` 120 bytes of pure byte
-    //    fields (pinned by const asserts in chain.rs), so the record slice
-    //    is a valid `&[u8]` view.
+    let (plaintext_hits, opens_ok) =
+        verify_node_slabs(&chain, ct_slab, tag_slab, admitted, ep, key);
+    let gate_mean_ns_min = bench_decode_gate(ep);
+
+    NodeResult {
+        admitted: admitted as u64,
+        census,
+        pipeline,
+        gate_mean_ns_min,
+        chain_len: chain.len() as u64,
+        chain_verified,
+        plaintext_hits,
+        opens_ok,
+    }
+}
+
+fn verify_node_slabs(
+    chain: &AoqChain<'_, Blk3>,
+    ct_slab: &[u8],
+    tag_slab: &[[u8; TAG_LEN]],
+    admitted: usize,
+    ep: u16,
+    key: &[u8; KEY_LEN],
+) -> (u64, u64) {
+    // Plaintext-absence court: scan the ciphertext slab AND the chain
+    // slab raw bytes for the identifier pattern; zero hits required.
+    // Safety: `AoqChainRecord` is `repr(C)` 120 bytes of pure byte
+    // fields (pinned by const asserts in chain.rs), so the record slice
+    // is a valid `&[u8]` view.
     let chain_bytes = unsafe {
         core::slice::from_raw_parts(
             chain.records().as_ptr().cast::<u8>(),
@@ -334,8 +355,8 @@ fn node_loop(
     let plaintext_hits =
         count_pattern(ct_slab, IDENTIFIER) + count_pattern(chain_bytes, IDENTIFIER);
 
-    // 3. Sealed-record round trip: open every sealed record with its stored
-    //    tag and compare against the recomputed deterministic plaintext.
+    // Sealed-record round trip: open every sealed record with its stored
+    // tag and compare against the recomputed deterministic plaintext.
     let mut opens_ok = 0u64;
     let mut plain = [0u8; PAYLOAD];
     let mut base = [0u8; FRAME];
@@ -360,11 +381,14 @@ fn node_loop(
         );
         opens_ok += 1;
     }
+    (plaintext_hits, opens_ok)
+}
 
-    // 4. Decode-gate microbench: min over 5 reps of the mean ns per DECODE
-    //    ONLY (frame construction is outside the timed region).
-    //    Min-of-N kills scheduler noise; compare against the codec's
-    //    measured ~41.5 ns decode.
+fn bench_decode_gate(ep: u16) -> f64 {
+    // Decode-gate microbench: min over 5 reps of the mean ns per DECODE
+    // ONLY (frame construction is outside the timed region).
+    // Min-of-N kills scheduler noise; compare against the codec's
+    // measured ~41.5 ns decode.
     let mut gate_mean_ns_min = f64::INFINITY;
     let iters = 20_000;
     let mut bench_frames = Vec::with_capacity(1024);
@@ -383,17 +407,7 @@ fn node_loop(
         let per = t.elapsed().as_secs_f64() * 1e9 / iters as f64;
         gate_mean_ns_min = gate_mean_ns_min.min(per);
     }
-
-    NodeResult {
-        admitted: admitted as u64,
-        census,
-        pipeline,
-        gate_mean_ns_min,
-        chain_len: chain.len() as u64,
-        chain_verified,
-        plaintext_hits,
-        opens_ok,
-    }
+    gate_mean_ns_min
 }
 
 /// Sender loop: stream exactly `lawful + probes` frames, evenly interleaved
@@ -504,8 +518,25 @@ fn run_federation(lawful_per_ep: usize, probes_per_ep: usize) {
         h.join().expect("sender thread panicked");
     }
     let wall = t0.elapsed();
+    let agg = aggregate_results(&results);
+    let lawful_total = (lawful_per_ep * ENDPOINTS) as u64;
+    let probe_total = (probes_per_ep * ENDPOINTS) as u64;
+    assert_federation_courts(&agg, lawful_total, probe_total);
+    print_federation_report(&agg, lawful_total, probe_total, wall);
+}
 
-    // --- Aggregate --------------------------------------------------------
+struct FederationAggregate {
+    census: Census,
+    pipeline: Hist,
+    admitted: u64,
+    chain_len: u64,
+    gate_min: f64,
+    plaintext_hits: u64,
+    opens_ok: u64,
+    chain_verified: bool,
+}
+
+fn aggregate_results(results: &[NodeResult]) -> FederationAggregate {
     let mut census = Census::new();
     let mut pipeline = Hist::new();
     let mut admitted = 0u64;
@@ -514,7 +545,7 @@ fn run_federation(lawful_per_ep: usize, probes_per_ep: usize) {
     let mut plaintext_hits = 0u64;
     let mut opens_ok = 0u64;
     let mut chain_verified = true;
-    for r in &results {
+    for r in results {
         for (class, n) in r.census.0.iter().enumerate() {
             census.0[class] += n;
         }
@@ -526,43 +557,64 @@ fn run_federation(lawful_per_ep: usize, probes_per_ep: usize) {
         opens_ok += r.opens_ok;
         chain_verified &= r.chain_verified;
     }
+    FederationAggregate {
+        census,
+        pipeline,
+        admitted,
+        chain_len,
+        gate_min,
+        plaintext_hits,
+        opens_ok,
+        chain_verified,
+    }
+}
 
-    // --- Courts -----------------------------------------------------------
+fn assert_federation_courts(agg: &FederationAggregate, lawful_total: u64, probe_total: u64) {
     // 1. Admission count.
-    let lawful_total = (lawful_per_ep * ENDPOINTS) as u64;
-    let probe_total = (probes_per_ep * ENDPOINTS) as u64;
-    assert_eq!(admitted, lawful_total, "admitted count");
+    assert_eq!(agg.admitted, lawful_total, "admitted count");
     assert_eq!(
-        chain_len, lawful_total,
+        agg.chain_len, lawful_total,
         "every admitted record is a chain link"
     );
 
     // 2. Adversarial census: 100% typed rejection, per class.
     let per_class = probe_total / 5;
-    assert_eq!(census.get(0x00_03), per_class, "BadMagic census");
-    assert_eq!(census.get(0x00_04), per_class, "UnsupportedVersion census");
-    assert_eq!(census.get(0x00_05), per_class, "UnknownEpochWire census");
-    assert_eq!(census.get(0x00_06), per_class, "DigestMismatch census");
+    assert_eq!(agg.census.get(0x00_03), per_class, "BadMagic census");
     assert_eq!(
-        census.get(CONSENT_REVOKED),
+        agg.census.get(0x00_04),
+        per_class,
+        "UnsupportedVersion census"
+    );
+    assert_eq!(
+        agg.census.get(0x00_05),
+        per_class,
+        "UnknownEpochWire census"
+    );
+    assert_eq!(agg.census.get(0x00_06), per_class, "DigestMismatch census");
+    assert_eq!(
+        agg.census.get(CONSENT_REVOKED),
         per_class,
         "ConsentRevoked census"
     );
-    assert_eq!(census.total(), probe_total, "100% of probes refused, typed");
     assert_eq!(
-        census.total() + admitted,
+        agg.census.total(),
+        probe_total,
+        "100% of probes refused, typed"
+    );
+    assert_eq!(
+        agg.census.total() + agg.admitted,
         lawful_total + probe_total,
         "every streamed frame produced exactly one typed outcome"
     );
 
     // 3. Plaintext-absence court (post-seal memory scan).
-    assert_eq!(plaintext_hits, 0, "identifier pattern leaked post-seal");
+    assert_eq!(agg.plaintext_hits, 0, "identifier pattern leaked post-seal");
 
     // 4. Sealed-record round trip at scale.
-    assert_eq!(opens_ok, lawful_total, "seal/open roundtrips");
+    assert_eq!(agg.opens_ok, lawful_total, "seal/open roundtrips");
 
     // 5. Chain integrity per node.
-    assert!(chain_verified, "all 500 node chains verify");
+    assert!(agg.chain_verified, "all 500 node chains verify");
 
     // 6. Decode-gate latency: min-of-N mean under 100 ns/record. The
     //    budget court runs ONLY in optimized builds — the default `cargo
@@ -574,16 +626,24 @@ fn run_federation(lawful_per_ep: usize, probes_per_ep: usize) {
         println!(
             "NOTE (debug profile): gate latency court SKIPPED loudly \
              (unoptimized build measures the build, not the codec); \
-             min-of-reps mean = {gate_min:.1} ns. Run --release for the gate."
+             min-of-reps mean = {:.1} ns. Run --release for the gate.",
+            agg.gate_min
         );
     } else {
         assert!(
-            gate_min < 100.0,
-            "structural gate mean {gate_min:.1} ns >= 100 ns budget"
+            agg.gate_min < 100.0,
+            "structural gate mean {:.1} ns >= 100 ns budget",
+            agg.gate_min
         );
     }
+}
 
-    // --- Measurement printout (receipt source; run with --nocapture) -----
+fn print_federation_report(
+    agg: &FederationAggregate,
+    lawful_total: u64,
+    probe_total: u64,
+    wall: std::time::Duration,
+) {
     println!("=== AF-29 federation macro-benchmark ===");
     println!(
         "scale: {} endpoints, {} records streamed ({} admitted + {} probes)",
@@ -599,18 +659,19 @@ fn run_federation(lawful_per_ep: usize, probes_per_ep: usize) {
     );
     println!(
         "pipeline latency ns: p50 {} p90 {} p99 {} max {} mean {:.0}",
-        pipeline.percentile(0.50),
-        pipeline.percentile(0.90),
-        pipeline.percentile(0.99),
-        pipeline.max,
-        pipeline.mean_ns()
+        agg.pipeline.percentile(0.50),
+        agg.pipeline.percentile(0.90),
+        agg.pipeline.percentile(0.99),
+        agg.pipeline.max,
+        agg.pipeline.mean_ns()
     );
     println!(
         "structural gate decode: min-of-5-reps mean per node min = {:.1} ns (budget 100 ns)",
-        gate_min
+        agg.gate_min
     );
-    println!("refusal census: {census:?}");
+    println!("refusal census: {:?}", agg.census);
     println!(
-        "courts: chain_verified={chain_verified} plaintext_hits={plaintext_hits} opens_ok={opens_ok}"
+        "courts: chain_verified={} plaintext_hits={} opens_ok={}",
+        agg.chain_verified, agg.plaintext_hits, agg.opens_ok
     );
 }

@@ -316,7 +316,6 @@ pub fn verify_with(
 /// BLAKE3 hex seal over the canonical certificate JSON (thin wrapper
 /// over `seal_with`).
 #[cfg(test)]
-#[allow(dead_code)] // API-completeness; the courts use issue/verify
 pub fn seal(cert: &Certificate) -> String {
     seal_with(cert, |json| hex(&hash(json.as_bytes())))
 }
@@ -667,7 +666,9 @@ mod courts {
         assert!(j1.contains("\"timestamp_source\":\"NONE\""));
         assert!(!j1.contains("SystemTime"));
         assert!(!j1.contains("Instant"));
-        // Body-seal binding: clean verify passes; any body change breaks it.
+        // Body-seal binding: clean verify passes; seal() matches issue() seal;
+        // any body change breaks verify.
+        assert_eq!(seal(&cert), seal_hex);
         verify(&cert, &seal_hex).unwrap();
         let mut any_change = cert.clone();
         any_change.run_id = "rfc0089-tampered".into();

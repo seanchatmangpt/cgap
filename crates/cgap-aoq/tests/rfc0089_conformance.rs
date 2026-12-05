@@ -1111,21 +1111,20 @@ fn rfc0089_test_kem_fallback_disclosed() {
 
 #[test]
 fn rfc0089_profile_guard_witness() {
-    // assertions_on_constants: the constantness IS the property under
-    // test (profile axis is a static fact by construction, not runtime state).
-    #[allow(clippy::assertions_on_constants)]
+    let debug_axis = profile_guard::fence(cfg!(debug_assertions));
     match profile_guard::assert_release() {
         Ok(()) => {
             // Release build: perf fences above are lawful; assert the inverse
-            // axis is what a debug build would see (static fact, no run).
-            assert!(!cfg!(debug_assertions));
+            // axis is what a debug build would see.
+            assert!(!debug_axis);
             println!("profile guard: release witnessed");
         }
         Err(v) => {
             assert!(
-                cfg!(debug_assertions),
-                "violation must carry the debug axis"
+                v.debug_assertions || matches!(v.opt_level, Some("0")),
+                "violation must carry the debug axis or opt-level=0: {v}"
             );
+            assert_eq!(v.debug_assertions, debug_axis);
             println!("profile guard: loud-SKIP witnessed ({v})");
         }
     }

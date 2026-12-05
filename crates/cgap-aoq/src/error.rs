@@ -10,8 +10,6 @@
 //!
 //! AB-8 owns final integration; do not delete or re-frame here.
 
-#![allow(clippy::module_name_repetitions)]
-
 use core::fmt;
 
 /// Typed refusals for the AoQ surface. Never `todo!()`/`unimplemented!()`:

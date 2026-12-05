@@ -956,27 +956,27 @@ fn verdict_from(gates: &[GateResult], refusal: &Option<String>) -> &'static str 
     }
 }
 
-#[allow(clippy::too_many_arguments)] // report-plumbing fn; arg group is the report schema
-fn emit_report(
+struct ReportInput<'a> {
     subject_mode: &'static str,
-    subject_id: &str,
+    subject_id: &'a str,
     gates: Vec<GateResult>,
     alloc_bound: u64,
     budget_ns: u64,
-    requested: &str,
+    requested: &'a str,
     refusal: Option<String>,
-    json_path: Option<&str>,
-) -> i32 {
-    let verdict = verdict_from(&gates, &refusal);
+}
+
+fn emit_report(input: ReportInput<'_>, json_path: Option<&str>) -> i32 {
+    let verdict = verdict_from(&input.gates, &input.refusal);
     let report = Report {
-        subject_mode,
-        subject_id: subject_id.into(),
-        gates,
-        alloc_bound_per_op: alloc_bound,
-        time_budget_ns: budget_ns,
-        gates_requested: requested.into(),
+        subject_mode: input.subject_mode,
+        subject_id: input.subject_id.into(),
+        gates: input.gates,
+        alloc_bound_per_op: input.alloc_bound,
+        time_budget_ns: input.budget_ns,
+        gates_requested: input.requested.into(),
         verdict,
-        refusal,
+        refusal: input.refusal,
         blake3_hex: String::new(),
     }
     .seal();
@@ -1114,14 +1114,17 @@ fn run_self_test(alloc_bound: u64, budget_ns: u64, requested: &str, json: Option
             _ => unreachable!(),
         });
     }
+    let subject_id = format!("cgap-aoq@{}", env!("CARGO_PKG_VERSION"));
     emit_report(
-        "self-test",
-        &format!("cgap-aoq@{}", env!("CARGO_PKG_VERSION")),
-        out,
-        0,
-        budget_ns,
-        requested,
-        None,
+        ReportInput {
+            subject_mode: "self-test",
+            subject_id: &subject_id,
+            gates: out,
+            alloc_bound: 0,
+            budget_ns,
+            requested,
+            refusal: None,
+        },
         json,
     )
 }
@@ -1168,13 +1171,15 @@ fn run_foreign(
     };
     if refusal.is_some() {
         return emit_report(
-            "subprocess",
-            cmd,
-            vec![g3_result.unwrap()],
-            alloc_bound,
-            budget_ns,
-            requested,
-            refusal,
+            ReportInput {
+                subject_mode: "subprocess",
+                subject_id: cmd,
+                gates: vec![g3_result.unwrap()],
+                alloc_bound,
+                budget_ns,
+                requested,
+                refusal,
+            },
             json,
         );
     }
@@ -1205,13 +1210,15 @@ fn run_foreign(
         });
     }
     emit_report(
-        "subprocess",
-        cmd,
-        out,
-        alloc_bound,
-        budget_ns,
-        requested,
-        None,
+        ReportInput {
+            subject_mode: "subprocess",
+            subject_id: cmd,
+            gates: out,
+            alloc_bound,
+            budget_ns,
+            requested,
+            refusal: None,
+        },
         json,
     )
 }

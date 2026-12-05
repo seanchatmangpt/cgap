@@ -24,11 +24,6 @@
 //! scheduling (bounded poll on a real observable, `ps` RSS of this pid);
 //! the load loop is bounded by a real deadline observable, not a sleep.
 
-// kB unit-suffix naming (sample_rss_kB / peak_kB / plateau_kB) is
-// intentional — the identifier carries the kilobyte unit; not a casing
-// error, so it is allowed rather than renamed.
-#![allow(non_snake_case)]
-
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -74,7 +69,7 @@ fn mix32(parts: &[&[u8]]) -> [u8; 32] {
 
 /// External RSS observation: `ps -o rss= -p <pid>` (KB on macOS), one
 /// sample per POLL-STEP (100 ms), bounded by the load window deadline.
-fn sample_rss_kB(pid: u32) -> Option<u64> {
+fn sample_rss_kb(pid: u32) -> Option<u64> {
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &pid.to_string()])
         .output()
@@ -91,7 +86,7 @@ fn spawn_rss_sampler(
     std::thread::spawn(move || {
         let start = Instant::now();
         while start.elapsed() < window {
-            if let Some(kb) = sample_rss_kB(pid) {
+            if let Some(kb) = sample_rss_kb(pid) {
                 let ms = start.elapsed().as_millis() as u64;
                 samples.lock().unwrap().push((ms, kb));
             }
@@ -189,16 +184,16 @@ fn af33_density_court() {
 
     let samples = samples.lock().unwrap();
     assert!(!samples.is_empty(), "RSS sampler collected zero samples");
-    let peak_kB = samples.iter().map(|(_, kb)| *kb).max().unwrap();
+    let peak_kb = samples.iter().map(|(_, kb)| *kb).max().unwrap();
     // Plateau: median of the second half of the window (sustained state).
     let mut tail: Vec<u64> = samples[samples.len() / 2..]
         .iter()
         .map(|(_, kb)| *kb)
         .collect();
     tail.sort_unstable();
-    let plateau_kB = tail[tail.len() / 2];
+    let plateau_kb = tail[tail.len() / 2];
 
-    let peak_mb = peak_kB as f64 / 1024.0;
+    let peak_mb = peak_kb as f64 / 1024.0;
     let fps = frames as f64 / elapsed.as_secs_f64();
     let density = fps / peak_mb;
 
@@ -208,7 +203,7 @@ fn af33_density_court() {
     let exe_bytes = std::fs::metadata(&exe).expect("exe metadata").len();
     let slab_mb = (SLAB_LINKS * std::mem::size_of::<AoqChainRecord>()) as f64 / (1024.0 * 1024.0);
 
-    println!("AF33_DENSITY: window_s={:.2} frames={} resets={} elapsed_s={:.3} fps={:.0} peak_rss_kB={} plateau_rss_kB={} peak_rss_mb={:.2} density_frames_per_sec_per_mb={:.1} slab_links={} slab_mb={:.1} bench_binary_bytes={}", window.as_secs_f64(), frames, resets, elapsed.as_secs_f64(), fps, peak_kB, plateau_kB, peak_mb, density, SLAB_LINKS, slab_mb, exe_bytes);
+    println!("AF33_DENSITY: window_s={:.2} frames={} resets={} elapsed_s={:.3} fps={:.0} peak_rss_kB={} plateau_rss_kB={} peak_rss_mb={:.2} density_frames_per_sec_per_mb={:.1} slab_links={} slab_mb={:.1} bench_binary_bytes={}", window.as_secs_f64(), frames, resets, elapsed.as_secs_f64(), fps, peak_kb, plateau_kb, peak_mb, density, SLAB_LINKS, slab_mb, exe_bytes);
 
     // Density laws (final-state asserts, real observables):
     // 1. the chain holds at most one slab's worth of links at any reset
@@ -223,7 +218,7 @@ fn af33_density_court() {
     //    census with an OS-level bound).
     const KB_PER_MB: f64 = 1024.0;
     const HOST_PROCESS_MARGIN_MB: f64 = 32.0;
-    let peak_rss_mb_measured = peak_kB as f64 / KB_PER_MB;
+    let peak_rss_mb_measured = peak_kb as f64 / KB_PER_MB;
     let allowed_slab_ceiling_mb = slab_mb + HOST_PROCESS_MARGIN_MB;
     assert!(
         peak_rss_mb_measured < allowed_slab_ceiling_mb,

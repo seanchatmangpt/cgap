@@ -27,14 +27,12 @@ use cgap_aoq::writer::AoqWriter;
 use cgap_audit::alloc_counter::with_alloc_tracking;
 
 /// Local positive control: the census harness must count. A scope
-/// containing exactly one `vec![0u8; 32]` reads 1 alloc / 32 bytes.
+/// containing exactly one `Box::new([0u8; 32])` reads 1 alloc / 32 bytes.
 #[test]
 fn census_harness_counts_positive_control() {
     let (_, report) = with_alloc_tracking(|| {
-        // Heap allocation IS the property under test here — the vec! is the
-        // point (useless_vec would delete the allocation and vacuous the control).
-        #[allow(clippy::useless_vec)]
-        let v = core::hint::black_box(vec![0u8; 32]);
+        // Heap allocation IS the property under test here.
+        let v = core::hint::black_box(Box::new([0u8; 32]));
         assert_eq!(v.len(), 32);
     });
     assert_eq!(
