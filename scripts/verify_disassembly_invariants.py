@@ -45,7 +45,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 REPO = os.environ.get("CGAP_ROOT", str(Path(__file__).resolve().parents[1]))
