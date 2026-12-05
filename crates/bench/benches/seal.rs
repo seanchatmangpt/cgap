@@ -253,7 +253,7 @@ use cgap_core::frame::P28LicenseAttestation as CoreP28;
 
 fn attestation_for_frames() -> CoreP28 {
     let mut instrument = vec![0u8; 96];
-    fill_splitmix(&mut instrument[..88], CORPUS_SEED ^ 0xA19F_F11_0000_0001);
+    fill_splitmix(&mut instrument[..88], CORPUS_SEED ^ 0x0A19_FF11_0000_0001);
     instrument[87] = b'\n'; // the `---` line starts at 88, whatever the stream
     instrument[88..92].copy_from_slice(b"---\n");
     let span = instrument_header_span(&instrument)
@@ -341,7 +341,7 @@ unsafe extern "C" fn boundary_verify_p28(
 
 /// Flat frame corpus: `n` frames of `FRAME_STRIDE` bytes each (128 B header
 /// + 64 B payload), each with a lawful attestation and a BLAKE3-bound
-/// payload.
+///   payload.
 fn frame_corpus(n: usize) -> Vec<u8> {
     let att = attestation_for_frames();
     let mut frames = vec![0u8; n * FRAME_STRIDE];

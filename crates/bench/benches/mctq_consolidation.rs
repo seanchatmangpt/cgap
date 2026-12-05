@@ -441,9 +441,11 @@ fn main() {
     station_ffi();
     println!("=== station 3: MCTQ-06 mmap zero-copy read ===");
     station_mmap();
-    assert!(
-        RUNS >= MIN_STATION_RUNS,
-        "MCTQ consolidation station reps insufficient"
-    );
+    const {
+        assert!(
+            RUNS >= MIN_STATION_RUNS,
+            "MCTQ consolidation station reps insufficient"
+        );
+    }
     println!("[MCTQ-DONE] all three stations measured, controls PASS, standing ALIVE");
 }

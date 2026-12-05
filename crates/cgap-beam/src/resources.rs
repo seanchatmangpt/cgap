@@ -210,7 +210,7 @@ fn open_batch_envelope_type(env: *mut ErlNifEnv) -> bool {
     let ty = unsafe {
         enif_open_resource_type_x(
             env,
-            b"BatchEnvelope\0".as_ptr() as *const c_char,
+            c"BatchEnvelope".as_ptr(),
             &INIT,
             ERL_NIF_RT_CREATE | ERL_NIF_RT_TAKEOVER,
             &mut tried,

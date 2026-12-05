@@ -196,9 +196,9 @@ fn main() {
         let mask_words = rows.div_ceil(64);
         let mut mask_fast = vec![0u64; mask_words];
         filter_eq_packed(&packed, w, needle, &mut mask_fast);
-        for k in 0..mask_words {
+        for (k, &got) in mask_fast.iter().enumerate().take(mask_words) {
             assert_eq!(
-                mask_fast[k],
+                got,
                 word_of(&mask_ref, k),
                 "w={w} word {k}: packed-domain mask != materialize-then-mask reference"
             );

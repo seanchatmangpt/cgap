@@ -44,9 +44,6 @@
 
 #![allow(non_camel_case_types)]
 
-use crate::{make_atom, ErlNifEnv, ErlNifTerm};
-use std::os::raw::{c_int, c_void};
-
 #[cfg(feature = "quic")]
 mod imp {
     use crate::alloc_spy::record_alloc;

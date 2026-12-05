@@ -150,7 +150,7 @@ fn now() -> Instant {
 /// Trimmed coefficient of variation: sort, trim `frac` off each tail, then
 /// sample stdev / mean over the retained middle. Robust against stragglers
 /// from scheduler noise while still detecting sustained load.
-fn trimmed_cv(samples: &mut Vec<f64>, frac: f64) -> f64 {
+fn trimmed_cv(samples: &mut [f64], frac: f64) -> f64 {
     samples.sort_by(|a, b| a.partial_cmp(b).expect("finite timings"));
     let trim = ((samples.len() as f64) * frac).floor() as usize;
     let lo = trim;
@@ -501,8 +501,9 @@ fn ctq05_e2e_admission() -> (String, bool) {
     // Candidate BLAKE3 paths for the receipt. Reference digest is `hash`
     // itself (the small-batch path inside `hash` dispatches through
     // hash_many_simd for eligible inputs, per wave-5 lane 3).
+    type Blake3Candidate = (&'static str, fn(&[u8]) -> [u8; 32]);
     let reference = hash(&bytes);
-    let candidates: &[(&str, fn(&[u8]) -> [u8; 32])] = &[
+    let candidates: &[Blake3Candidate] = &[
         ("hash", hash),
         ("hash_wide_simd", hash_wide_simd),
         ("hash_many_simd", hash_many_simd),

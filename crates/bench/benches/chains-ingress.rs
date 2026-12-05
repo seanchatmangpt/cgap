@@ -16,6 +16,7 @@
 //!   3. Admitted path only — fold the payload digest: `cgap_blake3::hash`
 //!      over the dam-minted payload view (the `oabi_digest` primitive,
 //!      A04 §6.1), first 8 LE bytes folded into the checksum.
+//!
 //!   A frame is chain-ADMITTED iff stage 1 AND stage 2 admit; only then is
 //!   stage 3 paid.
 //!

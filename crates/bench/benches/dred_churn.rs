@@ -90,7 +90,7 @@ const TARGET_FACTS_PER_S: f64 = 15_000_000.0;
 /// Splitmix64-seeded corpus: (derived words, del words, alt_support).
 /// 60% derived, 30% carry an alternate proof; delete probability = pct.
 fn corpus(facts: usize, del_pct: u32, seed: u64) -> (Vec<u64>, Vec<u64>, Vec<u32>) {
-    let words = (facts + 63) / 64;
+    let words = facts.div_ceil(64);
     let mut st = seed;
     let mut derived = vec![0u64; words];
     let mut del = vec![0u64; words];
@@ -278,7 +278,7 @@ fn main() {
     // ------------------------------------------------------------------
     const CHAIN: usize = 10_000;
     let chain_edges: Vec<(u32, u32)> = (0..CHAIN as u32 - 1).map(|i| (i, i + 1)).collect();
-    let chain_words = (CHAIN + 63) / 64;
+    let chain_words = CHAIN.div_ceil(64);
     let mut chain_derived = vec![0u64; chain_words];
     let mut chain_del = vec![0u64; chain_words];
     let chain_alt = vec![0u32; CHAIN];

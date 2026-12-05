@@ -138,10 +138,9 @@ fn replicate_hash_many(data: &[u8]) -> [u8; 32] {
         if chunk_idx + 4 <= num_chunks && (chunk_idx + 4) * 1024 <= len {
             let start = chunk_idx * 1024;
             let outs = compress_chunks_4way(&data[start..start + 4096], chunk_idx as u64);
-            for k in 0..4 {
+            for (k, out) in outs.iter().enumerate() {
                 let cv = [
-                    outs[k][0], outs[k][1], outs[k][2], outs[k][3], outs[k][4], outs[k][5],
-                    outs[k][6], outs[k][7],
+                    out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7],
                 ];
                 merge_one(&mut stack, &mut stack_len, cv, chunk_idx + k, num_chunks);
             }

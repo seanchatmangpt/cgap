@@ -371,11 +371,9 @@ fn governance_chain_fused_per_row<const N: usize>(b: Bencher) {
             let mut admissions = outcome.attestation_digest;
             if crossing {
                 crossed += 1;
-                if outcome.proof.is_some() {
+                if let Some(proof) = outcome.proof.as_ref() {
                     proven += 1;
-                    admissions = Asc450Meter::<LeaseEpochSealer>::proof_digest(
-                        outcome.proof.as_ref().expect("checked Some"),
-                    );
+                    admissions = Asc450Meter::<LeaseEpochSealer>::proof_digest(proof);
                 }
             } else {
                 licensed += 1;

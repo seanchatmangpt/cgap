@@ -103,7 +103,7 @@ const HEADER_VERSION_OFF: usize = 8;
 const HEADER_NUM_SLOTS_OFF: usize = 16;
 const HEADER_SLOT_SIZE_OFF: usize = 24;
 
-const _: () = assert!(HEAD_OFF.is_multiple_of(8) && TAIL_OFF.is_multiple_of(8));
+const _: () = assert!(HEAD_OFF % 8 == 0 && TAIL_OFF % 8 == 0);
 const _: () = assert!(TAIL_OFF - HEAD_OFF == CACHE_LINE && CTRL_SIZE - TAIL_OFF == CACHE_LINE);
 const _: () = assert!(CTRL_SIZE + NUM_SLOTS * SLOT_SIZE == MAP_SIZE);
 
@@ -390,7 +390,7 @@ impl ShmRing {
                 Err(e) => return Err(e),
             }
             spins = spins.wrapping_add(1);
-            if spins.is_multiple_of(SPIN_CHECK) && Instant::now() >= deadline {
+            if spins % SPIN_CHECK == 0 && Instant::now() >= deadline {
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "send deadline"));
             }
             std::hint::spin_loop();
@@ -407,7 +407,7 @@ impl ShmRing {
                 Err(e) => return Err(e),
             }
             spins = spins.wrapping_add(1);
-            if spins.is_multiple_of(SPIN_CHECK) && Instant::now() >= deadline {
+            if spins % SPIN_CHECK == 0 && Instant::now() >= deadline {
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "recv deadline"));
             }
             std::hint::spin_loop();

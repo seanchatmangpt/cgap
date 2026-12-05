@@ -785,7 +785,7 @@ mod tests {
             panic!("committed producer pack {rel} must load under the §6 law: {e}")
         });
         assert!(
-            pack.records().len() > 0,
+            !pack.records().is_empty(),
             "{rel}: an empty pack is not a corpus"
         );
         assert_eq!(

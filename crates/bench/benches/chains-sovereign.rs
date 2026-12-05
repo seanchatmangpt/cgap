@@ -176,7 +176,6 @@ fn lane_payload(t: usize, r: usize) -> u64 {
 fn expected_lane_sum(n: usize) -> u64 {
     (0..n)
         .flat_map(|t| (0..ROWS_PER_FRAME).map(move |r| lane_payload(t, r)))
-        .map(u64::from)
         .sum()
 }
 
@@ -309,12 +308,8 @@ fn chain_corpus(n: usize) -> ChainCorpus {
         "corpus rule network must eval (status 0x{st:08X})"
     );
     assert_eq!(probe_count, ROWS_PER_FRAME);
-    for r in 0..ROWS_PER_FRAME {
-        assert_eq!(
-            probe_lanes[r] as u64,
-            lane_payload(0, r),
-            "lane[{r}] vs oracle"
-        );
+    for (r, &got) in probe_lanes.iter().enumerate() {
+        assert_eq!(got as u64, lane_payload(0, r), "lane[{r}] vs oracle");
     }
     let evidence = rec.to_bytes();
     let mut probe_digest = 0u64;
@@ -570,7 +565,7 @@ fn stage_admit_frame<const N: usize>(b: Bencher) {
     b.bench(|| {
         let mut ok = 0u64;
         let mut checksum = 0u64;
-        for t in 0..N {
+        for frame in corpus.frames.iter().take(N) {
             let mut view = CgapFrameView {
                 payload: std::ptr::null(),
                 payload_len: 0,
@@ -578,7 +573,7 @@ fn stage_admit_frame<const N: usize>(b: Bencher) {
                 rule_count: 0,
             };
             // SAFETY: frame_ptr indexes the corpus; view is live for the call.
-            let st = unsafe { admit(corpus.frames[t].0.as_ptr(), FRAME_STRIDE, &mut view) };
+            let st = unsafe { admit(frame.0.as_ptr(), FRAME_STRIDE, &mut view) };
             checksum = checksum.rotate_left(1) ^ st as u64;
             ok += (st == CGAP_OK) as u64;
             checksum = checksum.rotate_left(1) ^ view.payload_len as u64;
@@ -607,7 +602,7 @@ fn stage_eval_bn3<const N: usize>(b: Bencher) {
     struct AdmittedViews(Vec<CgapFrameView>);
     unsafe impl Sync for AdmittedViews {}
     let mut wrapper = AdmittedViews(Vec::with_capacity(N));
-    for t in 0..N {
+    for frame in corpus.frames.iter().take(N) {
         let mut view = CgapFrameView {
             payload: std::ptr::null(),
             payload_len: 0,
@@ -615,7 +610,7 @@ fn stage_eval_bn3<const N: usize>(b: Bencher) {
             rule_count: 0,
         };
         // SAFETY: frame_ptr indexes the corpus; view is live for the call.
-        let st = unsafe { admit(corpus.frames[t].0.as_ptr(), FRAME_STRIDE, &mut view) };
+        let st = unsafe { admit(frame.0.as_ptr(), FRAME_STRIDE, &mut view) };
         assert_eq!(st, CGAP_OK, "setup admit for eval stage");
         wrapper.0.push(view);
     }
@@ -623,13 +618,13 @@ fn stage_eval_bn3<const N: usize>(b: Bencher) {
     b.bench(|| {
         let mut ok = 0u64;
         let mut lane_sum = 0u64;
-        for t in 0..N {
+        for view in sync_views.0.iter().take(N) {
             let mut lanes = [0i32; ROWS_PER_FRAME];
             let mut lane_count = 0usize;
             // SAFETY: views[t].payload borrows the corpus frames (alive).
             let st = unsafe {
                 eval(
-                    &sync_views.0[t],
+                    view,
                     corpus.rodata.as_ptr(),
                     corpus.rodata.len(),
                     lanes.as_mut_ptr(),
@@ -667,8 +662,8 @@ fn stage_commit_parquet<const N: usize>(b: Bencher) {
     let mut lane_bank: Vec<[i32; ROWS_PER_FRAME]> = Vec::with_capacity(N);
     for t in 0..N {
         let mut batch = [0i32; ROWS_PER_FRAME];
-        for r in 0..ROWS_PER_FRAME {
-            batch[r] = lane_payload(t, r) as i32;
+        for (r, slot) in batch.iter_mut().enumerate() {
+            *slot = lane_payload(t, r) as i32;
         }
         lane_bank.push(batch);
     }
@@ -745,8 +740,8 @@ fn ring_lane_bank<const N: usize>() -> Vec<[u32; ROWS_PER_FRAME]> {
     (0..N)
         .map(|t| {
             let mut batch = [0u32; ROWS_PER_FRAME];
-            for r in 0..ROWS_PER_FRAME {
-                batch[r] = lane_payload(t, r) as u32;
+            for (r, slot) in batch.iter_mut().enumerate() {
+                *slot = lane_payload(t, r) as u32;
             }
             batch
         })

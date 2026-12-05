@@ -25,9 +25,9 @@ fn compact_lanes_branchy(
     write_head: &mut usize,
 ) {
     let mut current_offset = *write_head;
-    for i in 0..8 {
+    for (i, &val) in values.iter().enumerate() {
         if ((mask_byte >> i) & 1) != 0 {
-            out[current_offset] = values[i];
+            out[current_offset] = val;
             current_offset += 1;
         }
     }
@@ -118,7 +118,7 @@ fn range_scan_cgap_vertical_bitslice(b: Bencher) {
     let packed = pack_vertical(&data, BIT_WIDTH);
     let lo = 50u32;
     let hi = 200u32;
-    let groups = (ROWS + 63) / 64;
+    let groups = ROWS.div_ceil(64);
     let mut out_valid = vec![0u64; groups];
 
     b.bench_local(|| {

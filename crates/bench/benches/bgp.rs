@@ -55,7 +55,7 @@ impl SplitMix {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_490B_BADD_03);
+        z = (z ^ (z >> 27)).wrapping_mul(0x0094_D049_0BBA_DD03);
         z ^ (z >> 31)
     }
 }
@@ -128,11 +128,11 @@ fn oracle_count(cols: &StatementColumns<'_>, hops: usize) -> usize {
             *cur.entry(cols.o[i]).or_insert(0) += 1;
         }
     }
-    for h in 1..hops {
+    for &pred in preds.iter().take(hops).skip(1) {
         // idx: hop-key -> histogram of chained-out keys (fanout).
         let mut idx: HashMap<u64, HashMap<u64, usize>> = HashMap::new();
         for j in 0..cols.len() {
-            if cols.p[j] == preds[h] {
+            if cols.p[j] == pred {
                 let sk = cols.s[j] & 0x00FF_FFFF_FFFF_FFFF;
                 let ok = cols.o[j] & 0x00FF_FFFF_FFFF_FFFF;
                 *idx.entry(sk).or_default().entry(ok).or_insert(0) += 1;

@@ -402,7 +402,7 @@ impl Sha256 {
         let r = (self.total_len % 64) as usize; // bytes in the final partial block
                                                 // Tail = 0x80 || zeros || 8-byte big-endian bit length; sized so the
                                                 // padded message length is a multiple of 64 (zeros in 0..=63).
-        let zeros = if r + 1 <= 56 { 56 - r - 1 } else { 120 - r - 1 };
+        let zeros = if r < 56 { 56 - r - 1 } else { 120 - r - 1 };
         let mut tail = [0u8; 72];
         tail[0] = 0x80;
         tail[1 + zeros..1 + zeros + 8].copy_from_slice(&bit_len.to_be_bytes());
@@ -1476,8 +1476,8 @@ fn a12_unifier_fixpoint_court() {
 
     // 32-edge chain over nodes 0..=32 (33 nodes).
     const CHAIN_EDGES: u64 = 32;
-    let s: Vec<u64> = (0..CHAIN_EDGES).map(|i| a12_const(i)).collect();
-    let o: Vec<u64> = (1..=CHAIN_EDGES).map(|i| a12_const(i)).collect();
+    let s: Vec<u64> = (0..CHAIN_EDGES).map(a12_const).collect();
+    let o: Vec<u64> = (1..=CHAIN_EDGES).map(a12_const).collect();
     let pcol = vec![p; CHAIN_EDGES as usize];
     let cols = a12::StatementColumns::new(&s, &pcol, &o).expect("equal lengths");
 
@@ -1671,7 +1671,8 @@ fn a14_dam_ingress_court() {
     // is pinned here INDEPENDENTLY of row 4's magic flip (A20-finish repair:
     // the mutation campaign's :1574 survivor showed row 4 was the magic
     // law's only pin — one pin per law is a single point of failure).
-    let spoliation_cases: [(&str, Box<dyn Fn(&mut [u8])>); 8] = [
+    type SliceMutator = Box<dyn Fn(&mut [u8])>;
+    let spoliation_cases: [(&str, SliceMutator); 8] = [
         ("att magic", Box::new(|b: &mut [u8]| b[48] = b'X')),
         (
             "att version",
@@ -2749,7 +2750,8 @@ mod a19_seal {
         // applied to the record itself): every mutation must flip the
         // frozen ABI to CGAP_ERR_P28_SPOLIATION. A verify_p28 that admits
         // any of these is a gate that cannot flip = VACUOUS.
-        let spoliation_cases: [(&str, Box<dyn Fn(&mut [u8; 80])>); 8] = [
+        type RecordMutator = Box<dyn Fn(&mut [u8; 80])>;
+        let spoliation_cases: [(&str, RecordMutator); 8] = [
             ("att magic", Box::new(|b: &mut [u8; 80]| b[0] = b'X')),
             (
                 "att version",
@@ -3400,10 +3402,12 @@ mod a19_seal {
         );
     }
 
+    type EvalRecordMutator = Box<dyn Fn(&mut [u8; 80])>;
+
     /// The A17 §5 field-law mutation corpus: the same eight intrinsic
     /// spoliation cases the existing seal court drives inline, shared here
     /// so the eval court's verify leg carries the identical flip set.
-    fn spoliation_cases() -> Vec<(&'static str, Box<dyn Fn(&mut [u8; 80])>)> {
+    fn spoliation_cases() -> Vec<(&'static str, EvalRecordMutator)> {
         vec![
             ("att magic", Box::new(|b: &mut [u8; 80]| b[0] = b'X')),
             (
@@ -3432,8 +3436,6 @@ mod a19_seal {
         ]
     }
 }
-
-/// Locate a first-row-group page body inside the committed bytes: the body
 
 /// Locate a first-row-group page body inside the committed bytes: the body
 /// ends exactly at `span0`; assert the preceding `expected.len()` bytes

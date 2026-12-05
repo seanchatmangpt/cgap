@@ -37,6 +37,12 @@ pub struct UnpaddedRing<T> {
 
 unsafe impl<T: Send> Sync for UnpaddedRing<T> {}
 
+impl<T: Copy> Default for UnpaddedRing<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: Copy> UnpaddedRing<T> {
     pub const fn new() -> Self {
         Self {
@@ -93,6 +99,12 @@ pub struct PaddedRing64<T> {
 }
 
 unsafe impl<T: Send> Sync for PaddedRing64<T> {}
+
+impl<T: Copy> Default for PaddedRing64<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl<T: Copy> PaddedRing64<T> {
     pub const fn new() -> Self {
@@ -156,6 +168,12 @@ pub struct PaddedRing128<T> {
 }
 
 unsafe impl<T: Send> Sync for PaddedRing128<T> {}
+
+impl<T: Copy> Default for PaddedRing128<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl<T: Copy> PaddedRing128<T> {
     pub const fn new() -> Self {

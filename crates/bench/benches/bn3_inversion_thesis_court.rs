@@ -79,8 +79,8 @@ fn court1_regime1_full_entropy_branchless(b: Bencher) {
 #[divan::bench]
 fn court1_regime2_periodic_entropy_branchless(b: Bencher) {
     let mut input = [0u64; ENTROPY_BATCH_SIZE];
-    for i in 0..ENTROPY_BATCH_SIZE {
-        input[i] = ((i / 64) % 2) as u64;
+    for (i, slot) in input.iter_mut().enumerate() {
+        *slot = ((i / 64) % 2) as u64;
     }
     b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
         .bench_local(|| {
@@ -97,8 +97,8 @@ fn court1_regime2_periodic_entropy_branchless(b: Bencher) {
 fn court1_regime3_chaotic_entropy_branchless(b: Bencher) {
     let mut input = [0u64; ENTROPY_BATCH_SIZE];
     let mut sm = SplitMix(CANONICAL_SEED);
-    for i in 0..ENTROPY_BATCH_SIZE {
-        input[i] = sm.next() & 1;
+    for slot in &mut input {
+        *slot = sm.next() & 1;
     }
     b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
         .bench_local(|| {
@@ -254,8 +254,8 @@ const ARROW_ROW_COUNT: usize = 65_536;
 fn court3_zero_copy_arrow_validity_synthesis(b: Bencher) {
     let mut sm = SplitMix(CANONICAL_SEED);
     let mut row_flags = [0u64; ARROW_ROW_COUNT];
-    for i in 0..ARROW_ROW_COUNT {
-        row_flags[i] = sm.next();
+    for slot in &mut row_flags {
+        *slot = sm.next();
     }
 
     b.counter(ItemsCount::new(ARROW_ROW_COUNT as u64))

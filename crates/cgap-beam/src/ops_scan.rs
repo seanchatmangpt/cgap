@@ -213,7 +213,7 @@ pub(crate) fn open_batch_view_type(env: *mut ErlNifEnv) -> bool {
     let ty = unsafe {
         enif_open_resource_type_x(
             env,
-            b"BatchView\0".as_ptr() as *const c_char,
+            c"BatchView".as_ptr(),
             &INIT,
             ERL_NIF_RT_CREATE,
             &mut tried,

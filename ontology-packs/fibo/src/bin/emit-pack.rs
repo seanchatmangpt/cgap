@@ -14,8 +14,8 @@
 //!   emit half) and derived-vs-wire-bytes (DoD 4);
 //! - A06 §6 container bytes verbatim (cited, never redefined): 64 B header
 //!   + `slot_count` x 48 B records, LE, LexHash flag set, reserved zero
-//!   (A06 §6 wins over the lane doc §5.1 "reserved-free extension area"
-//!   sketch — recorded divergence);
+//!     (A06 §6 wins over the lane doc §5.1 "reserved-free extension area"
+//!     sketch — recorded divergence);
 //! - deterministic: const corpus in frozen harvest order (§4), no clocks,
 //!   no env, no hash-map iteration order; `--check` re-derives the bytes
 //!   and compares with the committed pack on disk byte-for-byte.
@@ -198,15 +198,15 @@ const COMMITTED: &[(u64, [u8; 32])] = &[
     (COUPON_RATE_SLOT, LEX_COUPON_RATE),
 ];
 
-/// Wave-7 quarantine repair (a07-wave6-audit-receipt.md §5 open item 1,
-/// audit option (b)): the §2.2-refused probe corpus and the allowed
-/// control are NOT compiled into this producer binary — refused vocabulary
-/// has no place in a shipped artifact. The T11 court owns the corpus
-/// (`tests/wave4_courts.rs`, restated independently there since Wave 4)
-/// and drives every probe through `--probe <lexeme>` argv, so the
-/// classifier runs on runtime-supplied bytes. What remains embedded is the
-/// frozen corpus itself (the producer's inputs, ADR-002 PRODUCER role,
-/// scoped by the gate's keyed EMITTER_BINARIES exemption).
+// Wave-7 quarantine repair (a07-wave6-audit-receipt.md §5 open item 1,
+// audit option (b)): the §2.2-refused probe corpus and the allowed
+// control are NOT compiled into this producer binary — refused vocabulary
+// has no place in a shipped artifact. The T11 court owns the corpus
+// (`tests/wave4_courts.rs`, restated independently there since Wave 4)
+// and drives every probe through `--probe <lexeme>` argv, so the
+// classifier runs on runtime-supplied bytes. What remains embedded is the
+// frozen corpus itself (the producer's inputs, ADR-002 PRODUCER role,
+// scoped by the gate's keyed EMITTER_BINARIES exemption).
 
 /// Lane doc §2.2 — every TermRefused names this section.
 const REFUSAL_SECTION: &str = "2.2";

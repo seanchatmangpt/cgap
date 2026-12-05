@@ -74,9 +74,7 @@ fn scalar_reduce64(cvs: &[[u32; 8]; 64]) -> [u32; 8] {
             block[8..].copy_from_slice(&tree[i + 1]);
             let out = compress_scalar(&IV, &block, 0, 64, PARENT);
             let mut cv = [0u32; 8];
-            for j in 0..8 {
-                cv[j] = out[j];
-            }
+            cv.copy_from_slice(&out[..8]);
             tree[out_n] = cv;
             out_n += 1;
             i += 2;
@@ -145,8 +143,8 @@ fn main() {
     // ------------------------------------------------------------------
     println!("\n--- sweep (min of {} rounds) ---", rounds);
     println!(
-        "{:>10} {:>14} {:>14} {:>8}   {}",
-        "size", "scalar MiB/s", "wide MiB/s", "ratio", "winner"
+        "{:>10} {:>14} {:>14} {:>8}   winner",
+        "size", "scalar MiB/s", "wide MiB/s", "ratio"
     );
     let sizes: [usize; 11] = [
         64 * 1024,

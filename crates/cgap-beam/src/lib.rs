@@ -527,7 +527,7 @@ const ERL_NIF_DIRTY_JOB_CPU_BOUND: u32 = 0x01;
 static NIF_FUNCS: [ErlNifFunc; 38] = [
     // n >= 16384 fills build a >= 64 KiB aligned buffer; run it dirty.
     ErlNifFunc {
-        name: b"cgap_new\0".as_ptr() as *const c_char,
+        name: c"cgap_new".as_ptr(),
         arity: 2,
         fptr: cgap_new,
         flags: ERL_NIF_DIRTY_JOB_CPU_BOUND,
@@ -535,50 +535,50 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // Scheduling-regime twin (lane BEAM-L4): same fn body as cgap_new, no
     // dirty flag — the controlled variable for the crossover measurement.
     ErlNifFunc {
-        name: b"cgap_new_fast\0".as_ptr() as *const c_char,
+        name: c"cgap_new_fast".as_ptr(),
         arity: 2,
         fptr: cgap_new_fast,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_len\0".as_ptr() as *const c_char,
+        name: c"cgap_len".as_ptr(),
         arity: 1,
         fptr: cgap_len,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_get\0".as_ptr() as *const c_char,
+        name: c"cgap_get".as_ptr(),
         arity: 2,
         fptr: cgap_get,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_free\0".as_ptr() as *const c_char,
+        name: c"cgap_free".as_ptr(),
         arity: 1,
         fptr: cgap_free,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_version\0".as_ptr() as *const c_char,
+        name: c"cgap_version".as_ptr(),
         arity: 0,
         fptr: cgap_version,
         flags: 0,
     },
     // cgap_new_i64 builds the same aligned-buffer class; dirty like cgap_new.
     ErlNifFunc {
-        name: b"cgap_new_i64\0".as_ptr() as *const c_char,
+        name: c"cgap_new_i64".as_ptr(),
         arity: 2,
         fptr: cgap_new_i64,
         flags: ERL_NIF_DIRTY_JOB_CPU_BOUND,
     },
     ErlNifFunc {
-        name: b"cgap_get_i64\0".as_ptr() as *const c_char,
+        name: c"cgap_get_i64".as_ptr(),
         arity: 2,
         fptr: cgap_get_i64,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_stats\0".as_ptr() as *const c_char,
+        name: c"cgap_stats".as_ptr(),
         arity: 1,
         fptr: cgap_stats,
         flags: 0,
@@ -586,13 +586,13 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // Test-only resource-envelope surface (resources.rs): cheap alloc + pure
     // metadata read, normal scheduler both.
     ErlNifFunc {
-        name: b"cgap_envelope_new\0".as_ptr() as *const c_char,
+        name: c"cgap_envelope_new".as_ptr(),
         arity: 1,
         fptr: resources::cgap_envelope_new,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"cgap_envelope_len\0".as_ptr() as *const c_char,
+        name: c"cgap_envelope_len".as_ptr(),
         arity: 1,
         fptr: resources::cgap_envelope_len,
         flags: 0,
@@ -601,7 +601,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // wraps the aligned payload pointer in a resource binary — O(1), no copy,
     // normal scheduler (unlike cgap_new's buffer builds).
     ErlNifFunc {
-        name: b"cgap_batch_binary\0".as_ptr() as *const c_char,
+        name: c"cgap_batch_binary".as_ptr(),
         arity: 1,
         fptr: resbin::cgap_batch_binary,
         flags: 0,
@@ -610,7 +610,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // (borrowing on both id and envelope paths) so the zero-copy projection
     // can be proven aliased, not copied. Pure metadata read, normal scheduler.
     ErlNifFunc {
-        name: b"pointer_of\0".as_ptr() as *const c_char,
+        name: c"pointer_of".as_ptr(),
         arity: 1,
         fptr: pointer::cgap_pointer_of,
         flags: 0,
@@ -618,7 +618,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // Test probe: the data pointer a binary term carries (enif_inspect_binary)
     // — equality with pointer_of is the pointer-identity court.
     ErlNifFunc {
-        name: b"cgap_binary_data_pointer\0".as_ptr() as *const c_char,
+        name: c"cgap_binary_data_pointer".as_ptr(),
         arity: 1,
         fptr: pointer::cgap_binary_data_pointer,
         flags: 0,
@@ -626,7 +626,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // Destructor-exactly-once observability (dtor_stats.rs): {Drops} from the
     // global envelope-dtor counter. Pure counter read, normal scheduler.
     ErlNifFunc {
-        name: b"cgap_dtor_stats\0".as_ptr() as *const c_char,
+        name: c"cgap_dtor_stats".as_ptr(),
         arity: 0,
         fptr: dtor_stats::cgap_dtor_stats,
         flags: 0,
@@ -635,7 +635,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // total_bytes} from crate-owned alloc-site counters — proves the read hot
     // path allocates nothing. Pure counter read, normal scheduler.
     ErlNifFunc {
-        name: b"cgap_alloc_stats\0".as_ptr() as *const c_char,
+        name: c"cgap_alloc_stats".as_ptr(),
         arity: 0,
         fptr: alloc_spy::cgap_alloc_stats,
         flags: 0,
@@ -645,19 +645,19 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // the seal packs it (deflate + sha1) — both CPU-bound, dirty. The
     // receipt query is a pure digest read, normal scheduler.
     ErlNifFunc {
-        name: b"cgap_flush_to_parquet\0".as_ptr() as *const c_char,
+        name: c"cgap_flush_to_parquet".as_ptr(),
         arity: 1,
         fptr: ops_persist::cgap_flush_to_parquet,
         flags: ERL_NIF_DIRTY_JOB_CPU_BOUND,
     },
     ErlNifFunc {
-        name: b"cgap_seal_to_packfile\0".as_ptr() as *const c_char,
+        name: c"cgap_seal_to_packfile".as_ptr(),
         arity: 1,
         fptr: ops_persist::cgap_seal_to_packfile,
         flags: ERL_NIF_DIRTY_JOB_CPU_BOUND,
     },
     ErlNifFunc {
-        name: b"cgap_receipt_query\0".as_ptr() as *const c_char,
+        name: c"cgap_receipt_query".as_ptr(),
         arity: 1,
         fptr: ops_persist::cgap_receipt_query,
         flags: 0,
@@ -667,7 +667,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // parent payload alive. One small counted resource alloc; O(1), normal
     // scheduler.
     ErlNifFunc {
-        name: b"cgap_open\0".as_ptr() as *const c_char,
+        name: c"cgap_open".as_ptr(),
         arity: 1,
         fptr: ops_scan::cgap_open,
         flags: 0,
@@ -676,7 +676,7 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // parent payload's [start, start+len) bytes — no new buffer, 0 counted
     // allocs, fail-closed bounds. Normal scheduler.
     ErlNifFunc {
-        name: b"cgap_scan\0".as_ptr() as *const c_char,
+        name: c"cgap_scan".as_ptr(),
         arity: 3,
         fptr: ops_scan::cgap_scan,
         flags: 0,
@@ -686,38 +686,38 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // CPU (bounded memory ops, crc32 over <= 4080 B). All errors are the atom
     // `error` (cgap_len convention).
     ErlNifFunc {
-        name: b"aq_slab_open\0".as_ptr() as *const c_char,
+        name: c"aq_slab_open".as_ptr(),
         arity: 1,
         fptr: aq_slab::aq_slab_open,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_slab_frame\0".as_ptr() as *const c_char,
+        name: c"aq_slab_frame".as_ptr(),
         arity: 2,
         fptr: aq_slab::aq_slab_frame,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"aq_slab_window\0".as_ptr() as *const c_char,
+        name: c"aq_slab_window".as_ptr(),
         arity: 4,
         fptr: aq_slab::aq_slab_window,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"aq_slab_stamp\0".as_ptr() as *const c_char,
+        name: c"aq_slab_stamp".as_ptr(),
         arity: 2,
         fptr: aq_slab::aq_slab_stamp,
         flags: 0,
     },
     ErlNifFunc {
-        name: b"aq_slab_lease\0".as_ptr() as *const c_char,
+        name: c"aq_slab_lease".as_ptr(),
         arity: 2,
         fptr: aq_slab::aq_slab_lease,
         flags: 0,
     },
     // Durability (aq_slab.rs): msync(MS_SYNC) is blocking disk I/O — DirtyIo.
     ErlNifFunc {
-        name: b"aq_slab_sync\0".as_ptr() as *const c_char,
+        name: c"aq_slab_sync".as_ptr(),
         arity: 1,
         fptr: aq_slab::aq_slab_sync,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
@@ -728,25 +728,25 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // bounded recv) — DirtyIo. Without the `quic` feature they answer the
     // `error` atom (loud skip, never a fake pass).
     ErlNifFunc {
-        name: b"aq_quic_open\0".as_ptr() as *const c_char,
+        name: c"aq_quic_open".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_open,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_connect\0".as_ptr() as *const c_char,
+        name: c"aq_quic_connect".as_ptr(),
         arity: 3,
         fptr: aq_quic::aq_quic_connect,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_send\0".as_ptr() as *const c_char,
+        name: c"aq_quic_send".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_send,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_recv\0".as_ptr() as *const c_char,
+        name: c"aq_quic_recv".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_recv,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
@@ -756,43 +756,43 @@ static NIF_FUNCS: [ErlNifFunc; 38] = [
     // send/recv are blocking stream ops on the engine thread; all DirtyIo.
     // Without the `quic` feature they answer the `error` atom (loud skip).
     ErlNifFunc {
-        name: b"aq_quic_serve\0".as_ptr() as *const c_char,
+        name: c"aq_quic_serve".as_ptr(),
         arity: 4,
         fptr: aq_quic::aq_quic_serve,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_accept\0".as_ptr() as *const c_char,
+        name: c"aq_quic_accept".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_accept,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_accept_bi\0".as_ptr() as *const c_char,
+        name: c"aq_quic_accept_bi".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_accept_bi,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_stream_open\0".as_ptr() as *const c_char,
+        name: c"aq_quic_stream_open".as_ptr(),
         arity: 1,
         fptr: aq_quic::aq_quic_stream_open,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_stream_send\0".as_ptr() as *const c_char,
+        name: c"aq_quic_stream_send".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_stream_send,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_stream_recv\0".as_ptr() as *const c_char,
+        name: c"aq_quic_stream_recv".as_ptr(),
         arity: 2,
         fptr: aq_quic::aq_quic_stream_recv,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
     },
     ErlNifFunc {
-        name: b"aq_quic_stream_close\0".as_ptr() as *const c_char,
+        name: c"aq_quic_stream_close".as_ptr(),
         arity: 1,
         fptr: aq_quic::aq_quic_stream_close,
         flags: aq_slab::ERL_NIF_DIRTY_JOB_IO_BOUND,
@@ -810,7 +810,7 @@ pub extern "C" fn nif_init() -> *const ErlNifEntry {
 static NIF_ENTRY: ErlNifEntry = ErlNifEntry {
     major: ERL_NIF_MAJOR_VERSION,
     minor: ERL_NIF_MINOR_VERSION,
-    name: b"cgap_beam\0".as_ptr() as *const c_char,
+    name: c"cgap_beam".as_ptr(),
     num_of_funcs: 38,
     funcs: NIF_FUNCS.as_ptr() as *mut ErlNifFunc,
     load: Some(resources::nif_load),

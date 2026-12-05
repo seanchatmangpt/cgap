@@ -637,21 +637,21 @@ fn stage_unify_join_radix<const N: usize>(b: Bencher) {
     });
 }
 
-/// ---- W4-D8: recursive-closure leg (MW4 workload bridge) ----
-///
-/// Transitive-closure pattern over the unify API: chain corpus, one
-/// recursive rule `edge(?x ?y) & edge(?y ?z) -> edge(?x ?z)`, iterated
-/// unify+project+materialize passes to fixpoint, derived pairs counted.
-/// This is the bridge between cgap-bn3's statement-scan class and
-/// stardf-datalog's materialization class — the MW4 comparison's second
-/// measured point. Differential court: fixpoint derived-set equality vs
-/// a naive iterative oracle at N=65536 (setup assert, not timed).
-/// Anti-vacuity mutation class: dropping a closure iteration bound
-/// (CL_MAX_PASSES -> 1 in a /tmp sandbox) exits before fixpoint and the
-/// derived-count assert fires.
-///
-/// SEED LAW: corpus rides [`CANONICAL_SEED`] (0xBF58_476D_1CE4_E5B9)
-/// only; the corpus constant 0xA20C... is deliberately absent here.
+// ---- W4-D8: recursive-closure leg (MW4 workload bridge) ----
+//
+// Transitive-closure pattern over the unify API: chain corpus, one
+// recursive rule `edge(?x ?y) & edge(?y ?z) -> edge(?x ?z)`, iterated
+// unify+project+materialize passes to fixpoint, derived pairs counted.
+// This is the bridge between cgap-bn3's statement-scan class and
+// stardf-datalog's materialization class — the MW4 comparison's second
+// measured point. Differential court: fixpoint derived-set equality vs
+// a naive iterative oracle at N=65536 (setup assert, not timed).
+// Anti-vacuity mutation class: dropping a closure iteration bound
+// (CL_MAX_PASSES -> 1 in a /tmp sandbox) exits before fixpoint and the
+// derived-count assert fires.
+//
+// SEED LAW: corpus rides [`CANONICAL_SEED`] (0xBF58_476D_1CE4_E5B9)
+// only; the corpus constant 0xA20C... is deliberately absent here.
 
 /// Edge predicate payload for the closure corpus (distinct from PA/B/C).
 const CL_EDGE_PAYLOAD: u64 = 0xED9;

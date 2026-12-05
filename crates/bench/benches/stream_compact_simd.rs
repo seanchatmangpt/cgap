@@ -41,9 +41,9 @@ fn compact_lanes_branchy(
     write_head: &mut usize,
 ) {
     let mut current_offset = *write_head;
-    for i in 0..8 {
+    for (i, &val) in values.iter().enumerate() {
         if ((mask_byte >> i) & 1) != 0 {
-            out[current_offset] = values[i];
+            out[current_offset] = val;
             current_offset += 1;
         }
     }
@@ -204,7 +204,7 @@ fn stream_soak_neon_lut_4mib(b: Bencher, mask: u8) {
                     let vals = vld1_u8(chunk.as_ptr());
                     let (compacted, count) = neon_table_compact_8(vals, mask, lut);
                     vst1_u8(write_ptr, compacted);
-                    write_ptr = write_ptr.add(count as usize);
+                    write_ptr = write_ptr.add(count);
                 }
             }
             let total_written = (write_ptr as usize) - (output.as_ptr() as usize);

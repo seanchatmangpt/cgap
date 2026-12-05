@@ -95,7 +95,7 @@ pub enum ReasonCode {
     LogicalShapeUnsupported,
     /// `sh:targetClass` / `sh:targetNode` / `sh:targetObjectsOf` / `sh:targetSubjectsOf`
     /// - targeting at call site. **Advisory**: the row is recorded but does not
-    /// block acceptance, because targeting never affects the struct or mask.
+    ///   block acceptance, because targeting never affects the struct or mask.
     TargetingOutOfScope,
     /// > 64 declared properties (mask width; Wave 2 W2-3 retires it)
     MaskOverflow,
@@ -243,7 +243,7 @@ enum Term {
 
 /// Local name of an IRI: the part after the last `#` or `/`.
 fn local_name(iri: &str) -> &str {
-    match iri.rfind(|c| c == '#' || c == '/') {
+    match iri.rfind(['#', '/']) {
         Some(i) => &iri[i + 1..],
         None => iri,
     }
@@ -1746,7 +1746,7 @@ pub fn read_report(path: &std::path::Path) -> std::io::Result<CompileReport> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// Doc section 5b worked example: 4 properties, sorted-IRI bit assignment.
     const PERSON_TTL: &str = "\
@@ -1788,7 +1788,7 @@ ex:PersonShape a sh:NodeShape ;
         dir
     }
 
-    fn write_fixture(dir: &PathBuf, name: &str, ttl: &str) -> PathBuf {
+    fn write_fixture(dir: &Path, name: &str, ttl: &str) -> PathBuf {
         let path = dir.join(name);
         std::fs::write(&path, ttl).expect("write fixture");
         path
@@ -1799,9 +1799,9 @@ ex:PersonShape a sh:NodeShape ;
     }
 
     /// Recursively collect `.s` files under `root` (T5 evidence search).
-    fn find_asm_files(root: &PathBuf) -> Vec<PathBuf> {
+    fn find_asm_files(root: &Path) -> Vec<PathBuf> {
         let mut found = Vec::new();
-        let mut stack = vec![root.clone()];
+        let mut stack = vec![root.to_path_buf()];
         while let Some(d) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&d) else {
                 continue;
@@ -2187,8 +2187,7 @@ pub extern "C" fn t5_control(observed: MaskWord, s: &CompiledShape) -> u32 {
         };
 
         fn mnemonic(line: &str) -> &str {
-            line.trim()
-                .split_whitespace()
+            line.split_whitespace()
                 .next()
                 .unwrap_or("")
                 .trim_end_matches(':')
@@ -2289,15 +2288,14 @@ pub extern "C" fn t5_control(observed: MaskWord, s: &CompiledShape) -> u32 {
             if let Some(m) = trimmed.split_whitespace().next() {
                 for tok in trimmed.split_whitespace().skip(1) {
                     let tok = tok.trim_end_matches(',');
-                    if call_family(m)
+                    if (call_family(m)
                         || m.starts_with("b.")
                         || m.starts_with("cb")
                         || m.starts_with("tb")
-                        || m.starts_with("j")
+                        || m.starts_with("j"))
+                        && defined_labels.contains(tok)
                     {
-                        if defined_labels.contains(tok) {
-                            backward_edges.push(format!("{} -> {}", m, tok));
-                        }
+                        backward_edges.push(format!("{} -> {}", m, tok));
                     }
                 }
             }
@@ -2505,7 +2503,7 @@ ex:S a sh:NodeShape ;
     sh:property [ sh:path ex:name ; sh:minCount 1 ] ;
     sh:property [ sh:path ex:name ] .
 ";
-        let p = write_fixture(&dir, "duplicate.ttl", &duplicate);
+        let p = write_fixture(&dir, "duplicate.ttl", duplicate);
         let report = compile_shapes(&std::fs::read_to_string(&p).expect("read")).expect("parse");
         assert!(has_reason(&report, ReasonCode::MalformedShape));
         assert!(report.accepted.is_empty());
@@ -2844,8 +2842,8 @@ ex:S a sh:NodeShape ;
         // duplicate property IRI across bits.
         flip(
             "bit iri dup",
-            format!("BIT 3 http://example.org/phone"),
-            format!("BIT 3 http://example.org/email"),
+            "BIT 3 http://example.org/phone".to_string(),
+            "BIT 3 http://example.org/email".to_string(),
         );
         // M13 (Wave-7): BIT rows swapped against the sorted-IRI bit law.
         // Swapping the adjacent rows for `name` (bit 1, mandatory) and `nick`
@@ -2855,8 +2853,8 @@ ex:S a sh:NodeShape ;
         // through the persisted artifact.
         flip(
             "bit rows unsorted",
-            format!("BIT 1 http://example.org/name\nBIT 2 http://example.org/nick"),
-            format!("BIT 1 http://example.org/nick\nBIT 2 http://example.org/name"),
+            "BIT 1 http://example.org/name\nBIT 2 http://example.org/nick".to_string(),
+            "BIT 1 http://example.org/nick\nBIT 2 http://example.org/name".to_string(),
         );
         // M14 (Wave-8): a space-bearing SHAPE IRI must refuse. The compiler
         // can never produce one (T9 lexer law), so acceptance would be a
@@ -2870,11 +2868,10 @@ ex:S a sh:NodeShape ;
         // REFUSAL row already refused parse-side (strict field split) before
         // this repair - the SHAPE-line check closes the one side that still
         // parsed, so both row kinds now enforce one law.
-        let refusal_side = format!(
-            "CGAP-SHACL-REPORT 1\nACCEPTED 0\nREFUSALS 1\n\
+        let refusal_side = "CGAP-SHACL-REPORT 1\nACCEPTED 0\nREFUSALS 1\n\
              REFUSAL NotClosedShape http://example.org/a b missing:sh:path\n\
              END-REPORT\n"
-        );
+            .to_string();
         assert!(
             parse_report(&refusal_side).is_err(),
             "space-bearing REFUSAL shape_iri must refuse (the law the \
@@ -3293,7 +3290,7 @@ ex:ContactShape a sh:NodeShape ;
     /// owned), so identity rides the crate's sanctioned content-identity
     /// primitive - A06 `slot_id` = truncate64(BLAKE3(BONT_NS_V1 ++ lexeme))
     /// - over the canonical compile report (the shape's identity substrate,
-    /// doc section 5 step 3 + section 10 bit-order-stability row).
+    ///   doc section 5 step 3 + section 10 bit-order-stability row).
     ///
     /// Laws: byte-equal reports collide on identity; any report-affecting
     /// compile difference (mandatory set, shape-IRI namespace) diverges.
@@ -3406,10 +3403,10 @@ ex:S2 a sh:NodeShape ;
     ///
     /// Asserted: (1) doc-anchored boundary rows; (2) partition completeness
     /// + class reachability over 1M deterministic rows; (3) identity
-    /// stability - an independent second compile classifies all 1M rows
-    /// identically; (4) the O(1) envelope as a no-sleep ratio fence against
-    /// a bare-xorshift baseline (relative, sleep-free - never an absolute-ms
-    /// bound).
+    ///   stability - an independent second compile classifies all 1M rows
+    ///   identically; (4) the O(1) envelope as a no-sleep ratio fence against
+    ///   a bare-xorshift baseline (relative, sleep-free - never an absolute-ms
+    ///   bound).
     #[test]
     fn t13_wave9_1m_row_stress() {
         let report = compile_shapes(CONTACT_TTL).expect("parse contact fixture");
@@ -3496,10 +3493,7 @@ ex:S2 a sh:NodeShape ;
         let mut rng2 = XorShift64(0x9E37_79B9_7F4A_7C15);
         for (i, va) in verdicts_a.iter().enumerate() {
             let obs = stress_row(rng2.next());
-            let vb = match validate_presence(obs, shape2) {
-                Ok(()) => None,
-                Err(v) => Some(v),
-            };
+            let vb = validate_presence(obs, shape2).err();
             assert_eq!(*va, vb, "row {i} diverged across independent compiles");
         }
 

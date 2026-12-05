@@ -113,9 +113,11 @@ fn main() {
         let mut acc: u64 = 0;
         for c in 0..COLS {
             let s = black_box(scan.column_bytes(0, c).expect("column_bytes"));
-            let (lanes, tail) = s.as_chunks::<8>();
+            let lanes = s.chunks_exact(8);
+            let tail = lanes.remainder();
             for lane in lanes {
-                acc = acc.wrapping_add(u64::from_le_bytes(*lane));
+                let chunk: [u8; 8] = lane.try_into().expect("chunks_exact(8)");
+                acc = acc.wrapping_add(u64::from_le_bytes(chunk));
             }
             for b in tail {
                 acc = acc.wrapping_add(*b as u64);

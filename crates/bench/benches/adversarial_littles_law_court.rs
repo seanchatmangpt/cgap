@@ -36,6 +36,9 @@ pub struct SovereignSpscRing<T> {
 
 unsafe impl<T: Send> Sync for SovereignSpscRing<T> {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RingFull;
+
 impl<T: Copy> SovereignSpscRing<T> {
     pub fn new() -> Self {
         let mut slots_vec = Vec::with_capacity(RING_CAPACITY);
@@ -56,11 +59,11 @@ impl<T: Copy> SovereignSpscRing<T> {
     }
 
     #[inline(always)]
-    pub fn try_push(&self, item: T) -> Result<(), ()> {
+    pub fn try_push(&self, item: T) -> Result<(), RingFull> {
         let h = self.head.value.load(Ordering::Relaxed);
         let t = self.tail.value.load(Ordering::Acquire);
         if h.wrapping_sub(t) >= RING_CAPACITY as u64 {
-            return Err(());
+            return Err(RingFull);
         }
         let slot = (h & RING_MASK) as usize;
         unsafe {

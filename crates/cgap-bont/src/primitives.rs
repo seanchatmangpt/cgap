@@ -1337,9 +1337,9 @@ mod tests {
     /// D-A08-1 pattern), so every flip is re-executed, never cited.
     #[test]
     fn t1_determinism_court_against_golden_table() {
-        for i in 0..1000usize {
+        for (i, &expected) in GOLDEN.iter().enumerate() {
             let lex = corpus_lexeme(i);
-            assert_eq!(slot_id(&lex).0, GOLDEN[i], "golden mismatch at i={i}");
+            assert_eq!(slot_id(&lex).0, expected, "golden mismatch at i={i}");
         }
     }
 

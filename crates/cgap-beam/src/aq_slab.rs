@@ -107,7 +107,7 @@ struct SlabState {
     /// stamp-vs-dtor from any scheduler thread.
     free_mask: AtomicU64,
     /// Backing file; kept open for the slab's life (no name reopen).
-    file: File,
+    _file: File,
 }
 // SAFETY: process-shared memory through `map` (ShmRing precedent);
 // slot mutation goes through atomics or NIF-call-confined slices.
@@ -226,12 +226,8 @@ unsafe fn stamp_into(
     h[8..12].copy_from_slice(&(payload.len() as u32).to_be_bytes());
     h[12..16].copy_from_slice(&ordinal.to_be_bytes());
     let slot = map.add(base);
-    std::ptr::copy_nonoverlapping(h.as_ptr(), slot as *mut u8, HEADER_LEN);
-    std::ptr::copy_nonoverlapping(
-        payload.as_ptr(),
-        slot.add(HEADER_LEN) as *mut u8,
-        payload.len(),
-    );
+    std::ptr::copy_nonoverlapping(h.as_ptr(), slot, HEADER_LEN);
+    std::ptr::copy_nonoverlapping(payload.as_ptr(), slot.add(HEADER_LEN), payload.len());
     Ok(())
 }
 
@@ -248,7 +244,7 @@ unsafe fn read_next_ordinal(map: *mut u8) -> u64 {
 
 unsafe fn write_next_ordinal(map: *mut u8, next: u64) {
     let b = next.to_be_bytes();
-    std::ptr::copy_nonoverlapping(b.as_ptr(), map as *mut u8, 8);
+    std::ptr::copy_nonoverlapping(b.as_ptr(), map, 8);
 }
 
 unsafe fn read_capacity(map: *mut u8) -> u32 {
@@ -398,19 +394,6 @@ unsafe fn slab_of(env: *mut ErlNifEnv, term: ErlNifTerm) -> Option<*mut AqSlabRe
     Some(obj.cast::<AqSlabRes>())
 }
 
-/// Typed borrow of the lease behind a resource term.
-unsafe fn lease_of(env: *mut ErlNifEnv, term: ErlNifTerm) -> Option<*mut AqLeaseRes> {
-    let ty = AQ_LEASE_TYPE.load(Ordering::Relaxed);
-    if ty.is_null() {
-        return None;
-    }
-    let mut obj: *mut c_void = std::ptr::null_mut();
-    if bin_extern::enif_get_resource(env, term, ty, &mut obj) == 0 || obj.is_null() {
-        return None;
-    }
-    Some(obj.cast::<AqLeaseRes>())
-}
-
 mod bin_extern {
     use super::*;
     use crate::ErlNifBinary;
@@ -493,7 +476,7 @@ fn open_slab(path: &[u8]) -> Result<SlabState, SlabErr> {
             0,
         )
     };
-    if map == std::ptr::null_mut() && map_len > 0 {
+    if map.is_null() && map_len > 0 {
         return Err(SlabErr::Open(format!(
             "mmap failed: {}",
             std::io::Error::last_os_error()
@@ -517,7 +500,7 @@ fn open_slab(path: &[u8]) -> Result<SlabState, SlabErr> {
         map_len,
         capacity: cap_field,
         free_mask: AtomicU64::new(0),
-        file,
+        _file: file,
     })
 }
 
@@ -707,14 +690,16 @@ pub(crate) extern "C" fn aq_slab_stamp(
             return make_atom(env, "error"); // StaleWrite
         }
         let payload = crate::bin_bytes(bin.data, bin.size);
-        if let Err(_) = stamp_into(
+        if stamp_into(
             st.map,
             st.map_len,
             st.capacity,
             &st.free_mask,
             payload,
             next as u32,
-        ) {
+        )
+        .is_err()
+        {
             return make_atom(env, "error");
         }
         // Frame BEFORE ordinal (ring.rs:119-121 order law).
@@ -808,7 +793,7 @@ pub(crate) extern "C" fn aq_slab_sync(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wire_shm::{BOOK_LEN, HEADER_LEN, MAGIC, MAX_PAYLOAD, SLOT_LEN};
+    use wire_shm::{BOOK_LEN, HEADER_LEN, MAX_PAYLOAD, SLOT_LEN};
 
     /// Build a real wire-shm-layout segment file in a fresh tempdir.
     fn make_segment(capacity: u32) -> (std::path::PathBuf, ()) {
@@ -1259,9 +1244,8 @@ mod tests {
         let mut seg = vec![0u8; BOOK_LEN + cap as usize * SLOT_LEN];
         seg[8..12].copy_from_slice(&cap.to_be_bytes());
         std::fs::write(&path, &seg).unwrap();
-        let st = open_slab(path.as_os_str().to_str().unwrap().as_bytes())
-            .ok()
-            .expect("open zeroed slab");
+        let st =
+            open_slab(path.as_os_str().to_str().unwrap().as_bytes()).expect("open zeroed slab");
         (dir, st)
     }
 
@@ -1385,9 +1369,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("seg.wire");
         std::fs::write(&path, &seg).unwrap();
-        let st = open_slab(path.as_os_str().to_str().unwrap().as_bytes())
-            .ok()
-            .expect("open segment image");
+        let st =
+            open_slab(path.as_os_str().to_str().unwrap().as_bytes()).expect("open segment image");
         let map = st.map;
         unsafe {
             for (i, want) in [b"seg-slot-zero".as_slice(), b"seg-slot-one".as_slice()]
