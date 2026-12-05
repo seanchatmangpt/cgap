@@ -60,7 +60,7 @@ def sac_base(repo_dirname):
     # so derive the shared parent; every other repo is sibling-resolved.
     if repo_dirname == "cgap":
         return os.path.dirname(root.rstrip("/"))
-    return "/Users/sac"
+    return os.environ.get("FLEET_ROOT", os.path.expanduser("~"))
 
 def release_dirs(repo_dirname):
     base = os.path.join(sac_base(repo_dirname), repo_dirname, "docs/jira")
