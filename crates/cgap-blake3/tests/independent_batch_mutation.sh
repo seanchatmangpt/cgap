@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # PL15 kernel mutation court (non-vacuity): copy cgap-blake3 into a /tmp
 # sandbox, flip a lane offset in the NEW kernel's message-schedule stride
 # (lane 1's message load reads lane 2's words), and prove the equality

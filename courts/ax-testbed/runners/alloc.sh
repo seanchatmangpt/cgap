@@ -15,7 +15,6 @@
 set -euo pipefail
 
 ROOT=/Users/sac/cgap
-FFI_DIR=$ROOT/courts/interop-chicago/ffi
 SHARED=/tmp/ax4-shared          # lane build-root lease (deleted at end)
 ENGINE=${ENGINE:-docker}
 AX_IMAGE=${AX_IMAGE:-cgap-ax:latest}

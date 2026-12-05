@@ -69,7 +69,7 @@ prepare_ctx() {  # $1 = source root (Cargo.toml/crates/include), $2 = ctx dir
   ( cd "$1" && tar cf - --exclude '*/target' --exclude '*/target/*' --exclude '*/target-a09' --exclude '*/target-a09/*' \
       Cargo.toml Cargo.lock crates include ontologies ) \
     | ( cd "$2" && tar xf - )
-  cp "$REPO/courts/ax-testbed/docker/cgap-ffi.stage" "$2/cgap-ffi.stage"
+  cp "$STAGE" "$2/cgap-ffi.stage"
 }
 build_context_tar() {  # $1 = ctx dir (contains cgap-ffi.stage at root)
   tar -C "$1" -cf - .
@@ -177,7 +177,7 @@ PY
     echo "[SKIP] anti-vacuity mutation did not apply (declaration still present)"
     return 3
   fi
-  cp "$REPO/courts/ax-testbed/docker/cgap-ffi.stage" "$SANDBOX/cgap-ffi.stage"
+  cp "$STAGE" "$SANDBOX/cgap-ffi.stage"
   if ! ( build_context_tar "$SANDBOX" | "$RT" build -q -f cgap-ffi.stage -t "$IMG_MUT" - >/dev/null ); then
     echo "[SKIP] mutated-image build failed (context/build error)"
     return 3

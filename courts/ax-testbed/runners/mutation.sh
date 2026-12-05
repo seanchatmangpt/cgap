@@ -23,7 +23,6 @@ COURT_DIR="$REPO/courts/interop-chicago"
 RUNNERS_DIR="$REPO/courts/ax-testbed/runners"
 IMAGE=cgap-ax-testbed
 DYLIB_DIR=/tmp/ipc2-target/release   # pinned by ffi.go cgo LDFLAGS
-LEASE=/tmp/ax7-target                # AX-7 build-root lease
 
 mkdir -p "$RUNNERS_DIR" 2>/dev/null || true
 
@@ -44,7 +43,7 @@ host_mode() {
   cd "$COURT_DIR" || exit 2
   CGO_ENABLED=1 go test -v ./ffi/ -run 'TestArm1|TestArm2|TestArm3|TestArm4' 2>&1
   rc=$?
-  cd "$REPO"
+  cd "$REPO" || exit 2
   if [ "$rc" -eq 0 ]; then
     log "HOST court run PASS (exit 0) — arms 1/2/4 ALIVE on host; arm 3 SKIP-MISSING-EXPORT witnessed in-test"
   else

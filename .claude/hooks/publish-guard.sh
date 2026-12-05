@@ -17,7 +17,7 @@ else
 fi
 [ -n "$CMD" ] || exit 3
 case "$CMD" in
-  *cargo\ publish*|*cargo\ \-p*\ publish*|*"cargo +"*publish*|*npm\ publish*|*pnpm\ publish*|*yarn\ publish*|*twine\ upload*)
+  *cargo\ publish*|*cargo\ \-p*\ publish*|*"cargo +"*publish*|*pnpm\ publish*|*npm\ publish*|*yarn\ publish*|*twine\ upload*)
     ;;
   *) exit 0 ;;
 esac

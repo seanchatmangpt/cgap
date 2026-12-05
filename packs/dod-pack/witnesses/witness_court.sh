@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # dod-pack witness court (ar-1 protocol): per gate, a PASS witness (unshimmed
 # sync exits 0 = all gates green) and a FAIL witness (shim one gate to an
 # always-violating SELECT, hold ggen.lock aside, dry-run must refuse with
