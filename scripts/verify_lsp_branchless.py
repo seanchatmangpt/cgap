@@ -156,7 +156,7 @@ def wire_refusals(subjects, bin_path):
     sys.path.insert(0, PY_CLIENT_DIR)
     try:
         from lsp_client import branchless_client as bc
-    except Exception as exc:  # noqa: BLE001 — typed skip, not a pass
+    except Exception as exc:  # typed skip, not a pass
         fail(f"[SKIP] branchless_client import failed: {exc}")
         return None
     import asyncio
@@ -192,14 +192,14 @@ def wire_refusals(subjects, bin_path):
                 out[name] = await one_session(p, text)
             finally:
                 try:
-                    os.unlink(p)
-                except OSError:
-                    pass
+                    Path(p).unlink(missing_ok=True)
+                except OSError as exc:
+                    fail(f"[WARN] temp file cleanup failed for {p}: {exc}")
         return out
 
     try:
         return asyncio.run(run_all())
-    except Exception as exc:  # noqa: BLE001 — transport failure is typed
+    except Exception as exc:  # transport failure is typed
         import traceback
         fail(f"[SKIP] wire transport failure: {exc!r}")
         traceback.print_exc()

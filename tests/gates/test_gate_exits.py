@@ -22,6 +22,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from gate_fixture_helpers import (
+    assert_exit_with_teeth,
+    write_ledger_assert,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 PY = sys.executable
@@ -206,11 +210,6 @@ def test_gate_exit_assertions_have_teeth():
 # docs/jira/v26.11.2/lanes/lane-gap-06-coverage.md for command+exit.
 # ===================================================================
 
-from gate_fixture_helpers import (  # noqa: E402  (helpers live beside tests)
-    assert_exit_with_teeth,
-    write_ledger_assert,
-)
-
 
 # --------------------------------------- boundary_gate: alt court modes
 
@@ -254,8 +253,8 @@ def test_gap6_boundary_deps_report_ledger_written(tmp_path):
 # --------------------------------- boundary_gate: refusal paths (exit 1)
 
 def test_gap6_boundary_no_mode_exit_1():
-    r = assert_exit_with_teeth(run_gate("boundary_gate.py"), 1,
-                               "no mode: one of", stream="stderr")
+    assert_exit_with_teeth(run_gate("boundary_gate.py"), 1,
+                           "no mode: one of", stream="stderr")
 
 
 def test_gap6_boundary_bad_only_op_exit_1():
