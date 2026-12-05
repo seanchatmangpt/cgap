@@ -310,11 +310,12 @@ fn neon_vs_portable_mask_bitwise_equality() {
     // portable kernel and this comparison degenerates into a tautology (a
     // kernel compared against itself). Refuse loudly there instead of passing
     // vacuously (house rule, mirrors silicon::tests::dispatch_paths_by_target).
-    assert!(
-        cfg!(target_arch = "aarch64"),
-        "non-aarch64 target: mask_words_neon dispatches to the portable \
-         fallback — this suite would compare a kernel against itself"
-    );
+    if !cfg!(target_arch = "aarch64") {
+        panic!(
+            "non-aarch64 target: mask_words_neon dispatches to the portable \
+             fallback — this suite would compare a kernel against itself"
+        );
+    }
 
     // Boundary sizes from the contract plus one 1M-word pass.
     for n in [0_usize, 1, 63, 64, 65, 8192, 1 << 20] {

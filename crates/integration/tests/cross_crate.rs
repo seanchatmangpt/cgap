@@ -5,7 +5,7 @@
 //! them, and assertions on final memory state read through the raw buffer
 //! pointers the importer receives. No mocks, no call-counting.
 
-use core::ffi::{c_char, CStr};
+use core::ffi::CStr;
 use core::slice;
 
 use cgap_arrow::c_abi::ForeignArray;
@@ -53,7 +53,7 @@ fn c_abi_export_import_roundtrip_bitwise_and_double_release() {
     );
 
     // -- act: real C ABI export -> heap -> foreign import ----------------
-    let format = b"i\0".as_ptr() as *const c_char;
+    let format = c"i".as_ptr();
     let (array, schema) = export(arr, format);
 
     assert_eq!(array.length, 7);
@@ -143,7 +143,7 @@ fn export_all_valid_hands_null_validity_buffer() {
     let mut b = PrimitiveBuilder::<i64>::new();
     b.push(Some(1));
     b.push(Some(-1));
-    let (array, schema) = export(b.finish(), b"l\0".as_ptr() as *const c_char);
+    let (array, schema) = export(b.finish(), c"l".as_ptr());
     assert_eq!(array.null_count, 0);
 
     let ptr = Box::into_raw(Box::new(array));
