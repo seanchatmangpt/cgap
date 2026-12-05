@@ -107,50 +107,6 @@ use crate::sigil::{self, Sigil};
 extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
-use core::hash::Hasher;
-
-/// W5 deterministic hasher, retained as a frozen artifact only. The
-/// current `seen` membership structure is the W6-BN3NS
-/// `BTreeSet<(u64, u64, u64)>`; this struct is NOT in the hot loop. It
-/// was once the static-seeded FxHash-style multiply-xor over the
-/// `(u64, u64, u64)` triple, chosen because std `RandomState` carried a
-/// TLS once-init `blr` into the hot loop (historical note:
-/// waves/p2-asm-0blr-census.md, LBB68_43); after the BTreeSet move that
-/// rationale no longer applies and the struct is retained solely as the
-/// frozen seed artifact pinned to 0xBF58_476D_1CE4_E5B9 lineage.
-#[allow(dead_code)] // W6-BN3NS: retained frozen seed artifact (0xBF58_476D_1CE4_E5B9); seen-set moved to BTreeSet
-pub(crate) struct FixpointHasher(u64);
-
-impl Default for FixpointHasher {
-    fn default() -> Self {
-        FixpointHasher(0xBF58_476D_1CE4_E5B9)
-    }
-}
-
-impl Hasher for FixpointHasher {
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    #[inline]
-    fn write(&mut self, _bytes: &[u8]) {
-        // (u64,u64,u64) keys only ever arrive via write_u64 below; the
-        // fallback stays correct (not a stub) for any other caller.
-        for chunk in _bytes.chunks(8) {
-            let mut buf = [0u8; 8];
-            buf[..chunk.len()].copy_from_slice(chunk);
-            let v = u64::from_le_bytes(buf);
-            self.0 = (self.0 ^ v).wrapping_mul(0x517C_C1B7_2722_0A95);
-        }
-    }
-    #[inline]
-    fn write_u64(&mut self, v: u64) {
-        self.0 = (self.0 ^ v).wrapping_mul(0x517C_C1B7_2722_0A95);
-    }
-}
-
-// BuildHasherDefault<FixpointHasher>::default().build_hasher() yields
-// FixpointHasher::default() = seeded state (0xBF58_476D_1CE4_E5B9).
 
 /// Total width of the virtual register file: `R0..=R255`, the full 8-bit
 /// register-number space the `Sigil::VarUni`/`VarExi` payloads transport.
@@ -1032,12 +988,9 @@ fn atom_local_match_into<V: ColView>(
     // semantics and first-occurrence binding order are identical to the
     // retired early-return form. One branch, on the final mask.
     let mut acc = MASK_ALL;
-    // Fixed 3-slot atom: `si` indexes the atom tuple AND the column view
-    // (multi-array access, not iteration).
-    #[allow(clippy::needless_range_loop)]
-    for si in 0..3 {
+    for (si, &term) in atom.iter().enumerate() {
         let w = cols.w(si, row);
-        match atom[si] {
+        match term {
             CompiledTerm::Const(creg) => {
                 acc &= lane_eq_mask(w, const_pool[creg as usize]);
             }
@@ -1816,18 +1769,10 @@ pub(crate) mod tests {
             }
             let atom = &rule.body[ai];
             let slots = [atom.s, atom.p, atom.o];
-            let columns: [&[u64]; 3] = [s, p, o];
-            // Naive-oracle kernel: `j` is the row index into three parallel
-            // columns and is itself carried as match data; `si` walks the
-            // 3-slot atom across those columns (multi-array access).
-            #[allow(clippy::needless_range_loop)]
-            for j in 0..s.len() {
+            for ((&sv, &pv), &ov) in s.iter().zip(p.iter()).zip(o.iter()) {
                 let saved = binding.clone();
                 let mut ok = true;
-                #[allow(clippy::needless_range_loop)]
-                for si in 0..3 {
-                    let want = slots[si];
-                    let have = columns[si][j];
+                for (&want, have) in slots.iter().zip([sv, pv, ov]) {
                     if want >> 56 == SIG_VAR {
                         let key = (want & sigil::PAYLOAD_MASK) as u8;
                         match binding.get(&key) {
@@ -2481,6 +2426,29 @@ pub(crate) mod tests {
         }
     }
 
+    #[derive(Debug, PartialEq)]
+    struct BatchSnapshot {
+        rule_id: u32,
+        epoch: u64,
+        digest: [u8; 32],
+        source_mask_popcount: u32,
+        rows: Vec<(u64, u64, u64, u16)>,
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct RunSnapshot {
+        digest: [u8; 32],
+        rows: Vec<(u64, u64, u64, u16)>,
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct BatchShape {
+        rule_id: u32,
+        epoch: u64,
+        digest: [u8; 32],
+        source_mask_popcount: u32,
+    }
+
     /// Determinism court (spec 7.3 M12-6): chunk partitioning the atom-0
     /// scan — including one-row chunks — leaves every batch byte-stable:
     /// rule ids, epochs, digests, popcounts, and row tuples.
@@ -2491,10 +2459,7 @@ pub(crate) mod tests {
         for seed in 0..5u64 {
             let c = gen_witnessed_corpus(seed);
             let cols = StatementColumns::new(&c.s, &c.p, &c.o).unwrap();
-            #[allow(clippy::type_complexity)] // test-oracle snapshot shape
-            let mut reference: Option<
-                Vec<(u32, u64, [u8; 32], u32, Vec<(u64, u64, u64, u16)>)>,
-            > = None;
+            let mut reference: Option<Vec<BatchSnapshot>> = None;
             for &chunk in &[1usize, 3, 64, DEFAULT_CHUNK_ROWS] {
                 let batches =
                     unify_to_fixpoint_opt(&c.rules, &cols, DEFAULT_MAX_ROUNDS, chunk).unwrap();
@@ -2504,7 +2469,13 @@ pub(crate) mod tests {
                     for i in 0..b.rows.len() {
                         rows.push(b.rows.row(i));
                     }
-                    shape.push((b.rule_id, b.epoch, b.digest, b.source_mask_popcount, rows));
+                    shape.push(BatchSnapshot {
+                        rule_id: b.rule_id,
+                        epoch: b.epoch,
+                        digest: b.digest,
+                        source_mask_popcount: b.source_mask_popcount,
+                        rows,
+                    });
                 }
                 match &reference {
                     None => reference = Some(shape),
@@ -2708,8 +2679,7 @@ pub(crate) mod tests {
         // first pass warms the match-side buffers and the second pass
         // warms the expansion-side reserve — steady state (zero allocs)
         // is the third and later identical runs.
-        #[allow(clippy::type_complexity)] // warmup/measured snapshot shape
-        let mut reference: Vec<([u8; 32], Vec<(u64, u64, u64, u16)>)> = Vec::new();
+        let mut reference: Vec<RunSnapshot> = Vec::new();
         for _pass in 0..2 {
             for c in &compiled {
                 unify_batch_probe(
@@ -2725,7 +2695,10 @@ pub(crate) mod tests {
                     .emit_into(c, 1, &out, &mut rows, &mut canon)
                     .unwrap();
                 if _pass == 0 {
-                    reference.push((d, (0..rows.len()).map(|i| rows.row(i)).collect()));
+                    reference.push(RunSnapshot {
+                        digest: d,
+                        rows: (0..rows.len()).map(|i| rows.row(i)).collect(),
+                    });
                 }
             }
         }
@@ -2733,10 +2706,12 @@ pub(crate) mod tests {
         // Pre-reserve the capture buffers from the warmup's exact shapes:
         // every allocation the capture could need happens here, outside
         // the measured window.
-        #[allow(clippy::type_complexity)] // measured-window snapshot shape
-        let mut measured: Vec<([u8; 32], Vec<(u64, u64, u64, u16)>)> = Vec::new();
-        for (d, rows_snapshot) in &reference {
-            measured.push((*d, Vec::with_capacity(rows_snapshot.len())));
+        let mut measured: Vec<RunSnapshot> = Vec::new();
+        for snap in &reference {
+            measured.push(RunSnapshot {
+                digest: snap.digest,
+                rows: Vec::with_capacity(snap.rows.len()),
+            });
         }
 
         // Measured window, split into phases so a leak localizes itself:
@@ -2765,9 +2740,9 @@ pub(crate) mod tests {
 
             let before = current_allocs();
             let slot = &mut measured[k];
-            slot.0 = d;
+            slot.digest = d;
             for i in 0..rows.len() {
-                slot.1.push(rows.row(i));
+                slot.rows.push(rows.row(i));
             }
             capture_delta += current_allocs() - before;
         }
@@ -2808,15 +2783,18 @@ pub(crate) mod tests {
         }
         let cols = StatementColumns::new(&s, &p, &o).unwrap();
         let rules = rule_set();
-        #[allow(clippy::type_complexity)] // test-oracle snapshot shape
-        let mut reference: Option<Vec<(u32, u64, [u8; 32], u32)>> = None;
+        let mut reference: Option<Vec<BatchShape>> = None;
         for &chunk in &[1usize, 64, 256] {
             let batches =
                 unify_to_fixpoint_opt(&rules, &cols, 200, chunk).expect("fixpoint converges");
-            #[allow(clippy::type_complexity)] // test-oracle snapshot shape
-            let shape: Vec<(u32, u64, [u8; 32], u32)> = batches
+            let shape: Vec<BatchShape> = batches
                 .iter()
-                .map(|b| (b.rule_id, b.epoch, b.digest, b.source_mask_popcount))
+                .map(|b| BatchShape {
+                    rule_id: b.rule_id,
+                    epoch: b.epoch,
+                    digest: b.digest,
+                    source_mask_popcount: b.source_mask_popcount,
+                })
                 .collect();
             let total_rows: usize = batches.iter().map(|b| b.rows.len()).sum();
             assert!(total_rows > 0, "chunk {chunk}: no derivations");
@@ -2920,8 +2898,7 @@ pub(crate) mod tests {
         );
         assert!(n_r2 > 50_000, "model selectivity sanity: n_r2={n_r2}");
 
-        #[allow(clippy::type_complexity)] // test-oracle snapshot shape
-        let mut reference: Option<Vec<(u32, u64, [u8; 32], u32)>> = None;
+        let mut reference: Option<Vec<BatchShape>> = None;
         for chunk in [262_144usize, DEFAULT_CHUNK_ROWS] {
             let batches = unify_to_fixpoint_opt(&rules, &cols, BUDGET, chunk)
                 .expect("1M fixpoint converges within budget");
@@ -2949,10 +2926,14 @@ pub(crate) mod tests {
                 }
             }
             assert_eq!(derived, model, "derived set vs closed-form model");
-            #[allow(clippy::type_complexity)] // test-oracle snapshot shape
-            let shape: Vec<(u32, u64, [u8; 32], u32)> = batches
+            let shape: Vec<BatchShape> = batches
                 .iter()
-                .map(|b| (b.rule_id, b.epoch, b.digest, b.source_mask_popcount))
+                .map(|b| BatchShape {
+                    rule_id: b.rule_id,
+                    epoch: b.epoch,
+                    digest: b.digest,
+                    source_mask_popcount: b.source_mask_popcount,
+                })
                 .collect();
             match &reference {
                 None => reference = Some(shape),

@@ -352,12 +352,9 @@ fn atom_local_match(
     let mut seen_idx = [0u8; 3];
     let mut n_seen = 0usize;
     *n_fresh = 0;
-    // Fixed 3-slot atom: `si` indexes the atom tuple AND the column set
-    // (multi-array access, not iteration).
-    #[allow(clippy::needless_range_loop)]
-    for si in 0..3 {
+    for (si, &term) in atom.iter().enumerate() {
         let w = col(cols, si)[row];
-        match atom[si] {
+        match term {
             CompiledTerm::Const(creg) => {
                 acc &= lane_eq_mask(w, rule.const_pool[creg as usize]);
             }
@@ -382,44 +379,46 @@ fn atom_local_match(
     acc == MASK_ALL
 }
 
+struct MatchDst<'a> {
+    rows: &'a mut [[u32; NA_MAX_ATOMS]; NA_MAX_MATCHES],
+    vars: &'a mut [[u64; NA_MAX_VARS]; NA_MAX_MATCHES],
+    len: &'a mut usize,
+}
+
+struct MatchParent<'a> {
+    rows: &'a [[u32; NA_MAX_ATOMS]; NA_MAX_MATCHES],
+    vars: &'a [[u64; NA_MAX_VARS]; NA_MAX_MATCHES],
+    index: usize,
+}
+
 /// Push one accepted match onto a fixed buffer; typed refusal at
 /// capacity, never a silent truncation.
 #[inline]
-// Fixed-shape slab kernel: every buffer is a caller-leased fixed-size
-// array whose shape IS the no-alloc contract; refactoring signatures
-// would change the zero-heap surface.
-#[allow(clippy::too_many_arguments)]
 fn push_match(
-    dst_rows: &mut [[u32; NA_MAX_ATOMS]; NA_MAX_MATCHES],
-    dst_vars: &mut [[u64; NA_MAX_VARS]; NA_MAX_MATCHES],
-    len: &mut usize,
-    parent_rows: &[[u32; NA_MAX_ATOMS]; NA_MAX_MATCHES],
-    parent_vars: &[[u64; NA_MAX_VARS]; NA_MAX_MATCHES],
-    atom_count: usize,
-    var_count: usize,
-    parent: usize,
+    dst: MatchDst<'_>,
+    parent: Option<MatchParent<'_>>,
+    rule: &NaRule,
     atom_row: u32,
     atom_slot: usize,
-    fresh: &[(u8, u64); 3],
-    n_fresh: usize,
+    fresh: &[(u8, u64)],
 ) -> Result<(), NaError> {
-    if *len >= NA_MAX_MATCHES {
+    if *dst.len >= NA_MAX_MATCHES {
         return Err(NaError::MatchCapacity);
     }
-    let m = *len;
-    if atom_slot != usize::MAX {
-        dst_rows[m][..atom_count].copy_from_slice(&parent_rows[parent][..atom_count]);
-        dst_rows[m][atom_slot] = atom_row;
-        dst_vars[m][..var_count].copy_from_slice(&parent_vars[parent][..var_count]);
+    let m = *dst.len;
+    if let Some(p) = parent {
+        dst.rows[m][..rule.atom_count].copy_from_slice(&p.rows[p.index][..rule.atom_count]);
+        dst.rows[m][atom_slot] = atom_row;
+        dst.vars[m][..rule.var_count].copy_from_slice(&p.vars[p.index][..rule.var_count]);
     } else {
-        dst_rows[m] = [0; NA_MAX_ATOMS];
-        dst_rows[m][0] = atom_row;
-        dst_vars[m][..var_count].fill(0);
+        dst.rows[m] = [0; NA_MAX_ATOMS];
+        dst.rows[m][0] = atom_row;
+        dst.vars[m][..rule.var_count].fill(0);
     }
-    for &(idx, val) in &fresh[..n_fresh] {
-        dst_vars[m][idx as usize] = val;
+    for &(idx, val) in fresh {
+        dst.vars[m][idx as usize] = val;
     }
-    *len += 1;
+    *dst.len += 1;
     Ok(())
 }
 
@@ -511,18 +510,16 @@ fn na_unify_inner(
             &mut n_fresh,
         ) {
             push_match(
-                &mut engine.cur_rows,
-                &mut engine.cur_vars,
-                &mut engine.cur_len,
-                &engine.nxt_rows,
-                &engine.nxt_vars,
-                rule.atom_count,
-                rule.var_count,
-                usize::MAX,
+                MatchDst {
+                    rows: &mut engine.cur_rows,
+                    vars: &mut engine.cur_vars,
+                    len: &mut engine.cur_len,
+                },
+                None,
+                rule,
                 i as u32,
-                usize::MAX,
-                &fresh,
-                n_fresh,
+                0,
+                &fresh[..n_fresh],
             )?;
         }
     }
@@ -592,18 +589,20 @@ fn na_unify_inner(
                         continue;
                     }
                     push_match(
-                        &mut engine.nxt_rows,
-                        &mut engine.nxt_vars,
-                        &mut engine.nxt_len,
-                        &engine.cur_rows,
-                        &engine.cur_vars,
-                        rule.atom_count,
-                        rule.var_count,
-                        m,
+                        MatchDst {
+                            rows: &mut engine.nxt_rows,
+                            vars: &mut engine.nxt_vars,
+                            len: &mut engine.nxt_len,
+                        },
+                        Some(MatchParent {
+                            rows: &engine.cur_rows,
+                            vars: &engine.cur_vars,
+                            index: m,
+                        }),
+                        rule,
                         j as u32,
                         ai,
-                        &fresh,
-                        n_fresh,
+                        &fresh[..n_fresh],
                     )?;
                 }
             }
@@ -632,18 +631,20 @@ fn na_unify_inner(
                         continue;
                     }
                     push_match(
-                        &mut engine.nxt_rows,
-                        &mut engine.nxt_vars,
-                        &mut engine.nxt_len,
-                        &engine.cur_rows,
-                        &engine.cur_vars,
-                        rule.atom_count,
-                        rule.var_count,
-                        m,
+                        MatchDst {
+                            rows: &mut engine.nxt_rows,
+                            vars: &mut engine.nxt_vars,
+                            len: &mut engine.nxt_len,
+                        },
+                        Some(MatchParent {
+                            rows: &engine.cur_rows,
+                            vars: &engine.cur_vars,
+                            index: m,
+                        }),
+                        rule,
                         j as u32,
                         ai,
-                        &fresh,
-                        n_fresh,
+                        &fresh[..n_fresh],
                     )?;
                 }
             }
@@ -859,21 +860,20 @@ mod courts {
                     rule.rule_id
                 );
                 for m in 0..out.len {
-                    // 2-D slab indexing + `a` doubles as the row-API scalar.
-                    #[allow(clippy::needless_range_loop)]
-                    for a in 0..na_rule.atom_count {
+                    for (a, want_rows) in want.atom_rows.iter().enumerate().take(na_rule.atom_count)
+                    {
                         assert_eq!(
-                            want.atom_rows[a][m],
+                            want_rows[m],
                             out.atom_row(m, a),
                             "rule {} chunk {chunk} match {m} atom {a} row",
                             rule.rule_id
                         );
                     }
-                    // 2-D slab indexing + `idx` doubles as the row-API scalar.
-                    #[allow(clippy::needless_range_loop)]
-                    for idx in 0..na_rule.var_count {
+                    for (idx, want_vals) in
+                        want.var_values.iter().enumerate().take(na_rule.var_count)
+                    {
                         assert_eq!(
-                            want.var_values[idx][m],
+                            want_vals[m],
                             out.var_value(m, idx),
                             "rule {} chunk {chunk} match {m} var {idx} binding",
                             rule.rule_id

@@ -1215,68 +1215,78 @@ mod tests {
     #[test]
     fn refusal_write_isolation_court() {
         let slab: Vec<u8> = (0..16u32).map(|i| i as u8).collect();
+        struct RefusalCase {
+            name: &'static str,
+            init: [(usize, u64); 2],
+            payload: BuiltinPayload,
+            slab_len: usize,
+        }
         // (name, init, payload, slab_len_used) — all refusal outcomes.
-        #[allow(clippy::type_complexity)] // exhaustive refusal-case table
-        let cases: [(&str, [(usize, u64); 2], BuiltinPayload, usize); 8] = [
-            (
-                "unknown",
-                [(1, 1), (2, 2)],
-                BuiltinPayload::new(0x00, 9, 1, 2),
-                16,
-            ),
-            (
-                "sum-overflow",
-                [(1, MAX_PAYLOAD), (2, 1)],
-                BuiltinPayload::new(0x11, 9, 1, 2),
-                16,
-            ),
-            (
-                "sum-oob-operand",
-                [(1, MAX_PAYLOAD + 1), (2, 0)],
-                BuiltinPayload::new(0x11, 9, 1, 2),
-                16,
-            ),
-            (
-                "mul10-overflow",
-                [(1, MAX_PAYLOAD), (2, 0)],
-                BuiltinPayload::new(0x12, 9, 1, 0),
-                16,
-            ),
-            (
-                "mul10-reserved-b",
-                [(1, 1), (3, 7)],
-                BuiltinPayload::new(0x12, 9, 1, 3),
-                16,
-            ),
-            (
-                "crypto-oob",
-                [(1, 17), (2, 1)],
-                BuiltinPayload::new(0x20, 9, 1, 2),
-                16,
-            ),
-            (
-                "crypto-wrap",
-                [(1, 1), (2, u64::MAX)],
-                BuiltinPayload::new(0x20, 9, 1, 2),
-                16,
-            ),
-            (
-                "assert-failed",
-                [(5, 42), (6, 43)],
-                BuiltinPayload::new(0x02, 5, 6, 0),
-                16,
-            ),
+        let cases = [
+            RefusalCase {
+                name: "unknown",
+                init: [(1, 1), (2, 2)],
+                payload: BuiltinPayload::new(0x00, 9, 1, 2),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "sum-overflow",
+                init: [(1, MAX_PAYLOAD), (2, 1)],
+                payload: BuiltinPayload::new(0x11, 9, 1, 2),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "sum-oob-operand",
+                init: [(1, MAX_PAYLOAD + 1), (2, 0)],
+                payload: BuiltinPayload::new(0x11, 9, 1, 2),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "mul10-overflow",
+                init: [(1, MAX_PAYLOAD), (2, 0)],
+                payload: BuiltinPayload::new(0x12, 9, 1, 0),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "mul10-reserved-b",
+                init: [(1, 1), (3, 7)],
+                payload: BuiltinPayload::new(0x12, 9, 1, 3),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "crypto-oob",
+                init: [(1, 17), (2, 1)],
+                payload: BuiltinPayload::new(0x20, 9, 1, 2),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "crypto-wrap",
+                init: [(1, 1), (2, u64::MAX)],
+                payload: BuiltinPayload::new(0x20, 9, 1, 2),
+                slab_len: 16,
+            },
+            RefusalCase {
+                name: "assert-failed",
+                init: [(5, 42), (6, 43)],
+                payload: BuiltinPayload::new(0x02, 5, 6, 0),
+                slab_len: 16,
+            },
         ];
-        for (name, init, payload, slab_len) in cases {
-            let mut regs = regs_with(&init);
+        for case in cases {
+            let mut regs = regs_with(&case.init);
             let before = regs;
             let mut ctx = BuiltinContext::default();
-            let result = dispatch(payload, &mut regs, &slab[..slab_len], &mut ctx);
-            assert!(result.is_err(), "{name}: expected a typed refusal");
-            assert_eq!(regs, before, "{name}: refusal must write no register");
+            let result = dispatch(case.payload, &mut regs, &slab[..case.slab_len], &mut ctx);
+            assert!(result.is_err(), "{}: expected a typed refusal", case.name);
+            assert_eq!(
+                regs, before,
+                "{}: refusal must write no register",
+                case.name
+            );
             assert_eq!(
                 ctx.eval_count, 1,
-                "{name}: a refusal is still one evaluation"
+                "{}: a refusal is still one evaluation",
+                case.name
             );
         }
         // decode-side ReservedOperand: the encode/decode path refuses dirty

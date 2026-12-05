@@ -408,15 +408,12 @@ impl ConsequentProjector {
         }
 
         rows.clear();
-        // Emission kernel: `m` indexes the 2-D match-set slab and doubles
-        // as the row-API scalar; `idx` likewise pairs slab + register index.
-        #[allow(clippy::needless_range_loop)]
         for m in 0..matches.len {
             // Bind the variable band for this match, then read the head
             // template through the register file (spec 4.2: scratch/output
             // staging runs through the file, not around it).
-            for idx in 0..rule.var_count {
-                rf.bind_var(idx, matches.var_values[idx][m])?;
+            for (idx, col) in matches.var_values.iter().enumerate().take(rule.var_count) {
+                rf.bind_var(idx, col[m])?;
             }
             let mut words = [0u64; 3];
             for (si, term) in rule.head.iter().enumerate() {
