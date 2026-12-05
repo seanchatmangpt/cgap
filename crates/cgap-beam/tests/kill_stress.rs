@@ -256,20 +256,38 @@ storm_iter(Iter) ->
     after 30000 -> erlang:error(verifier_down_timeout)
     end,
     D2 = settle_dtor(D1, DeadEnvs, ?SETTLE_ROUNDS),
-    %% Court 4: full round-trip after the storm. The envelope minted here is
-    %% pinned only by this manager and dies with it — after every counter
-    %% read of this iteration, so it cannot pollute any delta.
-    Id = cgap_new(64, Iter),
-    64 = cgap_len(Id),
-    RB = cgap_batch_binary(Id),
-    256 = byte_size(RB),
-    ExpectedRamp = ramp_bin(Iter, 64),
-    ExpectedRamp = RB,
-    error = cgap_len(Id),            %% projection CONSUMED the handle
-    Id64 = cgap_new_i64(2, -Iter),
-    NegFill = cgap_get_i64(Id64, 0),
-    true = NegFill =:= -Iter,
-    ok = cgap_free(Id64),
+    %% Court 4: full round-trip after the storm. Run in a dedicated child
+    %% process so this manager never holds a resource term, and DOWN-collect +
+    %% settle the 1 envelope minted by cgap_batch_binary(Id) BEFORE finishing
+    %% storm_iter. Otherwise its deferred BEAM dtor can run asynchronously
+    %% after Mgr's 'DOWN' and land inside the next iteration's settle_dtor
+    %% window (+1 overshoot).
+    {C4, C4M} = spawn_monitor(fun() ->
+        Id = cgap_new(64, Iter),
+        64 = cgap_len(Id),
+        RB = cgap_batch_binary(Id),
+        256 = byte_size(RB),
+        ExpectedRamp = ramp_bin(Iter, 64),
+        ExpectedRamp = RB,
+        error = cgap_len(Id),            %% projection CONSUMED the handle
+        Id64 = cgap_new_i64(2, -Iter),
+        NegFill = cgap_get_i64(Id64, 0),
+        true = NegFill =:= -Iter,
+        ok = cgap_free(Id64),
+        Self ! {court4_ok, self()}
+    end),
+    ok = receive
+        {court4_ok, C4} ->
+            receive
+                {'DOWN', C4M, process, C4, normal} -> ok;
+                {'DOWN', C4M, process, C4, C4Reason} -> erlang:error({court4_died, C4Reason})
+            after 30000 -> erlang:error(court4_down_timeout)
+            end;
+        {'DOWN', C4M, process, C4, C4Reason} ->
+            erlang:error({court4_crashed, C4Reason})
+    after 30000 -> erlang:error(court4_timeout)
+    end,
+    _D3 = settle_dtor(D2, 1, ?SETTLE_ROUNDS),
     {DeadEnvs, Served}.
 
 %% --- workers -----------------------------------------------------------------
