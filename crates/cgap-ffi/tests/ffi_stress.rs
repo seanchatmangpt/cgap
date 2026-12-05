@@ -46,6 +46,12 @@ use std::time::Instant;
 /// same single-writer discipline the alloc_courts binary applies.
 static SLOTS: Mutex<()> = Mutex::new(());
 
+/// Acquire `SLOTS` cleanly even if a prior test panicked while holding it,
+/// preventing cascading `PoisonError` failures across independent tests.
+fn lock_slots() -> std::sync::MutexGuard<'static, ()> {
+    SLOTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// FROZEN license URN (canon pin shared with the wave_gap1_courts builder).
 const URN_LICENSE_P28_SIL: &str = "urn:avec:license:p28-sil:v2.1.0-sovereign";
 
@@ -175,10 +181,17 @@ fn bench_admit_frame_call_overhead_100k_min_of_3() {
 ///       per-call scratch that never frees) breaks the exact-constant law.
 #[test]
 fn slot_churn_10k_set_get_cycles_allocation_exactly_constant() {
-    let _g = SLOTS.lock().unwrap();
+    let _g = lock_slots();
     let cycles = 10_000usize;
 
-    // Baseline: one call's allocation fingerprint (same fixed n each churn).
+    // Warmup one cycle outside tracking so any one-time lazy init on the
+    // first call in the process completes before `base` is measured, and
+    // `base` executes the same steady-state slot-replacement path as the loop.
+    // SAFETY: crate's own export; slots are process-lifetime by design.
+    let warm = unsafe { cgap_ffi::cgap_i32_batch(64, 3) };
+    assert!(!warm.is_null(), "warmup export must succeed");
+
+    // Baseline: one steady-state call's allocation fingerprint (same fixed n).
     let ((), base) = with_alloc_tracking(|| {
         // SAFETY: crate's own export; slots are process-lifetime by design.
         let p = unsafe { cgap_ffi::cgap_i32_batch(64, 3) };
@@ -230,7 +243,7 @@ fn slot_churn_10k_set_get_cycles_allocation_exactly_constant() {
 /// across 10k calls (extends the single-call alloc_courts witness to churn).
 #[test]
 fn digest_read_path_zero_alloc_across_10k_calls() {
-    let _g = SLOTS.lock().unwrap();
+    let _g = lock_slots();
     // SAFETY: crate's own export; slots are process-lifetime by design.
     unsafe { cgap_ffi::cgap_i32_batch(130, 3) };
     let addr = cgap_ffi::cgap_array_addr();
