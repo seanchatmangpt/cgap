@@ -63,7 +63,7 @@ fn bench_verify(links: usize) -> f64 {
     }
     let t0 = Instant::now();
     assert_eq!(c.verify_all(), Ok(()));
-    
+
     cgap_aoq::profile_guard::fence(t0.elapsed().as_secs_f64() * 1e6 / links as f64)
 }
 

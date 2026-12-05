@@ -21,8 +21,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$IN" ] && [ -n "$OUT" ] || { echo "usage: seal.sh -in in.json -out out.md" >&2; exit 2; }
+command -v docker >/dev/null 2>&1 || { echo "engine error: docker absent" >&2; exit 2; }
 DIGEST="$( { docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null \
   || docker inspect --format '{{.Id}}' "$IMAGE"; } | sed -n 's/.*\(sha256:[0-9a-f]\{64\}\).*/\1/p')"
+[ -n "$DIGEST" ] || { echo "engine error: no image digest for $IMAGE" >&2; exit 2; }
 IN_DIR="$(cd "$(dirname "$IN")" && pwd)"; IN_F="$(basename "$IN")"
 OUT_DIR="$(cd "$(dirname "$OUT")" && pwd)"; OUT_F="$(basename "$OUT")"
 mkdir -p "$OUT_DIR"

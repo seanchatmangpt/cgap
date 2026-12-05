@@ -367,6 +367,9 @@ impl<'a, H: ChainDigest> AoqChain<'a, H> {
     }
 }
 
+/// Maximum link count a decoded [`ResumptionToken`] may carry (2^24).
+pub const TOKEN_LINKS_CAP: u32 = 1 << 24;
+
 /// Resumption token: head digest + link count (36 bytes, `Copy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResumptionToken {
@@ -386,17 +389,20 @@ impl ResumptionToken {
         out
     }
 
-    /// Decode a 36-byte token.
+    /// Decode a 36-byte token. Returns `None` when `links` exceeds
+    /// [`TOKEN_LINKS_CAP`] (V2611-4165: a hostile count never reaches
+    /// `resume`'s span walk).
     #[must_use]
     pub fn from_bytes(bytes: &[u8; 36]) -> Option<Self> {
         let mut head = [0u8; 32];
         head.copy_from_slice(&bytes[0..32]);
         let mut links_le = [0u8; 4];
         links_le.copy_from_slice(&bytes[32..36]);
-        Some(Self {
-            head,
-            links: u32::from_le_bytes(links_le),
-        })
+        let links = u32::from_le_bytes(links_le);
+        if links > TOKEN_LINKS_CAP {
+            return None;
+        }
+        Some(Self { head, links })
     }
 }
 

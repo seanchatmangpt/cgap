@@ -101,7 +101,9 @@ impl DmaRing {
     /// the 128 B header plus at least one payload byte.
     pub fn new(region: &'static mut [u8], slot_pow2: u8) -> Result<Self, RingError> {
         let region_addr = region.as_ptr() as usize;
-        if region_addr % CACHE_LINE_BYTES != 0 {
+        if region_addr % CACHE_LINE_BYTES != 0
+            || region_addr % core::mem::align_of::<CgapFrameHeader>() != 0
+        {
             return Err(RingError::MisalignedRegion);
         }
         if slot_pow2 >= usize::BITS as u8 {
@@ -224,6 +226,7 @@ impl DmaRing {
         }
         let idx = tail & (self.capacity - 1);
         let start = idx * self.slot_size;
+        debug_assert!(start + self.slot_size <= self.region.len());
         let slot = &self.region[start..start + self.slot_size];
         // SAFETY: alignment + initialization + gap-free layout proven above.
         let header = unsafe { &*(slot.as_ptr() as *const CgapFrameHeader) };
@@ -238,7 +241,7 @@ impl DmaRing {
         if header.payload_byte_len > (self.slot_size - SLOT_HEADER_LEN) as u64 {
             return None;
         }
-        let payload_len = header.payload_byte_len as usize;
+        let payload_len = usize::try_from(header.payload_byte_len).ok()?;
         Some((
             &slot[SLOT_HEADER_LEN..SLOT_HEADER_LEN + payload_len],
             header,

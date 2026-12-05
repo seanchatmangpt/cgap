@@ -21,7 +21,10 @@ pub struct MmuBuf {
     capacity: usize,
 }
 
+// SAFETY: MmuBuf uniquely owns its heap allocation (no aliasing raw handle is
+// shared), so moving it across threads is sound.
 unsafe impl Send for MmuBuf {}
+// SAFETY: shared `&MmuBuf` access is read-only; every mutation takes `&mut self`.
 unsafe impl Sync for MmuBuf {}
 
 impl MmuBuf {

@@ -53,11 +53,17 @@ impl<const SLOTS: usize> BitPlaneSeenSet<SLOTS> {
     /// at the allocation itself, not at the call site.
     pub fn new_boxed() -> Box<Self> {
         assert!(core::mem::size_of::<Self>() > 0);
-        unsafe {
-            let ptr = std::alloc::alloc_zeroed(core::alloc::Layout::new::<Self>()) as *mut Self;
-            assert!(!ptr.is_null(), "bitplane seen-set alloc failed");
-            Box::from_raw(ptr)
+        let layout = core::alloc::Layout::new::<Self>();
+        // SAFETY: `layout` has non-zero size (asserted above).
+        let ptr = unsafe { std::alloc::alloc_zeroed(layout) } as *mut Self;
+        if ptr.is_null() {
+            std::alloc::handle_alloc_error(layout);
         }
+        // SAFETY: `ptr` is non-null, allocated by the global allocator with
+        // `Layout::new::<Self>()`, as Box requires. All-zero is a valid
+        // `Self`: `len: usize = 0` and `planes` is `[[u64; _]; _]` of zeros,
+        // all integer types valid for every bit pattern.
+        unsafe { Box::from_raw(ptr) }
     }
 
     pub const fn len(&self) -> usize {

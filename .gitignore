@@ -25,8 +25,11 @@ target/
 **/target/
 target-*/
 **/target-*/
-.claude/settings.local.json
 .claude/
+# V2611-1029: .claude/agents + hooks are tracked; negate the dir ignore,
+# keep only machine-local state ignored.
+!.claude/
+.claude/settings.local.json
 .gemini/
 .clap-noun-verb/
 
@@ -60,3 +63,6 @@ tmp/
 !docs/jira/**/coverage/
 # Lane hygiene
 .venv/
+
+# nightly_perf.sh consecutive-SKIP counter (runtime state, never evidence)
+docs/jira/**/perf/.skip-streak

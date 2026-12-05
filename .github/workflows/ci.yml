@@ -16,17 +16,22 @@
 #                mutant), branchless-kernel ABI selftest, CFG-homology mutant
 #                court. Each court must be able to FAIL: a court that cannot
 #                flip is FAIL.
-#   fmt-clippy — NON-BLOCKING until a dedicated fmt/clippy pass lands.
+#   fmt-clippy — job id kept for history; it runs ONLY `cargo fmt --check`
+#                and is NON-BLOCKING until a dedicated fmt pass lands.
 #                Measured 2026-10-30: `cargo fmt --check` reports 7390 lines
 #                of drift, so this job is continue-on-error. To promote it to
 #                blocking: land the fmt pass, delete continue-on-error.
+#   clippy     — its own BLOCKING job (`cargo clippy --workspace
+#                --all-targets`, no -D warnings).
 #   deny       — cargo-deny supply-chain gate (XC-5r rec #2). `advisories` is
 #                BLOCKING (kernel crates are zero-external-dep, E=0, so it is
 #                clean today and any advisory is a loud event). `licenses` is
-#                NON-BLOCKING by registered divergence: every cgap workspace
+#                BLOCKING since YD-1 (2026-11-04): every cgap workspace
 #                crate uses `license-file = LICENSE.md` (P28-SIL sovereign
 #                license, no SPDX key per lane-A04 DoD), which an SPDX
-#                allowlist cannot express. See deny.toml header and
+#                allowlist cannot express directly; deny.toml
+#                [[licenses.clarify]] entries bind each to LicenseRef-P28-SIL.
+#                See deny.toml header and
 #                docs/jira/v26.11.3/receipts/xd-1-deny-toml.md.
 # =============================================================================
 
@@ -37,6 +42,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call: # publish.yml gates every publish tier on this workflow (V2611-357)
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -106,12 +115,14 @@ jobs:
         run: bash scripts/cfg_homology.sh --mutant
 
   fmt-clippy:
-    name: fmt + clippy (NON-BLOCKING until dedicated fmt pass)
+    name: fmt (NON-BLOCKING until dedicated fmt pass; clippy is a separate blocking job)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Measured 2026-10-30: cargo fmt --check exits 1 with 7390 lines of diff.
     # Promote to blocking by landing the fmt pass and deleting this line.
     continue-on-error: true
+    env:
+      RUSTUP_TOOLCHAIN: stable   # beats rust-toolchain.toml floating nightly
     steps:
       - uses: actions/checkout@v4
 
@@ -126,11 +137,28 @@ jobs:
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 
+  clippy:
+    name: clippy (blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable   # beats rust-toolchain.toml floating nightly
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable, rustfmt + clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets
 
   deny:
-    name: cargo-deny (advisories blocking; licenses disclosed-gap)
+    name: cargo-deny (advisories + licenses blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -158,3 +186,37 @@ jobs:
       # Any license-file/hash drift fails the job loudly.
       - name: cargo deny check licenses (BLOCKING, clarified via LicenseRef-P28-SIL)
         run: cargo deny check licenses
+
+  # V2611-062: no-sleep doctrine Law 3 enforcement (just sleep-gate / -court).
+  sleep-gate:
+    name: sleep-gate (no-sleep doctrine, fail-closed + non-vacuity court)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: sleep-gate (unclassified sleeps in crates/** refuse)
+        run: python3 scripts/sleep_gate.py
+
+      - name: sleep-gate court (injected sleep must flip the gate)
+        run: bash scripts/sleep_gate_court.sh
+
+  # V2611-1035: workspace MSRV floor (workspace.package.rust-version).
+  # RUSTUP_TOOLCHAIN override beats rust-toolchain.toml (floating nightly).
+  msrv:
+    name: msrv (workspace rust-version floor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: "1.85"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (MSRV floor)
+        uses: dtolnay/rust-toolchain@1.85
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: cargo check at MSRV
+        run: cargo check --workspace

@@ -63,7 +63,10 @@ fn kat_keygen_encaps_decaps() {
         &hx(&ct[..32]),
         "459f33fd2319498f268ce825ba9e26718a05e2bfb91d398068f1a1b782a040f9"
     );
-    assert_eq!(&hx(&ss), "868c53e91833c9a530f8cf81ec8a155d86f36888ec7ef7d04354eae707b99266");
+    assert_eq!(
+        &hx(&ss),
+        "868c53e91833c9a530f8cf81ec8a155d86f36888ec7ef7d04354eae707b99266"
+    );
     let ss2 = kem::decaps(&dk, &ct);
     assert_eq!(ss2, ss, "KAT round-trip");
 }
@@ -93,13 +96,9 @@ fn kat_negative_rejection_keys() {
 
 // --- ACVP vectors (ML-KEM-768; see SOURCE above) ---------------------------
 
-const KG1_D: &str = concat!(
-    "e582b7d75e6c80b05ae392a1fc9f7153b12390fd99930368cc67a768baebc8a0"
-);
+const KG1_D: &str = concat!("e582b7d75e6c80b05ae392a1fc9f7153b12390fd99930368cc67a768baebc8a0");
 
-const KG1_Z: &str = concat!(
-    "1cdacb8740c0b87c4a379575f187b367cbfa3b300bf591b109f79816e9cbe8f0"
-);
+const KG1_Z: &str = concat!("1cdacb8740c0b87c4a379575f187b367cbfa3b300bf591b109f79816e9cbe8f0");
 
 const KG1_EK: &str = concat!(
     "28c793778741b80b02b4339f2aa4347255b099f17264e1b8cc0a2c7c2a1a79f7",
@@ -219,13 +218,9 @@ const KG1_DK: &str = concat!(
     "1cdacb8740c0b87c4a379575f187b367cbfa3b300bf591b109f79816e9cbe8f0"
 );
 
-const KG2_D: &str = concat!(
-    "3e5848db624613f7ac144457cc1375f006fa8cb953e767dc9e7428d00f5dad8b"
-);
+const KG2_D: &str = concat!("3e5848db624613f7ac144457cc1375f006fa8cb953e767dc9e7428d00f5dad8b");
 
-const KG2_Z: &str = concat!(
-    "012dd6c2f0918b9eb6182474eb86d848f65974759d59ce151a396deee4ca10d1"
-);
+const KG2_Z: &str = concat!("012dd6c2f0918b9eb6182474eb86d848f65974759d59ce151a396deee4ca10d1");
 
 const KG2_EK: &str = concat!(
     "43166bbd4c97f4b57d4dba6fe40a48498b001a502c28385b74306bba43c670ac",
@@ -385,9 +380,7 @@ const EN1_EK: &str = concat!(
     "497ecff09d0bbca4f7e6f9db9e10c643d23701bd6385e163cf71c1e919a6e20a"
 );
 
-const EN1_M: &str = concat!(
-    "4e77596168711e913965d8175ac3bd76aab08b7f9385a02ae883cf6c6e17dd81"
-);
+const EN1_M: &str = concat!("4e77596168711e913965d8175ac3bd76aab08b7f9385a02ae883cf6c6e17dd81");
 
 const EN1_C: &str = concat!(
     "0385e8044d17e2b96b3f50ed28c2502216322ac33f69d2ce34f0a11e9b3de339",
@@ -426,9 +419,7 @@ const EN1_C: &str = concat!(
     "845cf2ec538141f1746009737600f697cc8d90c80c1e19f1ab2c08646c0e3958"
 );
 
-const EN1_K: &str = concat!(
-    "79d74f6c6c2d916bec47bd828fd9b67295a37f54927fab1263c0d122f1c6f1ed"
-);
+const EN1_K: &str = concat!("79d74f6c6c2d916bec47bd828fd9b67295a37f54927fab1263c0d122f1c6f1ed");
 
 const EN2_EK: &str = concat!(
     "8f36923650b30812c5f59a973b55acc7c930b305817f1aa3168bc5e982275f66",
@@ -470,9 +461,7 @@ const EN2_EK: &str = concat!(
     "515449e1b52cc3cb100a106b8724f6dfba51fac39be80911295d2c3fb4222eac"
 );
 
-const EN2_M: &str = concat!(
-    "c465031f7464614109c7ddb28ab216181db5002ae54eaf6c5d6a6eefc4f72b9e"
-);
+const EN2_M: &str = concat!("c465031f7464614109c7ddb28ab216181db5002ae54eaf6c5d6a6eefc4f72b9e");
 
 const EN2_C: &str = concat!(
     "05c7b5c57ad8e10248514c6d4d6052991332b23c1d27720a79b56f5bee064866",
@@ -511,9 +500,7 @@ const EN2_C: &str = concat!(
     "5310aed1d3d9535326a3427fd91e5e73c9d042c8d4b52bc5723191e503f63283"
 );
 
-const EN2_K: &str = concat!(
-    "3d58d95a3556fc5f5784b5b537f4a99c3d83cb0c9d80b1e4fa96f8d1ab08554e"
-);
+const EN2_K: &str = concat!("3d58d95a3556fc5f5784b5b537f4a99c3d83cb0c9d80b1e4fa96f8d1ab08554e");
 
 const DE1_DK: &str = concat!(
     "859384dfc0c207a6466ccbbc507c26dfeca413e06e46e30cf18528577b76c108",
@@ -630,9 +617,7 @@ const DE1_C: &str = concat!(
     "919e19df8230e7017d5f411a89da304b67e63cc3e3d901f998f563ca9bd4c9be"
 );
 
-const DE1_K: &str = concat!(
-    "34cfae7f2ca3b0b9c3e06afeed554c053f6e51d875d3bd3ff0eda2086ee79f3a"
-);
+const DE1_K: &str = concat!("34cfae7f2ca3b0b9c3e06afeed554c053f6e51d875d3bd3ff0eda2086ee79f3a");
 
 const DE2_DK: &str = concat!(
     "e5b72d1ad506add04ecef45db1147b6ff265454496fcf3ccc9826c4f7352c82a",
@@ -749,9 +734,7 @@ const DE2_C: &str = concat!(
     "2053b84a45c567ae96ca2cb00f83f6a9dc95854eb3593437f56fc4bc741d72f4"
 );
 
-const DE2_K: &str = concat!(
-    "14ab4268433ff8d0ff6036eb4057f04aaa3c282b45ed65a3f211e71f79a9457c"
-);
+const DE2_K: &str = concat!("14ab4268433ff8d0ff6036eb4057f04aaa3c282b45ed65a3f211e71f79a9457c");
 
 // --- ACVP leg (lane 13): consts above, tests below -------------------------
 
@@ -822,6 +805,9 @@ fn kat_implicit_rejection_acvp() {
         let rej = kem::decaps(&dk, &bad);
         assert_ne!(rej, ss_true, "implicit rejection at byte {pos}");
         let rej2 = kem::decaps(&dk, &bad);
-        assert_eq!(rej, rej2, "rejection pseudosecret deterministic at byte {pos}");
+        assert_eq!(
+            rej, rej2,
+            "rejection pseudosecret deterministic at byte {pos}"
+        );
     }
 }

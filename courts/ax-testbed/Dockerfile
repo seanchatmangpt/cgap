@@ -50,3 +50,10 @@ RUN set -eu; case "$TARGETARCH" in \
     curl -sSfL "https://go.dev/dl/$GO_TARBALL" -o /tmp/go.tgz \
  && tar -C /usr/local -xzf /tmp/go.tgz && rm /tmp/go.tgz \
  && /usr/local/go/bin/go version
+# W233: unprivileged runtime user; toolchain homes are chowned so cargo/rustup
+# caches stay writable. Entrypoint/runner writes outside these dirs: UNVERIFIED.
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app app \
+ && mkdir -p /work \
+ && chown -R 10001:10001 /usr/local/cargo /usr/local/rustup /home/app /work
+USER 10001:10001

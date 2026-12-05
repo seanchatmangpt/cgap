@@ -157,7 +157,13 @@ pub struct ShmRing {
 // The mapping is process-shared memory addressed through self.ptr; the ring
 // API takes &self for both endpoints by design (SPSC endpoints live in
 // different PROCESSES, not just threads), so raw-pointer Send/Sync is the point.
+// SAFETY: the mapping is owned by this handle until Drop; all shared-state
+// access is via atomics (cursors/header) or slot copies ordered by Release/
+// Acquire on the cursors. The SPSC contract (one producer, one consumer
+// endpoint) is the caller's responsibility, as stated above.
 unsafe impl Send for ShmRing {}
+// SAFETY: see Send above; &self endpoints touch only atomics and
+// cursor-ordered slot bytes.
 unsafe impl Sync for ShmRing {}
 
 /// POSIX shm object names must start with '/' and contain no further '/'.
@@ -322,7 +328,14 @@ impl ShmRing {
         let tail = unsafe { ptr_u64(self.ptr, TAIL_OFF) };
         let t = tail.load(Ordering::Acquire);
         let h = head.load(Ordering::Relaxed);
-        if h.wrapping_sub(t) == NUM_SLOTS as u64 {
+        let used = h.wrapping_sub(t);
+        if used > NUM_SLOTS as u64 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "ring counters corrupt: head - tail exceeds NUM_SLOTS",
+            ));
+        }
+        if used == NUM_SLOTS as u64 {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "ring full"));
         }
         let idx = (h as usize) & (NUM_SLOTS - 1);
@@ -350,6 +363,12 @@ impl ShmRing {
         let tail = unsafe { ptr_u64(self.ptr, TAIL_OFF) };
         let h = head.load(Ordering::Acquire);
         let t = tail.load(Ordering::Relaxed);
+        if h.wrapping_sub(t) > NUM_SLOTS as u64 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "ring counters corrupt: head - tail exceeds NUM_SLOTS",
+            ));
+        }
         if t == h {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "ring empty"));
         }
@@ -402,6 +421,8 @@ impl ShmRing {
         h.wrapping_sub(t) as i64
     }
 
+    // SAFETY (caller): `idx < NUM_SLOTS`, so the offset stays inside the
+    // MAP_SIZE mapping held by `self.ptr`.
     unsafe fn slot_ptr(&self, idx: usize) -> *mut u8 {
         self.ptr.add(CTRL_SIZE + idx * SLOT_SIZE)
     }

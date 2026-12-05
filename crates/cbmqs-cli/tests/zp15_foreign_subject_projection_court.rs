@@ -113,7 +113,9 @@ fn oracle_g7_us_per_link(path: &str) -> Result<(f64, String), String> {
         .skip_while(|c| !c.is_ascii_digit() && *c != '.')
         .take_while(|c| c.is_ascii_digit() || *c == '.')
         .collect();
-    let ms: f64 = num.parse().map_err(|e| format!("unparsable '{num}': {e}"))?;
+    let ms: f64 = num
+        .parse()
+        .map_err(|e| format!("unparsable '{num}': {e}"))?;
     Ok((ms * 1000.0 / 50_000.0, format!("{ms:.2} ms")))
 }
 

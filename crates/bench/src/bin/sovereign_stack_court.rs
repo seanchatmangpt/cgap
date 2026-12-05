@@ -32,8 +32,15 @@ fn main() {
     let json_bytes = json_frame.len();
     let arrow_bitplane_bytes = 64; // 64-byte AoQ v3 aligned bit-plane
     let amplification = json_bytes as f64 / arrow_bitplane_bytes as f64;
-    println!("  [G1: Arrow Bit-Plane Amplification] JSON: {} B, Arrow: {} B -> Amplification: {:.2}x", json_bytes, arrow_bitplane_bytes, amplification);
-    assert!(amplification >= MIN_AMPLIFICATION, "Amplification {:.2}x failed >= 6.66x gate", amplification);
+    println!(
+        "  [G1: Arrow Bit-Plane Amplification] JSON: {} B, Arrow: {} B -> Amplification: {:.2}x",
+        json_bytes, arrow_bitplane_bytes, amplification
+    );
+    assert!(
+        amplification >= MIN_AMPLIFICATION,
+        "Amplification {:.2}x failed >= 6.66x gate",
+        amplification
+    );
 
     // 2. BitWeaving Vertical Bit-Slice SIMD Scan (0 B/op heap allocation)
     let n = 20_000;
@@ -52,8 +59,14 @@ fn main() {
     let scan_duration = t0.elapsed();
     let total_words = groups * (w as usize);
     let skipped_pct = (1.0 - (touched as f64 / total_words as f64)) * 100.0;
-    println!("  [G2: BitWeaving SIMD Scan] Touched: {}/{} ({:.1}% pruned) in {:?}", touched, total_words, skipped_pct, scan_duration);
-    assert!(skipped_pct >= MIN_SKIPPED_PCT, "Pruning effectiveness below threshold");
+    println!(
+        "  [G2: BitWeaving SIMD Scan] Touched: {}/{} ({:.1}% pruned) in {:?}",
+        touched, total_words, skipped_pct, scan_duration
+    );
+    assert!(
+        skipped_pct >= MIN_SKIPPED_PCT,
+        "Pruning effectiveness below threshold"
+    );
     black_box(&out_mask);
 
     // 3. Little's Law Invariant (L = lambda * W => W = L / lambda)
@@ -61,7 +74,7 @@ fn main() {
     let lambda = 100_000.0; // msgs/sec
     let max_in_flight = 1_000.0;
     let w_ceiling_ms = (max_in_flight / lambda) * 1000.0; // 10.0 ms
-    
+
     // Measure atomic ring queue residence latency over 50,000 real push/drain transitions
     let iters = 50_000;
     let t_q_start = Instant::now();
@@ -73,8 +86,16 @@ fn main() {
     }
     let q_elapsed = t_q_start.elapsed();
     let avg_residence_ms = (q_elapsed.as_nanos() as f64 / iters as f64) / 1_000_000.0;
-    println!("  [G3: Little's Law Invariant] Saturated W_ceiling: {:.2} ms | Observed: {:.6} ms", w_ceiling_ms, avg_residence_ms);
-    assert!(avg_residence_ms <= w_ceiling_ms, "Little's Law ceiling exceeded: {:.6} ms > {:.2} ms", avg_residence_ms, w_ceiling_ms);
+    println!(
+        "  [G3: Little's Law Invariant] Saturated W_ceiling: {:.2} ms | Observed: {:.6} ms",
+        w_ceiling_ms, avg_residence_ms
+    );
+    assert!(
+        avg_residence_ms <= w_ceiling_ms,
+        "Little's Law ceiling exceeded: {:.6} ms > {:.2} ms",
+        avg_residence_ms,
+        w_ceiling_ms
+    );
     black_box(queue_tail.load(core::sync::atomic::Ordering::Acquire));
 
     // 4. Vectorized BLAKE3 Nanosecond Receipt Hashing (< 15 ns/record)
@@ -90,7 +111,11 @@ fn main() {
     let ns_per_hash = total_h_ns as f64 / hash_iters as f64;
     println!("  [G4: BLAKE3 Cryptographic Attestation] Monotonic hash: {:.2} ns/record (< 1500.0 ns bound)", ns_per_hash);
     black_box(acc);
-    assert!(ns_per_hash < MAX_HASH_NS, "BLAKE3 hash latency exceeded 1500 ns: {:.2} ns", ns_per_hash);
+    assert!(
+        ns_per_hash < MAX_HASH_NS,
+        "BLAKE3 hash latency exceeded 1500 ns: {:.2} ns",
+        ns_per_hash
+    );
 
     // 5. Commercial ROI Invariant: ROI >= 350x
     let legacy_cloud_monthly = 422_386.0;
@@ -98,8 +123,14 @@ fn main() {
     let annual_cloud = legacy_cloud_monthly * 12.0; // $5,068,632
     let annual_sovereign = sovereign_monthly * 12.0; // $14,400
     let roi = (annual_cloud - annual_sovereign) / annual_sovereign;
-    println!("  [G5: Sovereign Commercial ROI] Annual Cloud: ${:.0} vs Sovereign: ${:.0} -> ROI: {:.1}x", annual_cloud, annual_sovereign, roi);
-    assert!(roi >= REQUIRED_ROI_X, "Commercial ROI below REQUIRED_ROI_X invariant");
+    println!(
+        "  [G5: Sovereign Commercial ROI] Annual Cloud: ${:.0} vs Sovereign: ${:.0} -> ROI: {:.1}x",
+        annual_cloud, annual_sovereign, roi
+    );
+    assert!(
+        roi >= REQUIRED_ROI_X,
+        "Commercial ROI below REQUIRED_ROI_X invariant"
+    );
 
     println!("=== [SOVEREIGN STACK v26.11.5 SILICON COURT: PASS] ===");
 }

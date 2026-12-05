@@ -98,7 +98,10 @@ pub fn build_dictionary() -> Result<StatusDictionary, DictionaryError> {
 
     // Buffer 1: indices — N x u32 LE, padded to 64.
     let mut indices = Buf::new(pad64(n_slots * 4));
-    for (i, slot) in indices.as_mut_slice()[..n_slots * 4].chunks_exact_mut(4).enumerate() {
+    for (i, slot) in indices.as_mut_slice()[..n_slots * 4]
+        .chunks_exact_mut(4)
+        .enumerate()
+    {
         slot.copy_from_slice(&(i as u32).to_le_bytes());
     }
 

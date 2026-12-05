@@ -37,7 +37,7 @@ impl Json {
 
 pub fn parse(text: &str) -> Result<Json, String> {
     let b: Vec<char> = text.chars().collect();
-    let mut p = Parser { b, i: 0 };
+    let mut p = Parser { b, i: 0, depth: 0 };
     p.skip_ws();
     let v = p.value()?;
     p.skip_ws();
@@ -47,9 +47,13 @@ pub fn parse(text: &str) -> Result<Json, String> {
     Ok(v)
 }
 
+/// Maximum container nesting depth accepted by the parser.
+pub const MAX_DEPTH: usize = 64;
+
 struct Parser {
     b: Vec<char>,
     i: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -80,8 +84,19 @@ impl Parser {
     }
     fn value(&mut self) -> Result<Json, String> {
         match self.peek() {
-            Some('{') => self.object(),
-            Some('[') => self.array(),
+            Some('{') | Some('[') => {
+                if self.depth >= MAX_DEPTH {
+                    return Err(format!("nesting depth exceeds {}", MAX_DEPTH));
+                }
+                self.depth += 1;
+                let r = if self.peek() == Some('{') {
+                    self.object()
+                } else {
+                    self.array()
+                };
+                self.depth -= 1;
+                r
+            }
             Some('"') => Ok(Json::Str(self.string()?)),
             Some('t') => self.lit("true", Json::Bool(true)),
             Some('f') => self.lit("false", Json::Bool(false)),
@@ -252,4 +267,29 @@ fn write_str(s: &str, out: &mut String) {
         }
     }
     out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deep_array_nesting_is_err_not_overflow() {
+        let s = "[".repeat(100_000);
+        assert!(parse(&s).is_err());
+    }
+
+    #[test]
+    fn deep_object_nesting_is_err() {
+        let s = "{\"a\":".repeat(10_000);
+        assert!(parse(&s).is_err());
+    }
+
+    #[test]
+    fn depth_at_cap_parses_and_over_cap_fails() {
+        let ok = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+        assert!(parse(&ok).is_ok());
+        let bad = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
+        assert!(parse(&bad).is_err());
+    }
 }

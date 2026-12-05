@@ -30,17 +30,15 @@
 //! pristine leg itself must fail) was run this session with a
 //! sha256-exact restore; see the lane receipt.
 
+use crate::tap::{lawful_step, TapEvent, TapRefusal, TapSink};
 use cgap_aoq::aead::{self, Nonce96, TAG_LEN};
 use cgap_aoq::codec;
 use cgap_aoq::header::AoqHeader;
 use cgap_aoq::session::{
-    confirm_tag, derive, parse_frame, transcript_tag, CTX_HANDSHAKE, CTX_RECV, FrameKind, KemSeam,
-    Session, SessionError, CT_BYTES, EK_BYTES,
+    confirm_tag, derive, parse_frame, transcript_tag, FrameKind, KemSeam, Session, SessionError,
+    CTX_HANDSHAKE, CTX_RECV, CT_BYTES, EK_BYTES,
 };
-use crate::tap::{lawful_step, TapEvent, TapRefusal, TapSink};
-use cgap_p28::attestation::{
-    P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC,
-};
+use cgap_p28::attestation::{P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC};
 
 // ---------------------------------------------------------------------------
 // Real collaborators: deterministic test KEM + real wire frames (the same
@@ -72,10 +70,7 @@ fn mix32(parts: &[&[u8]]) -> [u8; 32] {
 struct TestKem;
 
 impl KemSeam for TestKem {
-    fn encapsulate(
-        &self,
-        ek: &[u8; EK_BYTES],
-    ) -> Result<([u8; CT_BYTES], [u8; 32]), SessionError> {
+    fn encapsulate(&self, ek: &[u8; EK_BYTES]) -> Result<([u8; CT_BYTES], [u8; 32]), SessionError> {
         let ss = mix32(&[b"cgap-test/ss", ek]);
         let mut ct = [0u8; CT_BYTES];
         let mut chunk = mix32(&[b"cgap-test/ct", ek]);
@@ -90,11 +85,7 @@ impl KemSeam for TestKem {
         Ok((ct, ss))
     }
 
-    fn decapsulate(
-        &self,
-        dk: &[u8],
-        ct: &[u8; CT_BYTES],
-    ) -> Result<[u8; 32], SessionError> {
+    fn decapsulate(&self, dk: &[u8], ct: &[u8; CT_BYTES]) -> Result<[u8; 32], SessionError> {
         if dk.len() != EK_BYTES {
             return Err(SessionError::KemRefused { op: 1 });
         }
@@ -156,12 +147,7 @@ fn finish_frame(peer_ek: &[u8; EK_BYTES], ordinal: u32, epoch: u16) -> Vec<u8> {
 /// walk: one session both mints and verifies, so the lawful seal key is
 /// the session's own recv_key), nonce `wire_nonce(ordinal, seq)`, AAD =
 /// the covered span `buf[..69]` — exactly what `verify_appdata` checks.
-fn app_frame(
-    seq: u32,
-    ordinal: u32,
-    epoch: u16,
-    recv_key: &[u8; 32],
-) -> Vec<u8> {
+fn app_frame(seq: u32, ordinal: u32, epoch: u16, recv_key: &[u8; 32]) -> Vec<u8> {
     // 8-byte plaintext payload (the old fixture's payload width).
     let payload = seq.to_le_bytes();
     let mut buf = vec![0u8; 64 + 1 + 4 + payload.len() + TAG_LEN];
@@ -169,8 +155,11 @@ fn app_frame(
     codec::encode(&h, &mut buf).expect("header encode");
     buf[64] = FrameKind::AppData.id();
     buf[65..69].copy_from_slice(&seq.to_le_bytes());
-    let nonce = Nonce96::new(u32::from(epoch), (u64::from(ordinal) << 32) | u64::from(seq))
-        .expect("u16 epoch never widens to the reserved u32 epoch");
+    let nonce = Nonce96::new(
+        u32::from(epoch),
+        (u64::from(ordinal) << 32) | u64::from(seq),
+    )
+    .expect("u16 epoch never widens to the reserved u32 epoch");
     let (covered, tail) = buf.split_at_mut(69);
     let (ct, rest) = tail.split_at_mut(payload.len());
     let (tag_out, _) = rest.split_at_mut(TAG_LEN);
@@ -251,34 +240,40 @@ fn lawful_walk() -> TapSink {
 
     // Ek: HandshakeInit -> HandshakeWait (ordinal 0)
     let wire = handshake_frame(&peer, 0, 1);
-    s.step(&parse_frame(&wire).expect("parse")).expect("lawful ek step");
+    s.step(&parse_frame(&wire).expect("parse"))
+        .expect("lawful ek step");
     tap_step(&mut sink, &s, FrameKind::HandshakeEk, &license);
 
     // Finish: HandshakeWait -> Established (ordinal 1)
     let wire = finish_frame(&peer, 1, 1);
-    s.step(&parse_frame(&wire).expect("parse")).expect("lawful finish step");
+    s.step(&parse_frame(&wire).expect("parse"))
+        .expect("lawful finish step");
     tap_step(&mut sink, &s, FrameKind::HandshakeFinish, &license);
 
     // AppData x2 (ordinals 2, 3)
     for seq in 0..2u32 {
         let wire = app_frame(seq, s.ordinal(), 1, &s.recv_key());
-        s.step(&parse_frame(&wire).expect("parse")).expect("lawful app step");
+        s.step(&parse_frame(&wire).expect("parse"))
+            .expect("lawful app step");
         tap_step(&mut sink, &s, FrameKind::AppData, &license);
     }
 
     // Rekey (ordinal 4): budget resets to 0
     let wire = rekey_frame(0x42, s.ordinal(), 1);
-    s.step(&parse_frame(&wire).expect("parse")).expect("lawful rekey step");
+    s.step(&parse_frame(&wire).expect("parse"))
+        .expect("lawful rekey step");
     tap_step(&mut sink, &s, FrameKind::Rekey, &license);
 
     // AppData (ordinal 5): budget back to 1
     let wire = app_frame(9, s.ordinal(), 1, &s.recv_key());
-    s.step(&parse_frame(&wire).expect("parse")).expect("lawful app step");
+    s.step(&parse_frame(&wire).expect("parse"))
+        .expect("lawful app step");
     tap_step(&mut sink, &s, FrameKind::AppData, &license);
 
     // Close (ordinal 6): Established -> Closed
     let wire = close_frame(s.ordinal(), 1);
-    s.step(&parse_frame(&wire).expect("parse")).expect("lawful close step");
+    s.step(&parse_frame(&wire).expect("parse"))
+        .expect("lawful close step");
     tap_step(&mut sink, &s, FrameKind::Close, &license);
 
     sink
@@ -298,7 +293,8 @@ fn pristine_walk_replays_lawful() {
     let license = root_license();
 
     // Full replay: chain verify + row binding + oracle walk. THE GATE.
-    sink.replay(&license).expect("pristine walk must replay lawful");
+    sink.replay(&license)
+        .expect("pristine walk must replay lawful");
 
     // Zero-gap event_seq visible on the rows themselves.
     let ords: Vec<u32> = sink.rows().iter().map(|r| r.ordinal).collect();
@@ -361,7 +357,11 @@ fn impossible_row_flips_the_court() {
     let err = replay_rows_only(&rows).expect_err("impossible row MUST flip the court");
     assert_eq!(
         err,
-        TapRefusal::IllegalTransition { from: 2, kind: 0, got: 2 },
+        TapRefusal::IllegalTransition {
+            from: 2,
+            kind: 0,
+            got: 2
+        },
         "Established + HandshakeEk is outside the session table"
     );
 }

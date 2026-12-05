@@ -25,7 +25,9 @@
 #![allow(dead_code)]
 
 use cgap_arrow::c_abi::{ArrowArray, ArrowSchema};
-use cgap_arrow::import_arrow::{import_arrow, import_arrow_window_len, ImportArrowError, ImportParams};
+use cgap_arrow::import_arrow::{
+    import_arrow, import_arrow_window_len, ImportArrowError, ImportParams,
+};
 
 /// Return codes for [`cgap_import_arrow`]. Distinct per failure class.
 pub mod status {
@@ -77,8 +79,17 @@ pub unsafe extern "C" fn cgap_import_arrow(
     out_cap: usize,
     out_len: *mut usize,
 ) -> i32 {
-    if schema_digest.is_null() || buffer_lens.is_null() || out_len.is_null() || array.is_null() || schema.is_null() {
+    if schema_digest.is_null()
+        || buffer_lens.is_null()
+        || out_len.is_null()
+        || array.is_null()
+        || schema.is_null()
+    {
         return status::NULL_ARG;
+    }
+    // V2611-1058: slice-formation preconditions (size <= isize::MAX, aligned).
+    if !crate::len_ok::<u64>(n_buffers) || !crate::aligned(buffer_lens) {
+        return status::BAD_BUFFER_COUNT;
     }
     let lens = core::slice::from_raw_parts(buffer_lens, n_buffers);
     let digest: &[u8; 32] = &*schema_digest.cast::<[u8; 32]>();
@@ -93,6 +104,9 @@ pub unsafe extern "C" fn cgap_import_arrow(
         // Probe: required window length, no seal.
         *out_len = import_arrow_window_len(lens, params);
         return status::OK;
+    }
+    if !crate::len_ok::<u8>(out_cap) {
+        return status::NULL_BUFFER;
     }
     let sink = core::slice::from_raw_parts_mut(out, out_cap);
     match import_arrow(&*array, &*schema, digest, lens, params, sink) {
@@ -123,6 +137,9 @@ pub unsafe extern "C" fn cgap_read_arrow_ipc(
     if window_ptr.is_null() || out_body_len.is_null() || window_len == 0 {
         return status::NULL_ARG;
     }
+    if !crate::len_ok::<u8>(window_len) {
+        return status::TRUNCATED;
+    }
     let win = core::slice::from_raw_parts(window_ptr, window_len);
 
     if body_out.is_null() {
@@ -140,6 +157,9 @@ pub unsafe extern "C" fn cgap_read_arrow_ipc(
         } else {
             Some(&*expected_schema.cast::<[u8; 32]>())
         };
+        if !crate::len_ok::<u8>(body_cap) {
+            return status::NULL_BUFFER;
+        }
         let sink = core::slice::from_raw_parts_mut(body_out, body_cap);
         match cgap_arrow::read_arrow::read_arrow(win, expected_opt, sink) {
             Ok(decoded) => {
@@ -171,7 +191,10 @@ mod tests {
             }
         }
         let (array, schema) = export(b.finish(), c"i".as_ptr());
-        let lens = vec![u64::try_from(n.div_ceil(8)).unwrap(), u64::try_from(n * 4).unwrap()];
+        let lens = vec![
+            u64::try_from(n.div_ceil(8)).unwrap(),
+            u64::try_from(n * 4).unwrap(),
+        ];
         let digest = cgap_arrow::blake3::hash(b"cgap:import-arrow-ffi-test:i32");
         (Box::new(array), Box::new(schema), lens, digest)
     }
@@ -184,24 +207,52 @@ mod tests {
         // Probe: NULL out view.
         let rc = unsafe {
             cgap_import_arrow(
-                array.as_ref(), schema.as_ref(), digest.as_ptr(), lens.as_ptr(),
-                lens.len(), 64, 7, core::ptr::null_mut(), 0, &mut out_len,
+                array.as_ref(),
+                schema.as_ref(),
+                digest.as_ptr(),
+                lens.as_ptr(),
+                lens.len(),
+                64,
+                7,
+                core::ptr::null_mut(),
+                0,
+                &mut out_len,
             )
         };
         assert_eq!(rc, status::OK);
         let need = out_len;
-        assert_eq!(need, cgap_arrow::import_arrow::import_arrow_window_len(&lens, ImportParams { alignment: 64, seq: 7 }));
+        assert_eq!(
+            need,
+            cgap_arrow::import_arrow::import_arrow_window_len(
+                &lens,
+                ImportParams {
+                    alignment: 64,
+                    seq: 7
+                }
+            )
+        );
 
         let mut buf = vec![0u8; need];
         let rc = unsafe {
             cgap_import_arrow(
-                array.as_ref(), schema.as_ref(), digest.as_ptr(), lens.as_ptr(),
-                lens.len(), 64, 7, buf.as_mut_ptr(), buf.len(), &mut out_len,
+                array.as_ref(),
+                schema.as_ref(),
+                digest.as_ptr(),
+                lens.as_ptr(),
+                lens.len(),
+                64,
+                7,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &mut out_len,
             )
         };
         assert_eq!(rc, status::OK);
         assert_eq!(out_len, need);
-        assert_eq!(u32::from_le_bytes(buf[8..12].try_into().unwrap()), cgap_arrow::ipc::MAGIC);
+        assert_eq!(
+            u32::from_le_bytes(buf[8..12].try_into().unwrap()),
+            cgap_arrow::ipc::MAGIC
+        );
         assert_eq!(&buf[8 + 0x08..8 + 0x28], &digest[..]);
 
         // Real reader round trip through cgap-arrow's ipc law.
@@ -219,16 +270,32 @@ mod tests {
         let mut out_len = 0usize;
         let rc = unsafe {
             cgap_import_arrow(
-                array.as_ref(), schema.as_ref(), digest.as_ptr(), lens.as_ptr(),
-                lens.len(), 13, 0, core::ptr::null_mut(), 0, &mut out_len,
+                array.as_ref(),
+                schema.as_ref(),
+                digest.as_ptr(),
+                lens.as_ptr(),
+                lens.len(),
+                13,
+                0,
+                core::ptr::null_mut(),
+                0,
+                &mut out_len,
             )
         };
         assert_eq!(rc, status::BAD_ALIGNMENT);
 
         let rc = unsafe {
             cgap_import_arrow(
-                array.as_ref(), schema.as_ref(), core::ptr::null(), lens.as_ptr(),
-                lens.len(), 64, 0, core::ptr::null_mut(), 0, &mut out_len,
+                array.as_ref(),
+                schema.as_ref(),
+                core::ptr::null(),
+                lens.as_ptr(),
+                lens.len(),
+                64,
+                0,
+                core::ptr::null_mut(),
+                0,
+                &mut out_len,
             )
         };
         assert_eq!(rc, status::NULL_ARG);
@@ -237,8 +304,16 @@ mod tests {
         let mut small = [0u8; 16];
         let rc = unsafe {
             cgap_import_arrow(
-                array.as_ref(), schema.as_ref(), digest.as_ptr(), lens.as_ptr(),
-                lens.len(), 8, 0, small.as_mut_ptr(), small.len(), &mut out_len,
+                array.as_ref(),
+                schema.as_ref(),
+                digest.as_ptr(),
+                lens.as_ptr(),
+                lens.len(),
+                8,
+                0,
+                small.as_mut_ptr(),
+                small.len(),
+                &mut out_len,
             )
         };
         assert_eq!(rc, status::TRUNCATED);

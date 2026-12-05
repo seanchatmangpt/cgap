@@ -287,6 +287,9 @@ pub fn skip_value(src: &[u8], pos: &mut usize, type_id: u8, depth: u8) -> Result
         }
         ctype::BINARY => read_binary(src, pos).map(|_| ()),
         ctype::LIST | ctype::SET => {
+            if depth >= MAX_SKIP_DEPTH {
+                return Err(ThriftError::DepthExceeded);
+            }
             let size_and_type = read_byte(src, pos)?;
             let elem_type = size_and_type & 0x0F;
             if !valid_type_id(elem_type) {
@@ -299,11 +302,14 @@ pub fn skip_value(src: &[u8], pos: &mut usize, type_id: u8, depth: u8) -> Result
                 u64::from(size_nibble)
             };
             for _ in 0..count {
-                skip_element(src, pos, elem_type, depth)?;
+                skip_element(src, pos, elem_type, depth + 1)?;
             }
             Ok(())
         }
         ctype::MAP => {
+            if depth >= MAX_SKIP_DEPTH {
+                return Err(ThriftError::DepthExceeded);
+            }
             let count = read_varint(src, pos)?;
             if count == 0 {
                 return Ok(());
@@ -317,8 +323,8 @@ pub fn skip_value(src: &[u8], pos: &mut usize, type_id: u8, depth: u8) -> Result
                 return Err(ThriftError::InvalidType(v_ty));
             }
             for _ in 0..count {
-                skip_element(src, pos, k_ty, depth)?;
-                skip_element(src, pos, v_ty, depth)?;
+                skip_element(src, pos, k_ty, depth + 1)?;
+                skip_element(src, pos, v_ty, depth + 1)?;
             }
             Ok(())
         }

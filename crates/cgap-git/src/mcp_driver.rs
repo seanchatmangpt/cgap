@@ -45,6 +45,9 @@ use core::fmt;
 /// Canonical frame cap: 256 bytes, fixed buffer, no growth.
 pub const MAX_FRAME: usize = 256;
 
+/// Cap on a READ resource: 16 MiB.
+pub const MAX_READ: u64 = 16 << 20;
+
 /// Canonical per-field cap (path or tool name).
 pub const MAX_FIELD: usize = 128;
 
@@ -83,6 +86,8 @@ pub enum ProtocolError {
     MissingTerminator,
     /// Unknown tool name after a valid `TOOL` verb.
     UnknownTool,
+    /// READ target exceeded [`MAX_READ`] bytes.
+    TooLarge(u64),
 }
 
 impl fmt::Display for ProtocolError {
@@ -100,6 +105,7 @@ impl fmt::Display for ProtocolError {
             ProtocolError::MalformedArity => write!(f, "wrong field count for verb"),
             ProtocolError::MissingTerminator => write!(f, "frame missing LF terminator"),
             ProtocolError::UnknownTool => write!(f, "unknown tool"),
+            ProtocolError::TooLarge(n) => write!(f, "read too large: {n} > {MAX_READ}"),
         }
     }
 }
@@ -183,8 +189,18 @@ impl Driver {
         };
         match req {
             Request::Read(Resource::DerivedState(path)) => {
+                // V2611-1415: reject absolute paths, canonicalize, confine under root.
+                if path.starts_with('/') || path.starts_with('\\') {
+                    return Err(ProtocolError::EmptyField);
+                }
                 let full = join(&self.root, path);
-                let bytes = std::fs::read(&full).map_err(|_| ProtocolError::EmptyField)?;
+                let root_c =
+                    std::fs::canonicalize(&self.root).map_err(|_| ProtocolError::EmptyField)?;
+                let full_c = std::fs::canonicalize(&full).map_err(|_| ProtocolError::EmptyField)?;
+                if !full_c.starts_with(&root_c) {
+                    return Err(ProtocolError::EmptyField);
+                }
+                let bytes = read_capped(&full_c)?;
                 out.read = Some(bytes);
                 out.latency.op = "READ";
             }
@@ -199,6 +215,30 @@ impl Driver {
         out.latency.dispatch_ns = t0.elapsed().as_nanos() as u64;
         Ok(out)
     }
+}
+
+/// Read a regular file of at most [`MAX_READ`] bytes. Non-regular files
+/// (FIFO, device) are refused before open so they cannot block; the read
+/// itself is bounded so a file growing after the stat cannot exceed the cap.
+#[cfg(feature = "std")]
+fn read_capped(path: &std::path::Path) -> Result<Vec<u8>, ProtocolError> {
+    use std::io::Read;
+    let meta = std::fs::metadata(path).map_err(|_| ProtocolError::EmptyField)?;
+    if !meta.is_file() {
+        return Err(ProtocolError::EmptyField);
+    }
+    if meta.len() > MAX_READ {
+        return Err(ProtocolError::TooLarge(meta.len()));
+    }
+    let f = std::fs::File::open(path).map_err(|_| ProtocolError::EmptyField)?;
+    let mut out = Vec::new();
+    f.take(MAX_READ + 1)
+        .read_to_end(&mut out)
+        .map_err(|_| ProtocolError::EmptyField)?;
+    if out.len() as u64 > MAX_READ {
+        return Err(ProtocolError::TooLarge(out.len() as u64));
+    }
+    Ok(out)
 }
 
 /// Join root and path with a single separator.

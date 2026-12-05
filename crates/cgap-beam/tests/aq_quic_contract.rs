@@ -34,7 +34,11 @@ use std::process::Command;
 fn unique_id() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    format!("{}_{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst))
+    format!(
+        "{}_{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    )
 }
 
 /// Locate the built NIF dylib (aq_slab_contract.rs precedent).
@@ -45,7 +49,9 @@ fn nif_dylib_path() -> std::path::PathBuf {
         .unwrap_or_else(|| manifest_dir.join("../../target"));
     for profile in ["debug", "release"] {
         for ext in ["dylib", "so"] {
-            let p = target_root.join(profile).join(format!("libcgap_beam.{ext}"));
+            let p = target_root
+                .join(profile)
+                .join(format!("libcgap_beam.{ext}"));
             if p.exists() {
                 return p;
             }
@@ -188,8 +194,12 @@ fn run_court(
     }
     let out = cmd.output().expect("spawn escript");
     if !out.status.success() {
-        eprintln!("ESCRIPT_STATUS={:?} stdout={}B stderr={}B", out.status,
-                  out.stdout.len(), out.stderr.len());
+        eprintln!(
+            "ESCRIPT_STATUS={:?} stdout={}B stderr={}B",
+            out.status,
+            out.stdout.len(),
+            out.stderr.len()
+        );
     }
     if !out.stdout.is_empty() {
         print!("{}", String::from_utf8_lossy(&out.stdout));
@@ -216,7 +226,10 @@ fn handshake_echo_zero_copy_and_mutation_flips() {
     // proves the flip; rc==1 here means the mutant court crashed BEFORE the
     // refusal, i.e. vacuous/undemonstrated.
     let rc = run_court(&dylib, &server.addr, &server.cert_path, &stem, true);
-    assert_eq!(rc, 0, "mutant court did not reach the ALPN refusal — flip undemonstrated (see stdout above)");
+    assert_eq!(
+        rc, 0,
+        "mutant court did not reach the ALPN refusal — flip undemonstrated (see stdout above)"
+    );
 }
 
 const ESCRIPT: &str = r##"
@@ -445,9 +458,9 @@ fn wait_escript(mut child: std::process::Child, what: &str) -> i32 {
     if !stderr.is_empty() {
         eprint!("{stderr}");
     }
-    out.status.code().unwrap_or_else(|| {
-        panic!("{what}: escript killed by signal, stderr:\n{stderr}")
-    })
+    out.status
+        .code()
+        .unwrap_or_else(|| panic!("{what}: escript killed by signal, stderr:\n{stderr}"))
 }
 
 /// Pure-Rust quinn client leg. Bounded connect poll (no-sleep law): the
@@ -456,11 +469,7 @@ fn wait_escript(mut child: std::process::Child, what: &str) -> i32 {
 /// `expect_ok` the leg opens a bi stream, writes the frame (no finish),
 /// and asserts the iolist reply; when !expect_ok it asserts the handshake
 /// REFUSES.
-fn quinn_client_leg(
-    port: u16,
-    cert_der: &[u8],
-    expect_ok: bool,
-) -> Result<(), String> {
+fn quinn_client_leg(port: u16, cert_der: &[u8], expect_ok: bool) -> Result<(), String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -489,11 +498,7 @@ fn quinn_client_leg(
             match ep.connect(addr, "localhost") {
                 Err(e) => return Err(format!("connect: {e}")),
                 Ok(connecting) => {
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(12),
-                        connecting,
-                    )
-                    .await
+                    match tokio::time::timeout(std::time::Duration::from_secs(12), connecting).await
                     {
                         Ok(Ok(c)) => break c,
                         Ok(Err(e)) => {
@@ -530,7 +535,9 @@ fn quinn_client_leg(
         // read the exact reply length — read_to_end would wait for a FIN
         // that never comes.
         let mut reply = vec![0u8; EXPECTED_REPLY.len()];
-        recv.read_exact(&mut reply).await.map_err(|e| e.to_string())?;
+        recv.read_exact(&mut reply)
+            .await
+            .map_err(|e| e.to_string())?;
         if reply != *EXPECTED_REPLY {
             return Err(format!("reply mismatch: {reply:?}"));
         }
@@ -558,8 +565,14 @@ fn nif_server_quinn_client_bi_roundtrip_and_alpn_flip() {
 
     // Baseline: NIF server + pure-Rust client, bi-stream frame roundtrip.
     let port = free_udp_port();
-    let mut child = spawn_nif_server(&dylib, &cert_path, &key_path, port, false,
-                                     "cgap_beam_quic_srv_court");
+    let mut child = spawn_nif_server(
+        &dylib,
+        &cert_path,
+        &key_path,
+        port,
+        false,
+        "cgap_beam_quic_srv_court",
+    );
     let client = quinn_client_leg(port, &cert_der, true);
     let rc = wait_escript(child, "server court");
     assert!(
@@ -572,8 +585,14 @@ fn nif_server_quinn_client_bi_roundtrip_and_alpn_flip() {
     // pure-Rust client's handshake must refuse AND the engine accept must
     // time out (escript exit 0 asserts the refusal from the server side).
     let port = free_udp_port();
-    let mut child = spawn_nif_server(&dylib, &cert_path, &key_path, port, true,
-                                     "cgap_beam_quic_srv_mutant");
+    let mut child = spawn_nif_server(
+        &dylib,
+        &cert_path,
+        &key_path,
+        port,
+        true,
+        "cgap_beam_quic_srv_mutant",
+    );
     let client = quinn_client_leg(port, &cert_der, false);
     let rc = wait_escript(child, "mutant court");
     assert!(
@@ -656,7 +675,9 @@ fn quinn_alpn_leg(port: u16, cert_der: &[u8], alpn: &[u8]) -> Result<Vec<u8>, St
         let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let conn = loop {
-            let connecting = ep.connect(addr, "localhost").map_err(|e| format!("connect: {e}"))?;
+            let connecting = ep
+                .connect(addr, "localhost")
+                .map_err(|e| format!("connect: {e}"))?;
             match tokio::time::timeout(std::time::Duration::from_secs(12), connecting).await {
                 Ok(Ok(c)) => break c,
                 Ok(Err(e)) => {
@@ -683,7 +704,9 @@ fn quinn_alpn_leg(port: u16, cert_der: &[u8], alpn: &[u8]) -> Result<Vec<u8>, St
         frame.extend(std::iter::repeat(0x5au8).take(FRAME_BODY_LEN));
         send.write_all(&frame).await.map_err(|e| e.to_string())?;
         let mut reply = vec![0u8; EXPECTED_REPLY.len()];
-        recv.read_exact(&mut reply).await.map_err(|e| e.to_string())?;
+        recv.read_exact(&mut reply)
+            .await
+            .map_err(|e| e.to_string())?;
         if reply != *EXPECTED_REPLY {
             return Err(format!("reply mismatch: {reply:?}"));
         }
@@ -698,7 +721,11 @@ fn alpn_h2_negotiated() {
     // h2-enabled server: AQ_QUIC_ALPN="aoq/1,h2". Client offers ONLY h2.
     let port = free_udp_port();
     let child = spawn_nif_server_env(
-        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_h2",
+        &dylib,
+        &cert_path,
+        &key_path,
+        port,
+        "cgap_beam_quic_srv_h2",
         &[("AQ_QUIC_ALPN", "aoq/1,h2")],
     );
     let client = quinn_alpn_leg(port, &cert_der, b"h2");
@@ -715,24 +742,40 @@ fn alpn_aq1_default() {
     // Default config (no AQ_QUIC_ALPN): aoq/1 client negotiates aoq/1.
     let port = free_udp_port();
     let child = spawn_nif_server_env(
-        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_aq1_default", &[],
+        &dylib,
+        &cert_path,
+        &key_path,
+        port,
+        "cgap_beam_quic_srv_aq1_default",
+        &[],
     );
     let client = quinn_alpn_leg(port, &cert_der, b"aoq/1");
     let rc = wait_escript(child, "default server court");
     let negotiated = client.expect("aoq/1 client must connect to default config");
-    assert_eq!(negotiated, b"aoq/1".to_vec(), "default negotiated ALPN is not aoq/1");
+    assert_eq!(
+        negotiated,
+        b"aoq/1".to_vec(),
+        "default negotiated ALPN is not aoq/1"
+    );
     assert_eq!(rc, 0, "default NIF server court failed");
 
     // Default stays aoq/1 ONLY: an h2-only client must be refused.
     let port = free_udp_port();
     let mut child = spawn_nif_server_env(
-        &dylib, &cert_path, &key_path, port, "cgap_beam_quic_srv_aq1_default_h2",
+        &dylib,
+        &cert_path,
+        &key_path,
+        port,
+        "cgap_beam_quic_srv_aq1_default_h2",
         &[],
     );
     let refused = quinn_alpn_leg(port, &cert_der, b"h2");
     let _ = child.kill();
     let _ = child.wait();
-    assert!(refused.is_err(), "h2-only client connected to default config: {refused:?}");
+    assert!(
+        refused.is_err(),
+        "h2-only client connected to default config: {refused:?}"
+    );
 }
 
 /// Escript stub preamble (full ErlNifFunc-table export list; OTP load law).
@@ -846,8 +889,11 @@ fn dirty_io_bound_refuses() {
     let dylib = nif_dylib_path();
     let escript_path =
         std::env::temp_dir().join(format!("cgap_beam_quic_bound_{}", std::process::id()));
-    std::fs::write(&escript_path, format!("{ESCRIPT_STUBS}{ESCRIPT_BOUND_BODY}"))
-        .expect("write escript");
+    std::fs::write(
+        &escript_path,
+        format!("{ESCRIPT_STUBS}{ESCRIPT_BOUND_BODY}"),
+    )
+    .expect("write escript");
     let out = Command::new("escript")
         .arg(&escript_path)
         .arg(&dylib)
@@ -858,9 +904,15 @@ fn dirty_io_bound_refuses() {
         .expect("spawn escript");
     print!("{}", String::from_utf8_lossy(&out.stdout));
     eprint!("{}", String::from_utf8_lossy(&out.stderr));
-    assert!(out.status.success(), "bound court failed (see COURT_FAIL above)");
+    assert!(
+        out.status.success(),
+        "bound court failed (see COURT_FAIL above)"
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("ok dirty_io_bound_refused"), "no typed refusal observed");
+    assert!(
+        stdout.contains("ok dirty_io_bound_refused"),
+        "no typed refusal observed"
+    );
 }
 
 const ESCRIPT_SERVER: &str = r##"

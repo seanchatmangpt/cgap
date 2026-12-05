@@ -446,14 +446,14 @@ pub fn use_hint(a: i32, h: i32) -> i32 {
 /// H(ξ || 0x00, 64) and expanded s1/s2 from K — both diverged from FIPS 204
 /// final; the KAT court above is the fence.
 pub fn derive_key_seeds(xi: &[u8; 32]) -> ([u8; 32], [u8; 64], [u8; 32]) {
-    let mut input = [0u8; 34];
+    let mut input = zeroize::Zeroizing::new([0u8; 34]);
     input[..32].copy_from_slice(xi);
     input[32] = K as u8;
     input[33] = L as u8;
-    let mut out = [0u8; 128];
+    let mut out = zeroize::Zeroizing::new([0u8; 128]);
     let mut s = Shake256::instance();
-    s.absorb(&input);
-    s.squeeze_into(&mut out);
+    s.absorb(&input[..]);
+    s.squeeze_into(&mut out[..]);
     let mut rho = [0u8; 32];
     let mut sigma = [0u8; 64];
     let mut k_seed = [0u8; 32];
@@ -470,12 +470,12 @@ pub fn derive_key_seeds(xi: &[u8; 32]) -> ([u8; 32], [u8; 64], [u8; 32]) {
 /// `sign_kat_byte_exact_vs_nist_acvp`). Alloc-free fixed staging buffer
 /// (the sign-side alloc census proves 0; a Vec here would break it).
 pub fn derive_rho_prime(k_seed: &[u8; 32], mu: &[u8; 64], rnd: &[u8; 32]) -> [u8; 64] {
-    let mut input = [0u8; 32 + 32 + MU_BYTES];
+    let mut input = zeroize::Zeroizing::new([0u8; 32 + 32 + MU_BYTES]);
     input[..32].copy_from_slice(k_seed);
     input[32..64].copy_from_slice(rnd);
     input[64..].copy_from_slice(mu);
     let mut out = [0u8; 64];
-    Shake256::xof(&input, &mut out);
+    Shake256::xof(&input[..], &mut out);
     out
 }
 
@@ -724,6 +724,30 @@ pub struct SignKeyInternal {
     pub t0: [[i32; N]; K],
 }
 
+/// Secret key material is overwritten on drop (R3-02). `zeroize` uses
+/// volatile writes plus a compiler fence, so the wipe is not optimized away.
+/// Covered: the struct's own fields on drop; inside this module the
+/// temporaries of `sign_internal` (rho', NTT-domain s1/s2/t0, y, yhat, c*s1
+/// scratch, c*t0), `derive_key_seeds`/`derive_rho_prime` staging buffers,
+/// `from_seed_and_t0` (sigma, the t0 parameter, local s1/s2) and the
+/// `signing_key_from_dk` unpack buffers are wiped on every return path.
+/// NOT covered: the `pub` fields are readable by callers (a caller that copies
+/// a field out, e.g. `sk.k_seed`, owns an unwiped copy); tuple/array returns of
+/// `derive_key_seeds` and `derive_rho_prime` and by-value moves of the key
+/// struct may leave stack residue; the Shake256 sponge state and the dk byte
+/// array owned by the caller are not wiped here; `w0low`/`r0` (derived from
+/// the mask and s2) are not wiped.
+impl Drop for SignKeyInternal {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.rho.zeroize();
+        self.k_seed.zeroize();
+        self.s1.zeroize();
+        self.s2.zeroize();
+        self.t0.zeroize();
+    }
+}
+
 impl SignKeyInternal {
     /// Expand from the 32-byte entropy seed ξ per FIPS 204 §7.2:
     /// (rho, K) = H(ξ, 0x00); ExpandS(s1|s2|t0, sigma = K) with nonces
@@ -731,23 +755,30 @@ impl SignKeyInternal {
     /// NOTE: t (= t1·2^13 + t0) requires the A matrix (keygen half);
     /// from-seed construction of t0 lands with the phase-3 keygen/serialize
     /// surface. This constructor takes t0 explicitly for the sign-loop lane.
-    pub fn from_seed_and_t0(xi: &[u8; 32], t0: [[i32; N]; K]) -> SignKeyInternal {
+    pub fn from_seed_and_t0(xi: &[u8; 32], mut t0: [[i32; N]; K]) -> SignKeyInternal {
+        use zeroize::Zeroize;
         let (rho, sigma, k_seed) = derive_key_seeds(xi);
+        let sigma = zeroize::Zeroizing::new(sigma);
         let mut s1 = [[0i32; N]; L];
         let mut s2 = [[0i32; N]; K];
         for (j, p) in s1.iter_mut().enumerate() {
-            expand_s_poly(&sigma, j as u16, p);
+            expand_s_poly(&sigma[..], j as u16, p);
         }
         for (i, p) in s2.iter_mut().enumerate() {
-            expand_s_poly(&sigma, (L + i) as u16, p);
+            expand_s_poly(&sigma[..], (L + i) as u16, p);
         }
-        SignKeyInternal {
+        let sk = SignKeyInternal {
             rho,
             k_seed,
             s1,
             s2,
             t0,
-        }
+        };
+        // The by-value parameter and the local s1/s2 are Copy: wipe the originals.
+        t0.zeroize();
+        s1.zeroize();
+        s2.zeroize();
+        sk
     }
 }
 
@@ -771,11 +802,13 @@ pub fn sign_internal(
     mu: &[u8; 64],
     rnd: &[u8; 32],
 ) -> Result<SignatureParts, SignAbortLimit> {
-    let rhoprime = derive_rho_prime(&sk.k_seed, mu, rnd);
+    // Secret temporaries are Zeroizing: wiped on every return path.
+    use zeroize::Zeroizing;
+    let rhoprime = Zeroizing::new(derive_rho_prime(&sk.k_seed, mu, rnd));
     // NTT-domain secrets (rebuilt per call, ref flow).
-    let mut s1hat = [[0i32; N]; L];
-    let mut s2hat = [[0i32; N]; K];
-    let mut t0hat = [[0i32; N]; K];
+    let mut s1hat = Zeroizing::new([[0i32; N]; L]);
+    let mut s2hat = Zeroizing::new([[0i32; N]; K]);
+    let mut t0hat = Zeroizing::new([[0i32; N]; K]);
     for j in 0..L {
         s1hat[j] = sk.s1[j];
         ntt(&mut s1hat[j]);
@@ -793,15 +826,15 @@ pub fn sign_internal(
             expand_a_row_hat(&sk.rho, ((r << 8) | c) as u16, &mut mat[r * L + c]);
         }
     }
-    let mut y = [[0i32; N]; L];
-    let mut yhat = [[0i32; N]; L];
+    let mut y = Zeroizing::new([[0i32; N]; L]);
+    let mut yhat = Zeroizing::new([[0i32; N]; L]);
     let mut w: [i32; N];
     let mut w1 = [[0i32; N]; K]; // HighBits per row
     let mut w0low = [[0i32; N]; K]; // LowBits per row
     let mut w1_packed = [0u8; K * W1_PACKED_BYTES];
     let mut c = [0i32; N];
     let mut chat: [i32; N];
-    let mut tmp = [0i32; N];
+    let mut tmp = Zeroizing::new([0i32; N]);
     let mut z = [[0i32; N]; L];
     let mut r0 = [0i32; N];
     let mut h = [[0i32; N]; K];
@@ -814,7 +847,7 @@ pub fn sign_internal(
         let kappa = attempt.wrapping_mul(L as u16);
         // y = ExpandMask(rho', kappa); w = A·y per row; decompose rows.
         for j in 0..L {
-            expand_mask_poly(&rhoprime, kappa.wrapping_add(j as u16), &mut y[j]);
+            expand_mask_poly(&rhoprime[..], kappa.wrapping_add(j as u16), &mut y[j]);
             yhat[j] = y[j];
             ntt(&mut yhat[j]);
         }
@@ -875,7 +908,7 @@ pub fn sign_internal(
             }
             pointwise_montgomery(&mut tmp, &chat, &t0hat[r]);
             intt_tomont(&mut tmp);
-            let mut ct0 = [0i32; N];
+            let mut ct0 = Zeroizing::new([0i32; N]);
             for i2 in 0..N {
                 ct0[i2] = reduce32(tmp[i2]);
             }
@@ -933,9 +966,11 @@ fn bitpack(p: &[i32; N], bits: u32, offset: i32, out: &mut [u8]) {
     }
 }
 
-/// Inverse of [`bitpack`] (exact inverse for in-range values; the t0 fold —
-/// a0 = +2^12 wrapping to −2^12 — is the pq-crystals lineage behavior and is
-/// self-consistent signer-side, see the phase-5 courts).
+/// Inverse of [`bitpack`] (exact inverse for in-range values). NOTE (W56,
+/// 2026-11-28): the t0 parameterization (13 bits, offset −2^12) folds the
+/// lawful a0 = +2^12 to stored 0, which this generic decode returns as
+/// −2^12; the lossless inverse lives at the [`signing_key_from_dk`] call
+/// site, where that fold is remapped back to +2^12.
 fn bitunpack(bytes: &[u8], bits: u32, offset: i32, p: &mut [i32; N]) {
     debug_assert_eq!(bytes.len(), N * bits as usize / 8);
     let mask = (1u32 << bits) - 1;
@@ -999,6 +1034,9 @@ pub fn hint_decode(bytes: &[u8; OMEGA + K]) -> Option<[[i32; N]; K]> {
         }
     }
     if pos > OMEGA + K {
+        return None;
+    }
+    if bytes[pos..].iter().any(|&b| b != 0) {
         return None;
     }
     Some(h)
@@ -1169,9 +1207,9 @@ pub fn signing_key_from_dk(dk: &[u8; SK_BYTES]) -> SignKeyInternal {
     let mut s2 = [[0i32; N]; K];
     let mut t0 = [[0i32; N]; K];
     for p in &mut s1 {
-        let mut buf = [0u8; S_POLY_BYTES];
+        let mut buf = zeroize::Zeroizing::new([0u8; S_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + S_POLY_BYTES]);
-        bitunpack(&buf, ETA, -(ETA as i32), p);
+        bitunpack(&buf[..], ETA, -(ETA as i32), p);
         // FIPS 204 decode: z = eta - nibble; the generic unpack yields
         // nibble - eta, so negate (inverse of the pack_s law above).
         for c in p.iter_mut() {
@@ -1180,18 +1218,34 @@ pub fn signing_key_from_dk(dk: &[u8; SK_BYTES]) -> SignKeyInternal {
         idx += S_POLY_BYTES;
     }
     for p in &mut s2 {
-        let mut buf = [0u8; S_POLY_BYTES];
+        let mut buf = zeroize::Zeroizing::new([0u8; S_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + S_POLY_BYTES]);
-        bitunpack(&buf, ETA, -(ETA as i32), p);
+        bitunpack(&buf[..], ETA, -(ETA as i32), p);
         for c in p.iter_mut() {
             *c = -*c;
         }
         idx += S_POLY_BYTES;
     }
     for p in &mut t0 {
-        let mut buf = [0u8; T0_POLY_BYTES];
+        let mut buf = zeroize::Zeroizing::new([0u8; T0_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + T0_POLY_BYTES]);
-        bitunpack(&buf, T0_BITS, -(1 << (D - 1)), p);
+        bitunpack(&buf[..], T0_BITS, -(1 << (D - 1)), p);
+        // W56 (2026-11-28): invert the 13-bit t0 fold. Power2Round lawfully
+        // yields t0 = +2^12 (a0 ∈ [−2^12+1, +2^12]); pack_t0 stores
+        // (t0 + 2^12) mod 2^13, folding +2^12 to byte value 0, and the
+        // generic decode returns −2^12 for it. −2^12 is outside the lawful
+        // Power2Round range, so it can only be that fold: remap it back.
+        // Sign consumes this decoded t0 while verify uses t1 from ek, so
+        // leaving the fold in made such keys' signatures unverifiable by
+        // their own public key (witnessed: seed [0x00;32] poly 2 coeff 89,
+        // seed [0x2B;32] poly 1 coeff 238,
+        // tests/w56_mldsa_t0_fold_repro.rs). pq-crystals avoids the fold by
+        // storing a negated t0 with a negated decode; the ACVP keyGen KAT
+        // court pins the direct (t0 + 2^12) sk byte law here, so the
+        // lossless inverse lives in the decode, never in the encode bytes.
+        for c in p.iter_mut() {
+            *c = ct_select_i32((*c == -(1 << (D - 1))) as i32, 1 << (D - 1), *c);
+        }
         idx += T0_POLY_BYTES;
     }
     SignKeyInternal {
@@ -1385,7 +1439,6 @@ mod sign_property_tests {
     fn mask_to_bucket(v: i32) -> i32 {
         v & 15
     }
-    
 
     fn splitmix64(state: &mut u64) -> u64 {
         *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);

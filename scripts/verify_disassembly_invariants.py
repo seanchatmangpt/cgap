@@ -636,7 +636,8 @@ def main():
         flipped = mutant_court(scratch, fns)
         if flipped is None:
             print("[SKIP] mutant court did not run (loud, see stderr)")
-            verdict = 3
+            if verdict == 0:
+                verdict = EXIT_LOUD_SKIP
         elif flipped:
             print("[PASS] anti-vacuity M-AE4-1: if-injection into cmov_u64 "
                   "flipped census to branchy (court can flip)")
@@ -649,7 +650,8 @@ def main():
         ops = branchy_selfcheck(scratch)
         if ops is None:
             print("[SKIP] branchy self-check did not run (loud, see stderr)")
-            verdict = 3
+            if verdict == 0:
+                verdict = EXIT_LOUD_SKIP
         elif ops:
             print(f"[PASS] self-check naive_if_cmov flagged BRANCHY: "
                   f"{ops}")
@@ -678,6 +680,16 @@ def main():
                 print("[VACUOUS] arm E: injected bnez NOT flagged — court "
                       "cannot flip at byte level")
                 verdict = EXIT_BRANCH
+    skipped_flags = [
+        f for f, on in (("--skip-mutant", args.skip_mutant),
+                        ("--skip-selfcheck", args.skip_selfcheck),
+                        ("--skip-witness", args.skip_witness),
+                        ("--skip-binmut", args.skip_binmut)) if on]
+    if verdict == 0 and skipped_flags:
+        print("AE4 disassembly-invariants court: SKIPPED-PARTIAL "
+              f"({' '.join(skipped_flags)}) — arms not run; not CLEAN "
+              "(typed exit 3)")
+        return EXIT_LOUD_SKIP
     if verdict == 0:
         print("AE4 disassembly-invariants court: CLEAN "
               "(census + linked witness + mutant + self-check + binary "

@@ -477,7 +477,6 @@ struct ParsedMeta<'a> {
     fb: Option<FbParsed<'a>>,
 }
 
-
 fn parse_meta(buf: &[u8]) -> Result<ParsedMeta<'_>, IpcError> {
     parse_meta_with(buf, false)
 }
@@ -541,11 +540,15 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
             return Err(IpcError::BadMagic { got: meta.magic });
         }
         if meta.reserved0 != 0 || meta.pad_tail != [0; 4] {
-            return Err(IpcError::HeaderDigestMismatch { got: meta.header_digest });
+            return Err(IpcError::HeaderDigestMismatch {
+                got: meta.header_digest,
+            });
         }
         let sealed = seal_meta(meta);
         if sealed.header_digest != meta.header_digest {
-            return Err(IpcError::HeaderDigestMismatch { got: meta.header_digest });
+            return Err(IpcError::HeaderDigestMismatch {
+                got: meta.header_digest,
+            });
         }
         if meta.version != LAYOUT_VERSION {
             return Err(IpcError::BadVersion { got: meta.version });
@@ -555,7 +558,9 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
         }
         let alignment = if meta_span == meta_span_for(8) { 8 } else { 64 };
         if meta.alignment as usize != alignment {
-            return Err(IpcError::BadAlignment { got: meta.alignment });
+            return Err(IpcError::BadAlignment {
+                got: meta.alignment,
+            });
         }
         return Ok(ParsedMeta {
             alignment,
@@ -565,10 +570,13 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
         });
     }
     // fb branch: variable metadata span, Message flatbuffer validated.
-    let alignment = if (PREFIX_SIZE + meta_span).is_multiple_of(64) { 64 } else { 8 };
+    let alignment = if (PREFIX_SIZE + meta_span).is_multiple_of(64) {
+        64
+    } else {
+        8
+    };
     let region = &buf[8..body_at];
-    let message = crate::flatbuf::read_message(region)
-        .map_err(|e| IpcError::Fb(e))?;
+    let message = crate::flatbuf::read_message(region).map_err(|e| IpcError::Fb(e))?;
     let body_len64 = message.body_length;
     if body_len64 < 0 || body_len64 > FB_BODY_MAX as i64 {
         return Err(IpcError::BodyTooLarge { got: body_len64 });
@@ -582,7 +590,13 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
     Ok(ParsedMeta {
         alignment,
         body_at,
-        fb: Some(FbParsed { message, schema_digest: fb_schema_digest(region), schema_blake3: sd_key, body_blake3: bd_key, rows: rows_key }),
+        fb: Some(FbParsed {
+            message,
+            schema_digest: fb_schema_digest(region),
+            schema_blake3: sd_key,
+            body_blake3: bd_key,
+            rows: rows_key,
+        }),
         meta: MetaHeader {
             magic: FB_MAGIC,
             version: message.version as u16,
@@ -840,7 +854,11 @@ pub fn read_verified(
 /// pad + EOS. `meta_span` must be `pad_to(fb_len + 8, alignment) - 8`.
 #[must_use]
 pub fn window_len_fb(fb_len: usize, body_len: usize, alignment: usize) -> usize {
-    PREFIX_SIZE + meta_span_from_fb(fb_len, alignment) + body_len + pad_to(body_len, alignment) + EOS_SIZE
+    PREFIX_SIZE
+        + meta_span_from_fb(fb_len, alignment)
+        + body_len
+        + pad_to(body_len, alignment)
+        + EOS_SIZE
 }
 
 /// Metadata span for an fb window: the flatbuffer length zero-padded so
@@ -871,7 +889,6 @@ fn hex32(d: &[u8; 32], out: &mut [u8]) -> usize {
     }
     64
 }
-
 
 /// Parse a 64-char lowercase hex string back to 32 bytes.
 fn unhex32(s: &str) -> Option<[u8; 32]> {
@@ -904,7 +921,10 @@ fn unhex32(s: &str) -> Option<[u8; 32]> {
 /// metadata_size law. `schema_meta` is the caller's schema custom_metadata
 /// (<= 62 pairs); the ancillary keys are appended by the emitter.
 pub fn emit_fb(
-    out: &mut [u8], schema: &crate::flatbuf::SchemaEnc<'_>, body: &[u8], alignment: usize,
+    out: &mut [u8],
+    schema: &crate::flatbuf::SchemaEnc<'_>,
+    body: &[u8],
+    alignment: usize,
 ) -> Result<usize, IpcError> {
     emit_fb_inner(out, schema, body, alignment, false, None)
 }
@@ -916,7 +936,10 @@ pub fn emit_fb(
 /// [`IpcError::RowsCarrierMissing`] — verified emitters should use
 /// [`emit_verified_fb_rows`].
 pub fn emit_verified_fb(
-    out: &mut [u8], schema: &crate::flatbuf::SchemaEnc<'_>, body: &[u8], alignment: usize,
+    out: &mut [u8],
+    schema: &crate::flatbuf::SchemaEnc<'_>,
+    body: &[u8],
+    alignment: usize,
 ) -> Result<usize, IpcError> {
     emit_fb_inner(out, schema, body, alignment, true, None)
 }
@@ -925,7 +948,10 @@ pub fn emit_verified_fb(
 /// plus the `cgap:rows` custom-metadata key (decimal u64, mirroring the
 /// legacy 104..112 padding slot on the fb era).
 pub fn emit_verified_fb_rows(
-    out: &mut [u8], schema: &crate::flatbuf::SchemaEnc<'_>, body: &[u8], alignment: usize,
+    out: &mut [u8],
+    schema: &crate::flatbuf::SchemaEnc<'_>,
+    body: &[u8],
+    alignment: usize,
     rows: u64,
 ) -> Result<usize, IpcError> {
     emit_fb_inner(out, schema, body, alignment, true, Some(rows))
@@ -940,10 +966,14 @@ fn emit_fb_inner(
     rows: Option<u64>,
 ) -> Result<usize, IpcError> {
     if !matches!(alignment, 8 | 64) {
-        return Err(IpcError::BadAlignment { got: alignment as u32 });
+        return Err(IpcError::BadAlignment {
+            got: alignment as u32,
+        });
     }
     if body.len() > FB_BODY_MAX {
-        return Err(IpcError::BodyTooLarge { got: body.len() as i64 });
+        return Err(IpcError::BodyTooLarge {
+            got: body.len() as i64,
+        });
     }
     let buf_len = out.len();
     // Pass 1: pre-ancillary region + its digest (non-circular: the digest
@@ -1017,7 +1047,10 @@ fn emit_fb_inner(
     let span = meta_span_from_fb(n2, alignment);
     let total = window_len_fb(n2, body.len(), alignment);
     if out.len() < total {
-        return Err(IpcError::Truncated { needed: total, got: out.len() });
+        return Err(IpcError::Truncated {
+            needed: total,
+            got: out.len(),
+        });
     }
     out.copy_within(buf_len - n2..buf_len, 8);
     for b in out[8 + n2..8 + span].iter_mut() {
@@ -1025,10 +1058,17 @@ fn emit_fb_inner(
     }
     let body_at = PREFIX_SIZE + span;
     out[body_at..body_at + body.len()].copy_from_slice(body);
-    for b in out[body_at + body.len()..body_at + span + body.len()].iter_mut() {
+    // W127 (v26.11.27): zero EXACTLY the body pad. The bound is the
+    // padded body end, computed once; the old bound
+    // `body_at + span + body.len()` used the METADATA span, which for
+    // every real schema exceeds the padded body and panicked exact-sized
+    // callers (reproduced: ipc.rs:1028 range-end panic, one-row and
+    // zero-row windows).
+    let body_pad = pad_to(body.len(), alignment);
+    for b in out[body_at + body.len()..body_at + body.len() + body_pad].iter_mut() {
         *b = 0;
     }
-    let eos_at = body_at + body.len() + pad_to(body.len(), alignment);
+    let eos_at = body_at + body.len() + body_pad;
     out[eos_at..eos_at + 4].copy_from_slice(&CONTINUATION.to_le_bytes());
     out[eos_at + 4..eos_at + 8].copy_from_slice(&EOS.to_le_bytes());
     // Prefix words.
@@ -1094,12 +1134,24 @@ fn read_fb_core<'a>(
     // Body pad + EOS gates (same classes as legacy).
     for i in 0..body_pad {
         if buf[body_at + body_len + i] != 0 {
-            return Err(IpcError::PadNonZero { at: body_at + body_len + i });
+            return Err(IpcError::PadNonZero {
+                at: body_at + body_len + i,
+            });
         }
     }
     let eos_at = body_at + body_len + body_pad;
-    let cont2 = u32::from_le_bytes([buf[eos_at], buf[eos_at+1], buf[eos_at+2], buf[eos_at+3]]);
-    let tail = u32::from_le_bytes([buf[eos_at+4], buf[eos_at+5], buf[eos_at+6], buf[eos_at+7]]);
+    let cont2 = u32::from_le_bytes([
+        buf[eos_at],
+        buf[eos_at + 1],
+        buf[eos_at + 2],
+        buf[eos_at + 3],
+    ]);
+    let tail = u32::from_le_bytes([
+        buf[eos_at + 4],
+        buf[eos_at + 5],
+        buf[eos_at + 6],
+        buf[eos_at + 7],
+    ]);
     if cont2 != CONTINUATION || tail != EOS {
         return Err(IpcError::MissingEos { got: tail });
     }
@@ -1204,7 +1256,6 @@ pub fn read_verified_fb<'a>(
 ) -> Result<FbRead<'a>, IpcError> {
     read_fb_core(buf, expected_schema, body_out, true)
 }
-
 
 // ===========================================================================
 // gitpack view (KD-195 transit, v26.11.6): zero-copy payload projection

@@ -299,12 +299,15 @@ fn direction_a_fanout_total_matches_git_census() {
 // ------------------------------------------------------------- Direction B --
 
 /// us→git: cgap-git writer output installed into .git/objects/pack and
-/// submitted to git fsck / verify-pack. At the stored-body (pre-deflate)
-/// writer state git rejects; that rejection is recorded loudly with git's
-/// stderr and the test SKIPs as a named prerequisite gap — never fakes a pass.
-/// Once lane I6's deflate lands, git accepts and the asserts bind for real.
+/// submitted to git fsck / verify-pack. The wave-4 deflate fix landed, so
+/// fsck/verify-pack rejection is a hard failure. The only skip is a missing
+/// git binary, which is reported loudly.
 #[test]
 fn direction_b_git_accepts_cgap_pack() {
+    if let Err(e) = Command::new("git").arg("--version").output() {
+        eprintln!("[COURT-B SKIP-LOUD] git binary absent/not runnable: {e}; court B NOT RUN");
+        return;
+    }
     let git_version = require_git();
     eprintln!("[court B] git: {git_version}");
     let repo = Repo::new("b");
@@ -351,16 +354,13 @@ fn direction_b_git_accepts_cgap_pack() {
         return;
     }
 
-    // Honest prerequisite-gap skip with the recorded evidence, never a fake pass.
-    let stored_body_note =
-        "cgap-git writer emits RFC 1950/1951 zlib bodies (wave-4 deflate fix); a rejection here is a live regression on that surface";
-    eprintln!(
-        "\n[COURT-B SKIP-LOUD] PREREQUISITE NOT LANDED: git {} rejected the cgap-git pack.\n\
-         {stored_body_note} (lane I6 surface).\n\
-         --- git fsck stderr ---\n{}\n\
-         --- git verify-pack stderr ---\n{}\n\
-         [COURT-B SKIP-LOUD] This skip is the recorded FAIL. It MUST flip to a hard\n\
-         assert (or a real failure) once compression lands; a silent skip is forbidden.",
-        git_version, fsck.stderr, vp.stderr
+    // Premise rotted: the wave-4 deflate fix landed, so cgap-git emits RFC
+    // 1950/1951 zlib bodies and git rejection is a live regression, not a gap.
+    panic!(
+        "COURT-B FAIL: git {git_version} rejected the cgap-git pack. The writer emits \
+         RFC 1950/1951 zlib bodies (wave-4 deflate fix); a rejection is a live regression.\n\
+         --- git fsck --full (ok={}) stderr ---\n{}\n\
+         --- git verify-pack -v (ok={}) stderr ---\n{}",
+        fsck.status_ok, fsck.stderr, vp.status_ok, vp.stderr
     );
 }

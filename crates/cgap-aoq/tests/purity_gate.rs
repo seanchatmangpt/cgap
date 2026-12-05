@@ -126,12 +126,10 @@ const REGISTERED: [Registered; 15] = [
     // zero-alloc because the whole module is cfg'd out without `pqc`.
     Registered {
         name: "pqc_seal.rs",
-        exempt: &[
-            (
-                "alloc::",
-                "pqc feature is alloc-using by design; default build remains zero-alloc",
-            ),
-        ],
+        exempt: &[(
+            "alloc::",
+            "pqc feature is alloc-using by design; default build remains zero-alloc",
+        )],
     },
 ];
 

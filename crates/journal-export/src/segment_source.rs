@@ -49,6 +49,32 @@ pub fn discover_sealed_segments(
     Ok(out)
 }
 
+/// Documented cap on a `.journal` segment read: 1 GiB.
+pub const MAX_JOURNAL_BYTES: u64 = 1 << 30;
+/// Documented cap on a `.meta.json` manifest read: 16 MiB.
+pub const MAX_META_BYTES: u64 = 16 << 20;
+
+/// Read a file refusing anything above `cap` bytes with
+/// [`ExportError::Io`]. Stats first (no allocation for an oversized
+/// file) and bounds the read itself so a file growing after the stat
+/// cannot exceed the cap either.
+pub(crate) fn read_capped(path: &str, cap: u64) -> Result<Vec<u8>, ExportError> {
+    use std::io::Read;
+    let f = std::fs::File::open(path).map_err(|_| ExportError::Io)?;
+    let len = f.metadata().map_err(|_| ExportError::Io)?.len();
+    if len > cap {
+        return Err(ExportError::Io);
+    }
+    let mut out = Vec::with_capacity(usize::try_from(len).map_err(|_| ExportError::Io)?);
+    f.take(cap + 1)
+        .read_to_end(&mut out)
+        .map_err(|_| ExportError::Io)?;
+    if out.len() as u64 > cap {
+        return Err(ExportError::Io);
+    }
+    Ok(out)
+}
+
 /// Read a sealed segment fail-closed (journal_reader.ex classification
 /// order). IPC windows are NOT walked here — call [`crate::ipc_walk`]
 /// per payload at the tamper tier you need.
@@ -60,7 +86,7 @@ pub fn read_sealed_segment(path: &std::path::Path) -> Result<Segment, ExportErro
     if std::fs::metadata(format!("{p}.meta.json")).is_err() {
         return Err(ExportError::MissingMeta);
     }
-    let bin = std::fs::read(p).map_err(|_| ExportError::Io)?;
+    let bin = read_capped(p, MAX_JOURNAL_BYTES)?;
     let manifest_sha = manifest_sha256(&format!("{p}.meta.json"))?;
     let actual_sha = sha256(&bin);
     if manifest_sha != actual_sha {
@@ -76,7 +102,7 @@ pub fn read_sealed_segment(path: &std::path::Path) -> Result<Segment, ExportErro
 /// Extract `"sha256": "<64 hex>"` from the manifest JSON (no serde —
 /// the manifest shape is pinned by JournalSink's writer).
 fn manifest_sha256(meta_path: &str) -> Result<[u8; 32], ExportError> {
-    let body = std::fs::read(meta_path).map_err(|_| ExportError::Io)?;
+    let body = read_capped(meta_path, MAX_META_BYTES)?;
     let needle = b"\"sha256\": \"";
     let at = body
         .windows(needle.len())
@@ -135,9 +161,14 @@ fn parse_frames(bin: &[u8]) -> Result<Vec<SegmentFrame>, ExportError> {
         }
         let f = decode_frame(body, offset, frames.len())?;
         if let Some(prev) = prev_seq {
-            if f.seq_id != prev + 1 {
+            // prev == u64::MAX: no successor exists; typed refusal.
+            let next = prev.checked_add(1).ok_or(ExportError::SeqRegression {
+                expected: u64::MAX,
+                got: f.seq_id,
+            })?;
+            if f.seq_id != next {
                 return Err(ExportError::SeqRegression {
-                    expected: prev + 1,
+                    expected: next,
                     got: f.seq_id,
                 });
             }
@@ -162,14 +193,17 @@ fn decode_frame(body: &[u8], offset: usize, _idx: usize) -> Result<SegmentFrame,
     let table_id = u16::from_be_bytes(body[18..20].try_into().map_err(|_| ExportError::Io)?);
     let key_len = u32::from_be_bytes(body[20..24].try_into().map_err(|_| ExportError::Io)?)
         as usize;
-    let payload_at = 24 + key_len + 4;
+    let payload_at = 24usize
+        .checked_add(key_len)
+        .and_then(|v| v.checked_add(4))
+        .ok_or(ExportError::TruncatedFrame { offset, have: body.len() })?;
     if body.len() < payload_at {
         return Err(ExportError::TruncatedFrame { offset, have: body.len() });
     }
     let payload_len = u32::from_be_bytes(
         body[24 + key_len..24 + key_len + 4].try_into().map_err(|_| ExportError::Io)?,
     ) as usize;
-    if body.len() != payload_at + payload_len {
+    if payload_at.checked_add(payload_len) != Some(body.len()) {
         return Err(ExportError::TruncatedFrame { offset, have: body.len() });
     }
     Ok(SegmentFrame {

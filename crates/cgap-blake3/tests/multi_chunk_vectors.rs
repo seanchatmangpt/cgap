@@ -87,13 +87,15 @@ fn multi_chunk_all_zero_and_all_ff_blocks() {
 /// Ignored by default so `cargo test -p cgap-blake3` stays fast; run with
 /// `--ignored --nocapture` in release.
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn bench_throughput_256mib_min_of_5() {
     // ZP-18 profile guard: throughput numbers are only lawful on a release
     // profile — loud-SKIP (never a fake number) on a dev build.
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP bench_throughput_256mib_min_of_5: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED bench_throughput_256mib_min_of_5: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     let byt: usize = 256 * 1024 * 1024;
     let buf = pseudo_random_bytes(byt);

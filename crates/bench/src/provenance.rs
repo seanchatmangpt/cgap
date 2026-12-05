@@ -209,8 +209,12 @@ mod tests {
 
     #[test]
     fn measured_passes() {
-        let m = Measured::new(1.85, "cargo bench -p bench --bench seal", "2026-11-05T00:00:00Z")
-            .expect("non-empty provenance");
+        let m = Measured::new(
+            1.85,
+            "cargo bench -p bench --bench seal",
+            "2026-11-05T00:00:00Z",
+        )
+        .expect("non-empty provenance");
         let v = Verdict::pass(&[m]).expect("measured values pass");
         assert_eq!(v, Verdict::Pass);
         assert_eq!(v.source_tag(), "pass(measured)");
@@ -221,10 +225,7 @@ mod tests {
         // Falsifier: construct a Pinned 12.4 and attempt the pass over it.
         let pinned = Pinned::new(12.4, "crates/bench/src/bin/ctq_report.rs", 224);
         let v = Verdict::pass_sources(&[Source::Pinned(pinned)]);
-        assert_eq!(
-            v,
-            Verdict::Refused(RefusalReason::PinnedConstantCannotPass)
-        );
+        assert_eq!(v, Verdict::Refused(RefusalReason::PinnedConstantCannotPass));
         assert_eq!(v.source_tag(), "refused(pinned_constant_cannot_pass)");
     }
 
@@ -247,19 +248,13 @@ mod tests {
         let m = Measured::new(9.1, "ctq06", "2026-11-05T00:00:00Z").expect("ok");
         let p = Pinned::new(8.5, "prd.md", 10);
         let v = Verdict::pass_sources(&[Source::Measured(m), Source::Pinned(p)]);
-        assert_eq!(
-            v,
-            Verdict::Refused(RefusalReason::PinnedConstantCannotPass)
-        );
+        assert_eq!(v, Verdict::Refused(RefusalReason::PinnedConstantCannotPass));
     }
 
     #[test]
     fn unmeasured_source_refuses() {
         let v = Verdict::pass_sources(&[Source::Unmeasured]);
-        assert_eq!(
-            v,
-            Verdict::Refused(RefusalReason::PinnedConstantCannotPass)
-        );
+        assert_eq!(v, Verdict::Refused(RefusalReason::PinnedConstantCannotPass));
     }
 
     #[test]
@@ -274,14 +269,8 @@ mod tests {
     #[test]
     fn empty_list_cannot_pass() {
         let v = Verdict::pass(&[]);
-        assert_eq!(
-            v.unwrap_err(),
-            RefusalReason::PinnedConstantCannotPass
-        );
-        assert_eq!(
-            Verdict::pass_sources(&[]),
-            Verdict::Unmeasured
-        );
+        assert_eq!(v.unwrap_err(), RefusalReason::PinnedConstantCannotPass);
+        assert_eq!(Verdict::pass_sources(&[]), Verdict::Unmeasured);
     }
 
     #[test]

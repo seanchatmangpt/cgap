@@ -30,7 +30,7 @@ use crate::header::{AoqHeader, SIZE_BYTES};
 /// IPC continuation marker.
 pub const CONTINUATION: u32 = 0xFFFF_FFFF;
 /// Metadata span word for w64 AOQ1 windows.
-pub const META_SPAN_W64: u32 = 120;
+pub use crate::verify::META_SPAN_W64;
 /// EOS tail word (the metadata_size slot carries zero).
 pub const EOS: u32 = 0x0000_0000;
 /// Metadata padding width at w64 (span 120 - header 64).

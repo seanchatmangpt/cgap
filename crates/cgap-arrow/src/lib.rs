@@ -73,8 +73,6 @@ pub mod foreign;
 #[cfg(not(target_os = "none"))]
 pub mod import_arrow;
 #[cfg(not(target_os = "none"))]
-pub mod read_arrow;
-#[cfg(not(target_os = "none"))]
 pub mod layout;
 #[cfg(not(target_os = "none"))]
 pub mod mmu_arena;
@@ -84,6 +82,8 @@ pub mod perfect_hash;
 pub mod predicates;
 #[cfg(not(target_os = "none"))]
 pub mod primitive;
+#[cfg(not(target_os = "none"))]
+pub mod read_arrow;
 #[cfg(not(target_os = "none"))]
 pub mod runend;
 #[cfg(not(target_os = "none"))]

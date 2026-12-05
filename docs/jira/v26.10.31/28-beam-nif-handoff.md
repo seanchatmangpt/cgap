@@ -87,7 +87,7 @@ half-mutated resource is ever observable from the BEAM side.
 ## Prior Art (audit items, not claims)
 
 - AVEC-105 (`../v26.10.29/AVEC-105-beam-arrow-dual-turnstile.md`): the
-  `TurnstileEnvelope<T>` exact-once free law is the destructor gate this spec
+  `TurnstileEnvelope<T>` (SPEC-ONLY/ABSENT in code as of 2026-12-03) exact-once free law is the destructor gate this spec
   assumes. Audit item: confirm `crates/avec-beam/src/resources.rs` implements
   the AtomicU8 turnstile on both the BEAM-dtor and `ArrowArray.release` edges
   before relying on it here.

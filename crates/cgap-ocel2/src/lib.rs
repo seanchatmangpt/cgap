@@ -120,18 +120,12 @@ pub enum Ocel2Refusal {
 impl core::fmt::Display for Ocel2Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::EmptyChain => {
-                f.write_str("receipt chain empty: nothing to project")
-            }
-            Self::Spoliation => {
-                f.write_str("projection refused: receipt chain invariant violated (spoliation, fail-closed)")
-            }
-            Self::WitnessCountMismatch => {
-                f.write_str("witness count does not match chain length")
-            }
-            Self::TableShape => {
-                f.write_str("projected table shape invariant broken")
-            }
+            Self::EmptyChain => f.write_str("receipt chain empty: nothing to project"),
+            Self::Spoliation => f.write_str(
+                "projection refused: receipt chain invariant violated (spoliation, fail-closed)",
+            ),
+            Self::WitnessCountMismatch => f.write_str("witness count does not match chain length"),
+            Self::TableShape => f.write_str("projected table shape invariant broken"),
         }
     }
 }
@@ -214,21 +208,51 @@ impl Ocel2Projector {
     ) -> Result<Ocel2Tables, Ocel2Refusal> {
         let receipts = chain.receipts();
         let mut ev = BatchBuilder::new()
-            .with_column("event_id", ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()))
+            .with_column(
+                "event_id",
+                ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()),
+            )
             .with_column("activity", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
-            .with_column("receipt_digest", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
-            .with_column("block_digest", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
-            .with_column("prev_hash", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()));
+            .with_column(
+                "receipt_digest",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            )
+            .with_column(
+                "block_digest",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            )
+            .with_column(
+                "prev_hash",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            );
         let mut ob = BatchBuilder::new()
-            .with_column("object_id", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
-            .with_column("object_type", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
+            .with_column(
+                "object_id",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            )
+            .with_column(
+                "object_type",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            )
             .with_column("dev", ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()))
             .with_column("ino", ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()))
-            .with_column("lease_id", ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()));
+            .with_column(
+                "lease_id",
+                ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()),
+            );
         let mut e2o = BatchBuilder::new()
-            .with_column("event_id", ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()))
-            .with_column("object_id", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()))
-            .with_column("qualifier", ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()));
+            .with_column(
+                "event_id",
+                ColumnBuilder::UInt64(PrimitiveBuilder::<u64>::new()),
+            )
+            .with_column(
+                "object_id",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            )
+            .with_column(
+                "qualifier",
+                ColumnBuilder::Utf8(VarlenBuilder::<u32>::new()),
+            );
         for (i, r) in receipts.iter().enumerate() {
             let block_digest = hex32(&r.block_digest);
             let push_utf8 = |b: &mut BatchBuilder, col: &str, v: &str| {

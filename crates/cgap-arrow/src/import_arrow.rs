@@ -82,7 +82,10 @@ impl core::fmt::Display for ImportArrowError {
                 write!(f, "bad alignment {got} (need 8 or 64)")
             }
             ImportArrowError::BadBufferCount { got, supplied } => {
-                write!(f, "buffer count mismatch: array has {got}, {supplied} lens supplied")
+                write!(
+                    f,
+                    "buffer count mismatch: array has {got}, {supplied} lens supplied"
+                )
             }
             ImportArrowError::NullBuffer { index } => {
                 write!(f, "buffer {index} is null with a nonzero length")
@@ -134,16 +137,24 @@ pub fn import_arrow(
 ) -> Result<usize, ImportArrowError> {
     let alignment = params.alignment as usize;
     if !matches!(alignment, 8 | 64) {
-        return Err(ImportArrowError::BadAlignment { got: params.alignment });
+        return Err(ImportArrowError::BadAlignment {
+            got: params.alignment,
+        });
     }
     let n_buffers = array.n_buffers;
     if n_buffers < 0 || buffer_lens.len() != n_buffers as usize {
-        return Err(ImportArrowError::BadBufferCount { got: n_buffers, supplied: buffer_lens.len() });
+        return Err(ImportArrowError::BadBufferCount {
+            got: n_buffers,
+            supplied: buffer_lens.len(),
+        });
     }
     let total: usize = buffer_lens.iter().map(|&l| l as usize).sum();
     let needed = window_len(total, alignment);
     if out.len() < needed {
-        return Err(ImportArrowError::Truncated { needed, got: out.len() });
+        return Err(ImportArrowError::Truncated {
+            needed,
+            got: out.len(),
+        });
     }
 
     // Body: concatenate buffers 0..n_buffers in index order, exact lens.
@@ -158,7 +169,9 @@ pub fn import_arrow(
         // SAFETY: `array.buffers` points to `n_buffers` valid pointers per
         // the C Data Interface contract; we read them for the array's
         // lifetime (borrowed `&ArrowArray`, no release call here).
-        unsafe { core::slice::from_raw_parts(array.buffers as *const *const u8, n_buffers as usize) }
+        unsafe {
+            core::slice::from_raw_parts(array.buffers as *const *const u8, n_buffers as usize)
+        }
     };
     let mut body = alloc::vec::Vec::with_capacity(total);
     for i in 0..n_buffers as usize {
@@ -215,9 +228,9 @@ fn map_ipc(e: IpcError, needed: usize) -> ImportArrowError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::{vec, vec::Vec};
     use crate::c_abi::export;
     use crate::primitive::PrimitiveBuilder;
+    use alloc::{vec, vec::Vec};
 
     /// Real collaborator: a live exported C-Data-Interface pair, not a
     /// hand-built struct (Chicago discipline).
@@ -251,7 +264,10 @@ mod tests {
     #[test]
     fn seals_and_round_trips_through_ipc_read() {
         let (array, schema, lens, digest) = exported_pair(16);
-        let params = ImportParams { alignment: 64, seq: 7 };
+        let params = ImportParams {
+            alignment: 64,
+            seq: 7,
+        };
         let needed = import_arrow_window_len(&lens, params);
         let mut out = vec![0xA5u8; needed + 16]; // poison tail proves exact write
         let written = import_arrow(&array, &schema, &digest, &lens, params, &mut out)
@@ -260,17 +276,29 @@ mod tests {
 
         // Header law (KD-2 contract §2): magic IPC1 at 0x00 of the meta
         // header (window offset 8), stored LE as the u32 0x4950_4331.
-        assert_eq!(u32::from_le_bytes(out[8 + 0x00..8 + 0x04].try_into().unwrap()), ipc::MAGIC);
-        assert_eq!(u16::from_le_bytes([out[8 + 0x04], out[8 + 0x05]]), ipc::LAYOUT_VERSION);
+        assert_eq!(
+            u32::from_le_bytes(out[8 + 0x00..8 + 0x04].try_into().unwrap()),
+            ipc::MAGIC
+        );
+        assert_eq!(
+            u16::from_le_bytes([out[8 + 0x04], out[8 + 0x05]]),
+            ipc::LAYOUT_VERSION
+        );
         assert_eq!(&out[8 + 0x08..8 + 0x28], &digest[..]);
         assert_eq!(
             u32::from_le_bytes(out[8 + 0x30..8 + 0x34].try_into().unwrap()),
             7
         );
-        assert_eq!(u32::from_le_bytes(out[8 + 0x34..8 + 0x38].try_into().unwrap()), 0);
+        assert_eq!(
+            u32::from_le_bytes(out[8 + 0x34..8 + 0x38].try_into().unwrap()),
+            0
+        );
         assert_eq!(&out[8 + 0x3C..8 + 0x40], &[0; 4][..]);
         // Prefix: continuation + meta span on a 64-byte boundary.
-        assert_eq!(u32::from_le_bytes(out[0..4].try_into().unwrap()), ipc::CONTINUATION);
+        assert_eq!(
+            u32::from_le_bytes(out[0..4].try_into().unwrap()),
+            ipc::CONTINUATION
+        );
         let meta_span = u32::from_le_bytes(out[4..8].try_into().unwrap()) as usize;
         assert_eq!((8 + meta_span) % 64, 0);
 
@@ -293,26 +321,64 @@ mod tests {
     #[test]
     fn probe_len_matches_sealed_window() {
         let (array, _schema, lens, digest) = exported_pair(5);
-        let params = ImportParams { alignment: 8, seq: 0 };
+        let params = ImportParams {
+            alignment: 8,
+            seq: 0,
+        };
         let mut out = vec![0u8; import_arrow_window_len(&lens, params)];
         let written = import_arrow(&array, &_schema, &digest, &lens, params, &mut out).unwrap();
         assert_eq!(written, out.len());
-        assert_eq!(u32::from_le_bytes(out[8..12].try_into().unwrap()), ipc::MAGIC);
+        assert_eq!(
+            u32::from_le_bytes(out[8..12].try_into().unwrap()),
+            ipc::MAGIC
+        );
     }
 
     #[test]
     fn rejects_bad_alignment_buffer_count_null_buffer_and_truncation() {
         let (array, schema, lens, digest) = exported_pair(8);
-        let mut out = vec![0u8; import_arrow_window_len(&lens, ImportParams { alignment: 64, seq: 0 })];
+        let mut out = vec![
+            0u8;
+            import_arrow_window_len(
+                &lens,
+                ImportParams {
+                    alignment: 64,
+                    seq: 0
+                }
+            )
+        ];
         assert_eq!(
-            import_arrow(&array, &schema, &digest, &lens, ImportParams { alignment: 13, seq: 0 }, &mut out),
+            import_arrow(
+                &array,
+                &schema,
+                &digest,
+                &lens,
+                ImportParams {
+                    alignment: 13,
+                    seq: 0
+                },
+                &mut out
+            ),
             Err(ImportArrowError::BadAlignment { got: 13 })
         );
         let mut short_lens = lens.clone();
         short_lens.pop();
         assert_eq!(
-            import_arrow(&array, &schema, &digest, &short_lens, ImportParams { alignment: 8, seq: 0 }, &mut out),
-            Err(ImportArrowError::BadBufferCount { got: 2, supplied: 1 })
+            import_arrow(
+                &array,
+                &schema,
+                &digest,
+                &short_lens,
+                ImportParams {
+                    alignment: 8,
+                    seq: 0
+                },
+                &mut out
+            ),
+            Err(ImportArrowError::BadBufferCount {
+                got: 2,
+                supplied: 1
+            })
         );
         let lens_null = lens.clone();
         // Null pointer table: typed refusal, not silent UB.
@@ -329,12 +395,41 @@ mod tests {
             private_data: core::ptr::null_mut(),
         };
         assert_eq!(
-            import_arrow(&null_array, &schema, &digest, &lens_null, ImportParams { alignment: 8, seq: 0 }, &mut out),
+            import_arrow(
+                &null_array,
+                &schema,
+                &digest,
+                &lens_null,
+                ImportParams {
+                    alignment: 8,
+                    seq: 0
+                },
+                &mut out
+            ),
             Err(ImportArrowError::NullBuffer { index: 0 })
         );
-        let mut half = vec![0u8; import_arrow_window_len(&lens, ImportParams { alignment: 8, seq: 0 }) / 2];
+        let mut half = vec![
+            0u8;
+            import_arrow_window_len(
+                &lens,
+                ImportParams {
+                    alignment: 8,
+                    seq: 0
+                }
+            ) / 2
+        ];
         assert!(matches!(
-            import_arrow(&array, &schema, &digest, &lens, ImportParams { alignment: 8, seq: 0 }, &mut half),
+            import_arrow(
+                &array,
+                &schema,
+                &digest,
+                &lens,
+                ImportParams {
+                    alignment: 8,
+                    seq: 0
+                },
+                &mut half
+            ),
             Err(ImportArrowError::Truncated { .. })
         ));
     }

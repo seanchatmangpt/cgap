@@ -205,7 +205,10 @@ fn main() {
         }
         let ones = mask_ones(&mask_ref);
         const MIN_NEEDLE_HITS: u64 = 0;
-        assert!(ones > MIN_NEEDLE_HITS, "w={w}: bench needle never hits — vacuous filter");
+        assert!(
+            ones > MIN_NEEDLE_HITS,
+            "w={w}: bench needle never hits — vacuous filter"
+        );
         println!(
             "packed_filter pre-flight w={w}: rows={rows}, packed={} B, mask={} B, \
              needle={needle} hits {ones} rows (masks bitwise-equal)",

@@ -419,6 +419,9 @@ pub enum DagError {
     /// 2L-1 law (bad `node_count` vs `block_count`, or a corrupted
     /// depth/digest sequence).
     ShapeMismatch,
+    /// `.cgap-dag` reduction would overflow `u32` computing a parent depth
+    /// (hostile node depth near `u32::MAX`).
+    DepthOverflow,
 }
 
 impl fmt::Display for DagError {
@@ -478,6 +481,10 @@ impl fmt::Display for DagError {
                 f,
                 "dag file is truncated: bytes end before the fixed 72-byte header + 20-byte \
                  trailer, or the node region does not match node_count"
+            ),
+            DagError::DepthOverflow => write!(
+                f,
+                "dag file node depth overflows u32 during reduction: hostile depth field"
             ),
             DagError::ShapeMismatch => write!(
                 f,
@@ -1220,7 +1227,10 @@ pub fn decode_dag_file(bytes: &[u8]) -> Result<DagTree, DagError> {
         while stack.len() >= 2 {
             let (right_depth, right_digest) = stack[stack.len() - 1];
             let (left_depth, left_digest) = stack[stack.len() - 2];
-            let candidate_depth = left_depth.max(right_depth) + 1;
+            let candidate_depth = left_depth
+                .max(right_depth)
+                .checked_add(1)
+                .ok_or(DagError::DepthOverflow)?;
             if candidate_depth != incoming.0 {
                 break;
             }

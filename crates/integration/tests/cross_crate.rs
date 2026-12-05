@@ -296,7 +296,7 @@ fn views_inline_foreign_boundary_roundtrip() {
     // row() reads back exactly; the null row reads empty.
     for (i, r) in rows.iter().enumerate() {
         let expected: &[u8] = r.unwrap_or(&[]);
-        assert_eq!(v.row(i), expected, "row {i} mismatch");
+        assert_eq!(v.row(i), Ok(expected), "row {i} mismatch");
     }
 
     // Only foreign rows (>12 bytes) land in the variadic data block.

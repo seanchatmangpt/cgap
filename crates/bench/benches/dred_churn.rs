@@ -327,6 +327,35 @@ fn main() {
         );
     }
 
+    // NON-VACUITY CONTROL: with an empty delete mask the real cascade must
+    // keep every fact. Ok(0) here means compact_lanes refused (out too
+    // short) rather than retracted, so the survivors==0 leg would be vacuous.
+    {
+        let no_del = vec![0u64; chain_words];
+        let mut p = vec![0u64; chain_words];
+        let mut k = vec![0u64; chain_words];
+        let mut wl = vec![0u32; CHAIN];
+        let mut out = vec![0u32; CHAIN + 1];
+        let kept = dred::cascade_retract(
+            &chain_derived,
+            &no_del,
+            &chain_alt,
+            CHAIN,
+            &counts,
+            &adj,
+            &mut p,
+            &mut k,
+            &mut wl,
+            0,
+            &mut out,
+        )
+        .expect("cascade_retract control run");
+        assert_eq!(
+            kept as usize, CHAIN,
+            "vacuity control failed: no-delete cascade kept {kept} of {CHAIN} (compact_lanes refused?)"
+        );
+    }
+
     // Real cascade leg: alloc counter armed ONLY around the walk.
     let allocs_max = AtomicUsize::new(0);
     let best_cascade = min_of_ns(|| {

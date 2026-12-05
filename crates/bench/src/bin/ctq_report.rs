@@ -378,7 +378,8 @@ fn ctq04_transpose_variance() -> (String, bool) {
     let pass = ratio <= USL_P99_OVER_P50;
     // H9 adoption: the measured statistic is a Measured value; the retired
     // 15% stdev/mean pin is a Pinned constant and renders REFUSED.
-    let (verdict9, source9) = measured_row_verdict(ratio, "ctq_report::ctq04_transpose_variance", pass);
+    let (verdict9, source9) =
+        measured_row_verdict(ratio, "ctq_report::ctq04_transpose_variance", pass);
     let (retired_verdict9, retired_source9) = pinned_row_verdict(
         RETIRED_PIN_STDEV_FRAC,
         "crates/bench/src/bin/ctq_report.rs",
@@ -634,7 +635,8 @@ fn ctq02_zero_alloc() -> (String, bool) {
         if pass { "PASS" } else { "FAIL" }
     ));
     let verdict = if pass { "PASS" } else { "FAIL" };
-    let (verdict9, source9) = measured_row_verdict(events as f64, "ctq_report::ctq02_zero_alloc", pass);
+    let (verdict9, source9) =
+        measured_row_verdict(events as f64, "ctq_report::ctq02_zero_alloc", pass);
     log(&format!("CTQ-02 provenance: {} -> {verdict9}", source9));
     (
         format!(
@@ -739,7 +741,10 @@ fn ctq06_blake3() -> (String, bool) {
         // are still Measured but never gate.
         let (_v9, row_source) =
             measured_row_verdict(gib_s, &format!("ctq_report::ctq06_blake3/{name}"), pass);
-        log(&format!("CTQ-06 [{name}] provenance: {} -> {_v9}", row_source));
+        log(&format!(
+            "CTQ-06 [{name}] provenance: {} -> {_v9}",
+            row_source
+        ));
         log(&format!(
             "CTQ-06 [{name}]: best={best:.4} s -> {gib_s:.2} GiB/s vs LSL {lsl_gib_s} -> {verdict} (gate {gate_tag})"
         ));

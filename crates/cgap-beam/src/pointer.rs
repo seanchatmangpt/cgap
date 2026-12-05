@@ -68,7 +68,7 @@ pub(crate) extern "C" fn cgap_pointer_of(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     if argc != 1 {
         return make_atom(env, "error");
     }
@@ -93,7 +93,7 @@ pub(crate) extern "C" fn cgap_binary_data_pointer(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut bin = ErlNifBinary {
         size: 0,
         data: std::ptr::null_mut(),

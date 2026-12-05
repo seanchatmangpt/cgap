@@ -24,8 +24,8 @@ use alloc::vec::Vec;
 
 use crate::error::AoqError;
 use cgap_crypto::aead::Nonce96;
-use cgap_crypto::pqc_seal::PqcSealError;
 use cgap_crypto::mldsa::{PK_BYTES, SK_BYTES};
+use cgap_crypto::pqc_seal::PqcSealError;
 pub use cgap_crypto::pqc_seal::{sealed_len, CT_OVERHEAD, PQC_SEAL_DOMAIN, SIG_BYTES, TAG_LEN};
 
 /// Kernel refusal classes, carried as an integer field on
@@ -89,8 +89,11 @@ pub fn seal(
     nonce: &Nonce96,
     rnd: &[u8; 32],
 ) -> Result<Vec<u8>, AoqError> {
-    cgap_crypto::pqc_seal::pqc_seal(dk, ek, plaintext, aad, key, nonce, rnd)
-        .map_err(|e| AoqError::PqcSealRefused { class: PqcSealClass::from(e) })
+    cgap_crypto::pqc_seal::pqc_seal(dk, ek, plaintext, aad, key, nonce, rnd).map_err(|e| {
+        AoqError::PqcSealRefused {
+            class: PqcSealClass::from(e),
+        }
+    })
 }
 
 /// Composite open (pure delegation to [`cgap_crypto::pqc_seal::pqc_open`]):
@@ -108,6 +111,9 @@ pub fn open(
     key: &[u8; 32],
     nonce: &Nonce96,
 ) -> Result<(), AoqError> {
-    cgap_crypto::pqc_seal::pqc_open(ek, plaintext, sealed, aad, key, nonce)
-        .map_err(|e| AoqError::PqcSealRefused { class: PqcSealClass::from(e) })
+    cgap_crypto::pqc_seal::pqc_open(ek, plaintext, sealed, aad, key, nonce).map_err(|e| {
+        AoqError::PqcSealRefused {
+            class: PqcSealClass::from(e),
+        }
+    })
 }

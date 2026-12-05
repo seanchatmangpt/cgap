@@ -52,7 +52,10 @@ version = "26.11.17"
 edition = "2021"
 # MSRV-02 (DOD-01 F2): workspace-scope MSRV. Matches crates/cli's declared
 # 1.85 (edition-2021-era stable features). Members opt in via
-# `rust-version.workspace = true`; not yet wired (file ownership).
+# `rust-version.workspace = true`; wiring is per-member (see each member
+# manifest), and the CI msrv job checks the floor. Members that declare no
+# rust-version (so the floor is not enforced on them): cgap-aoq, cbmqs-cli,
+# ontology-packs/fibo, ontology-packs/cloud.
 rust-version = "1.85"
 repository = "https://github.com/seanchatmangpt/cgap"
 authors = ["Sean Chatman <info@chatmangpt.com>"]
@@ -62,11 +65,12 @@ authors = ["Sean Chatman <info@chatmangpt.com>"]
 # exits, and abort is load-bearing for one of them. A panic escaping the
 # serve loop becomes SIGABRT, the arcus supervisor reaps the abnormal death
 # and respawns a fresh generation — the process-boundary twin of the
-# in-process catch_unwind -> BUSY surface in
-# crates/cgap-ffi/src/aoq_session.rs:202-401. With unwind, a poisoned serve
-# loop would keep serving; with abort, every poison lands on the supervisor
-# boundary where the respawn/derive law already governs. Twin profile
-# blocks (dev/audit) carry the same law.
+# catch_unwind wrappers in crates/cgap-ffi/src/aoq_session.rs, which only
+# take effect under panic=unwind builds (under panic=abort a panic aborts
+# the process; the sidecar process boundary is the containment). With
+# unwind, a poisoned serve loop would keep serving; with abort, every
+# poison lands on the supervisor boundary where the respawn/derive law
+# already governs. Twin profile blocks (dev/audit) carry the same law.
 [profile.release]
 lto = "thin"
 codegen-units = 1

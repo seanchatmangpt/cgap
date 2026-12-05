@@ -53,13 +53,15 @@ fn mib_s(bytes: usize, secs: f64) -> f64 {
 }
 
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn perf_baseline_git_plane() {
     // ZP-18 timing fence: informational throughput baselines are only
     // meaningful on a release profile; under dev the baseline loud-SKIPs.
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP perf_baseline_git_plane: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED perf_baseline_git_plane: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     let blobs = corpus();
     let total: usize = blobs.iter().map(|b| b.len()).sum();

@@ -50,6 +50,45 @@
 use core::alloc::{GlobalAlloc, Layout};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+/// Load the armed site label: seqlock over (ptr, len) so a concurrent re-arm
+/// can never yield a torn pair. Bounded retries; returns "" if unstable.
+fn load_site() -> &'static str {
+    let mut tries = 0u32;
+    while tries < 1024 {
+        tries += 1;
+        let s1 = SITE_SEQ.load(Ordering::Acquire);
+        if s1 & 1 == 1 {
+            continue;
+        }
+        let addr = SITE_PTR.load(Ordering::Acquire);
+        let len = SITE_LEN.load(Ordering::Acquire);
+        if SITE_SEQ.load(Ordering::Acquire) != s1 {
+            continue;
+        }
+        if addr == 0 {
+            return "";
+        }
+        // SAFETY: (addr, len) was published together by `start_hot_path_budget`
+        // from a `&'static str`; the seqlock check above proves both loads saw
+        // the same publication, so the slice is valid, in-bounds, `'static`,
+        // and was UTF-8 when published.
+        return unsafe {
+            core::str::from_utf8_unchecked(core::slice::from_raw_parts(addr as *const u8, len))
+        };
+    }
+    ""
+}
+
+/// Saturating add on an atomic counter; never panics (GlobalAlloc context).
+#[inline]
+fn sat_add(cell: &AtomicUsize, n: usize) -> usize {
+    match cell.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
+        Some(v.saturating_add(n))
+    }) {
+        Ok(prev) | Err(prev) => prev.saturating_add(n),
+    }
+}
+
 // OWNER-THREAD LAW (measured, this session): budget state is
 // process-global, but the budget LAW is about the hot-path thread.
 // Witnessed: under the libtest harness the HARNESS thread allocates
@@ -93,6 +132,8 @@ static MAX_ALLOCS: AtomicUsize = AtomicUsize::new(0);
 static MAX_BYTES: AtomicUsize = AtomicUsize::new(0);
 static COUNT_ALLOCS: AtomicUsize = AtomicUsize::new(0);
 static COUNT_BYTES: AtomicUsize = AtomicUsize::new(0);
+// Armed site label as a seqlocked (ptr, len) pair; see `load_site`.
+static SITE_SEQ: AtomicUsize = AtomicUsize::new(0);
 static SITE_PTR: AtomicUsize = AtomicUsize::new(0);
 static SITE_LEN: AtomicUsize = AtomicUsize::new(0);
 static BREACH: AtomicBool = AtomicBool::new(false);
@@ -135,8 +176,11 @@ pub fn start_hot_path_budget(
     max_bytes: usize,
 ) -> AllocGuard {
     DEPTH.fetch_add(1, Ordering::AcqRel);
+    // Seqlock publish: odd = write in progress.
+    SITE_SEQ.fetch_add(1, Ordering::AcqRel);
     SITE_PTR.store(site.as_ptr() as usize, Ordering::Release);
     SITE_LEN.store(site.len(), Ordering::Release);
+    SITE_SEQ.fetch_add(1, Ordering::AcqRel);
     MAX_ALLOCS.store(max_allocs, Ordering::Release);
     MAX_BYTES.store(max_bytes, Ordering::Release);
     COUNT_ALLOCS.store(0, Ordering::Release);
@@ -177,13 +221,8 @@ pub fn last_breach() -> Option<Breach> {
     if !BREACH.load(Ordering::Acquire) {
         return None;
     }
-    let ptr = SITE_PTR.load(Ordering::Acquire) as *const u8;
-    let len = SITE_LEN.load(Ordering::Acquire);
-    // SAFETY: SITE_PTR/SITE_LEN are only ever stored from a &'static str
-    // passed to `start_hot_path_budget`; static-lifetime bytes.
-    let site = unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len)) };
     Some(Breach {
-        site,
+        site: load_site(),
         allocs: BREACH_ALLOCS.load(Ordering::Acquire),
         bytes: BREACH_BYTES.load(Ordering::Acquire),
         offending_bytes: BREACH_OFFENDING.load(Ordering::Acquire),
@@ -229,18 +268,15 @@ fn breach(offending_bytes: usize) {
     );
 }
 
-/// Decode the armed site label from the statics (SAFETY: stored from a
-/// &'static str by start_hot_path_budget; static-lifetime bytes).
+/// Armed site label (single-cell read, see `load_site`).
 fn site_label() -> &'static str {
-    let ptr = SITE_PTR.load(Ordering::Acquire) as *const u8;
-    let len = SITE_LEN.load(Ordering::Acquire);
-    unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len)) }
+    load_site()
 }
 
 #[inline]
 fn over_budget(size: usize) -> bool {
-    let allocs = COUNT_ALLOCS.fetch_add(1, Ordering::AcqRel) + 1;
-    let bytes = COUNT_BYTES.fetch_add(size, Ordering::AcqRel) + size;
+    let allocs = sat_add(&COUNT_ALLOCS, 1);
+    let bytes = sat_add(&COUNT_BYTES, size);
     let max_a = MAX_ALLOCS.load(Ordering::Acquire);
     let max_b = MAX_BYTES.load(Ordering::Acquire);
     allocs > max_a || bytes > max_b
@@ -273,12 +309,20 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for EnclaveTrackingAlloc<A> {
             // Contents must survive a realloc; the disarm above already
             // happened, so this copy is untracked (System.realloc would
             // preserve contents; the serve-fresh form must copy).
-            let nl =
-                Layout::from_size_align(new_size, layout.align()).expect("realloc layout valid");
+            // GlobalAlloc contract: never panic; an invalid layout is null.
+            let Ok(nl) = Layout::from_size_align(new_size, layout.align()) else {
+                return core::ptr::null_mut();
+            };
+            // SAFETY: `nl` is a valid layout; forwarded to the inner allocator.
             let fresh = unsafe { self.inner.alloc(nl) };
             if !fresh.is_null() {
+                // SAFETY: `ptr` is valid for `layout.size()` bytes (realloc
+                // contract), `fresh` for `new_size`; distinct live blocks
+                // never overlap. After the copy the old block is released
+                // with its original layout, as realloc requires.
                 unsafe {
                     core::ptr::copy_nonoverlapping(ptr, fresh, layout.size().min(new_size));
+                    self.inner.dealloc(ptr, layout);
                 }
             }
             return fresh;

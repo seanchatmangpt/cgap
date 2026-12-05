@@ -488,14 +488,30 @@ fn read_varint_header(data: &[u8], pos: usize) -> Result<(u8, u64, usize), GitEr
     let mut shift = 4u32;
     let mut cont = first & 0x80 != 0;
     while cont {
+        // Cap at 10 bytes total (shift <= 63), as pack_demux.rs: an unbounded
+        // continuation chain would overflow the shift.
+        if shift > 63 {
+            return Err(GitError::BadVarint);
+        }
         let b = *data.get(i).ok_or(GitError::Truncated)?;
         i += 1;
+        // At shift 60 only 4 bits fit in a u64; higher payload bits would be
+        // silently dropped by the shift.
+        if shift == 60 && (b & 0x7F) > 0x0F {
+            return Err(GitError::BadVarint);
+        }
         size |= ((b & 0x7F) as u64) << shift;
         shift += 7;
         cont = b & 0x80 != 0;
     }
     Ok((obj_type, size, i - pos))
 }
+
+/// Lower bound on one pack entry: 1 type/size header byte + 1 body byte
+/// (a real entry also carries a 2-byte zlib header and adler32; 2 is safe).
+const MIN_ENTRY_BYTES: usize = 2;
+/// Cap on `Vec` preallocation from the untrusted header object count.
+const MAX_PREALLOC_OBJECTS: usize = 1 << 16;
 
 /// Parse a v2 pack of zlib-compressed objects: verify magic, version, every
 /// object header/body boundary (inflating each body and checking its
@@ -509,16 +525,23 @@ pub fn parse_pack_v2(pack: &[u8]) -> Result<alloc::vec::Vec<ParsedObject>, GitEr
         return Err(GitError::BadMagic);
     }
     let count = u32::from_be_bytes(pack[8..12].try_into().unwrap()) as usize;
+    // The header count is attacker-controlled: it cannot exceed what the
+    // bytes between the 12-byte header and 20-byte trailer could hold.
+    if count > (pack.len() - 32) / MIN_ENTRY_BYTES {
+        return Err(GitError::TooManyObjects(count));
+    }
     let body_end = pack.len() - 20;
     let expect: Oid = pack[body_end..].try_into().unwrap();
     if sha1(&pack[..body_end]) != expect {
         return Err(GitError::PackChecksumMismatch);
     }
     let mut pos = 12usize;
-    let mut objs = alloc::vec::Vec::with_capacity(count);
+    let mut objs = alloc::vec::Vec::with_capacity(count.min(MAX_PREALLOC_OBJECTS));
     for _ in 0..count {
         let (obj_type, size, hdr_len) = read_varint_header(pack, pos)?;
-        if size > u32::MAX as u64 {
+        if size > u32::MAX as u64 || size > crate::deflate::DEFAULT_MAX_OUT as u64 {
+            // Per-object cap = DEFAULT_MAX_OUT (1 GiB, deflate.rs): the
+            // declared size bounds the inflate allocation.
             return Err(GitError::SizeOverflow);
         }
         let body_start = pos + hdr_len;
@@ -530,8 +553,10 @@ pub fn parse_pack_v2(pack: &[u8]) -> Result<alloc::vec::Vec<ParsedObject>, GitEr
         }
         // Inflate the zlib body to find its true extent and validate the
         // declared uncompressed size.
-        let (data, used) = crate::deflate::inflate(&pack[body_start + 2..pack.len() - 20])
-            .map_err(|_| GitError::BadVarint)?;
+        // Bounded by the declared size: a body expanding past it refuses
+        // typed OutputLimitExceeded instead of inflating unbounded.
+        let (data, used) =
+            crate::deflate::inflate_bounded(&pack[body_start + 2..pack.len() - 20], size as usize)?;
         let used = used + 2 + 4; // zlib header + deflate stream + adler32 trailer
         if data.len() as u64 != size {
             return Err(GitError::BadVarint);
@@ -656,6 +681,27 @@ mod tests {
 
     fn blob_bytes(n: usize, seed: u8) -> Vec<u8> {
         (0..n).map(|i| (i as u8).wrapping_add(seed)).collect()
+    }
+
+    /// Entry declares size 4 but its real deflate body expands to 16 bytes:
+    /// the declared size bounds inflation, refusing typed.
+    #[test]
+    fn parse_pack_v2_body_exceeding_declared_size_refuses_typed() {
+        let body = crate::deflate::deflate_fixed(&[7u8; 16]);
+        let mut pack: Vec<u8> = Vec::new();
+        pack.extend_from_slice(b"PACK");
+        pack.extend_from_slice(&2u32.to_be_bytes());
+        pack.extend_from_slice(&1u32.to_be_bytes());
+        pack.push((3 << 4) | 4); // blob, declared size 4
+        pack.extend_from_slice(&[0x78, 0x01]);
+        pack.extend_from_slice(&body);
+        pack.extend_from_slice(&[0u8; 4]); // adler32 (not reached)
+        let sig = sha1(&pack);
+        pack.extend_from_slice(&sig);
+        assert!(matches!(
+            parse_pack_v2(&pack),
+            Err(GitError::OutputLimitExceeded { .. })
+        ));
     }
 
     #[test]
@@ -858,6 +904,21 @@ mod tests {
             Err(GitError::TooManyObjects(n)) => assert_eq!(n, MAX_OBJECTS + 1),
             other => panic!("expected cap error, got {:?}", other.map(|_| ())),
         }
+    }
+
+    /// V2611-1230: a 12-byte header claiming u32::MAX objects (plus the
+    /// 20-byte trailer slot) is refused typed, before any preallocation.
+    #[test]
+    fn huge_header_count_rejected_without_alloc() {
+        let mut pack = Vec::new();
+        pack.extend_from_slice(b"PACK");
+        pack.extend_from_slice(&2u32.to_be_bytes());
+        pack.extend_from_slice(&u32::MAX.to_be_bytes());
+        pack.extend_from_slice(&[0u8; 20]);
+        assert_eq!(
+            parse_pack_v2(&pack),
+            Err(GitError::TooManyObjects(u32::MAX as usize))
+        );
     }
 
     #[test]

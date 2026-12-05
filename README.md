@@ -12,13 +12,13 @@ Sovereign columnar/deductive compute substrate:
 
 ## Crates
 
-23 workspace members: 20 publish-true / 3 publish-false (flag table
-re-derived 2026-11-02; authority:
+26 workspace members: 21 publish-true / 5 publish-false (per CLAUDE.md,
+2026-11-04 re-derivation; earlier flag table 2026-11-02 authority:
 docs/jira/v26.11.2/01-release-gates.md "G1-PUBLISH flag table —
 refreshed re-derivation", receipt
-docs/jira/v26.11.2/audit/pub-02-flag-table-rederivation.md). Plus 6
-standalone non-members (cgap-verification, csct, cli, cgap-fleet-ops,
-cgap-ocel2, wasm-footprint). Registry codes are live crates.io API
+docs/jira/v26.11.2/audit/pub-02-flag-table-rederivation.md). On disk but
+NOT root members: cgap-mcp, cgap-ocel2, cgap-fleet-ops, cgap-verification,
+csct, cli (plus standalone wasm-footprint). Registry codes are live crates.io API
 reads sampled 2026-11-02 (UA cgap-publish-receipt; receipts:
 docs/jira/v26.11.1/waves/coord-publish-record.md +
 p3-api-verify-all.md). Prior "22 crates" claim superseded (ERRATA:
@@ -35,13 +35,14 @@ sampling): cgap-branchless (DOD-02 flip,
 docs/jira/v26.11.2/lanes/lane-dod-02-branchless-pub.md),
 cgap-integration (flag re-read `crates/integration/Cargo.toml:8`).
 
-`publish = false` (3): cgap-beam (BEAM NIF membrane), bench
-(registry name collision), cgap-court (structural [[test]]-only).
+`publish = false` (5): cgap-beam (BEAM NIF membrane), bench
+(registry name collision), cgap-court (structural [[test]]-only),
+cbmqs-cli (std host tool), wire-shm (YD-3).
 
 - One-line crate roles are kept in the flag table itself.
 - Descriptive tables here were removed (ERRATA: they had drifted —
   listed cgap-core/storage/bn3/gate/p28/ffi as unregistered when the
-  2026-11-02 API read shows 17 of 23 members on the registry).
+  2026-11-02 API read shows 17 of the then-23 members on the registry).
 - Removal receipt: waves/w-readme2.md (docs/jira/v26.11.2) — the
   table removal is the README reconciliation wave's diff.
 

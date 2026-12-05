@@ -39,7 +39,10 @@ fn facade_delegation_roundtrip_is_byte_identical_to_direct_kernel() {
         facade::seal(&dk, &ek, PLAINTEXT, AAD, &KEY, &nonce, &RND).expect("facade seal");
     let direct = cgap_crypto::pqc_seal::pqc_seal(&dk, &ek, PLAINTEXT, AAD, &KEY, &nonce, &RND)
         .expect("kernel seal");
-    assert_eq!(via_facade, direct, "facade seal must be byte-identical to direct kernel");
+    assert_eq!(
+        via_facade, direct,
+        "facade seal must be byte-identical to direct kernel"
+    );
     assert_eq!(via_facade.len(), facade::sealed_len(PLAINTEXT.len()));
 
     // Leg 1b: facade open of the facade seal.
@@ -79,7 +82,11 @@ fn bad_signature_via_facade_is_typed_refusal_and_plaintext_never_materialized() 
 
     match facade::open(&ek, &mut pt, &tampered, AAD, &KEY, &nonce) {
         Err(AoqError::PqcSealRefused { class }) => {
-            assert_eq!(class, facade::PqcSealClass::BadSignature, "typed refusal class");
+            assert_eq!(
+                class,
+                facade::PqcSealClass::BadSignature,
+                "typed refusal class"
+            );
             assert_eq!(class.class_code(), 0x50_03);
         }
         Err(other) => panic!("wrong typed refusal: {other:?}"),

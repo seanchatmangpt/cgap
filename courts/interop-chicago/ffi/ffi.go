@@ -21,7 +21,8 @@ package ffi
 #include <stddef.h>
 
 // Layout twin of cgap_frame_view (include/cgap.h:77-82, LP64 pin:
-// 24 bytes, 8-aligned; asserted in alloc_court_test.go via unsafe.Sizeof).
+// 24 bytes, 8-aligned; size and field offsets asserted at compile time
+// in ffi.go).
 typedef struct {
   const uint8_t* payload;
   size_t payload_len;
@@ -84,25 +85,43 @@ type View struct {
 	RuleCount  C.uint32_t
 }
 
+// Layout pin: View must match C.cgap_frame_view byte-for-byte; a size
+// drift fails compilation (negative array length).
+var _ [unsafe.Sizeof(View{}) - unsafe.Sizeof(C.cgap_frame_view{})]struct{}
+var _ [unsafe.Sizeof(C.cgap_frame_view{}) - unsafe.Sizeof(View{})]struct{}
+
+// Absolute LP64 pins: 24 bytes total, both directions.
+var _ [unsafe.Sizeof(C.cgap_frame_view{}) - 24]struct{}
+var _ [24 - unsafe.Sizeof(C.cgap_frame_view{})]struct{}
+
+// Per-field offset pins, Go View vs C cgap_frame_view, both directions.
+var _ [unsafe.Offsetof(View{}.Payload) - unsafe.Offsetof(C.cgap_frame_view{}.payload)]struct{}
+var _ [unsafe.Offsetof(C.cgap_frame_view{}.payload) - unsafe.Offsetof(View{}.Payload)]struct{}
+var _ [unsafe.Offsetof(View{}.PayloadLen) - unsafe.Offsetof(C.cgap_frame_view{}.payload_len)]struct{}
+var _ [unsafe.Offsetof(C.cgap_frame_view{}.payload_len) - unsafe.Offsetof(View{}.PayloadLen)]struct{}
+var _ [unsafe.Offsetof(View{}.SchemaID) - unsafe.Offsetof(C.cgap_frame_view{}.schema_id)]struct{}
+var _ [unsafe.Offsetof(C.cgap_frame_view{}.schema_id) - unsafe.Offsetof(View{}.SchemaID)]struct{}
+var _ [unsafe.Offsetof(View{}.RuleCount) - unsafe.Offsetof(C.cgap_frame_view{}.rule_count)]struct{}
+var _ [unsafe.Offsetof(C.cgap_frame_view{}.rule_count) - unsafe.Offsetof(View{}.RuleCount)]struct{}
+
 // AdmitFrame crosses the membrane once; the returned view borrows
 // `bytes` — the borrow lives only while the caller keeps the pin (see
 // PinFrame). Status is the sovereign status word (cited constants
 // above).
 func AdmitFrame(bytes []byte, out *View) uint32 {
 	var p *C.uint8_t
+	var pin runtime.Pinner
+	defer pin.Unpin()
 	if len(bytes) > 0 {
 		p = (*C.uint8_t)(unsafe.Pointer(&bytes[0]))
+		// cgo pointer law: pin the callee-visible Go memory (the C view
+		// stores a pointer INTO bytes). Empty input crosses as NULL/0.
+		pin.Pin(&bytes[0])
 	}
 	var vp *C.cgap_frame_view
 	if out != nil {
 		vp = (*C.cgap_frame_view)(unsafe.Pointer(out))
 	}
-	// cgo pointer law: the C view stores a pointer INTO the caller's Go
-	// bytes (the zero-copy law carried across the membrane); pin the
-	// callee-visible Go memory for the crossing.
-	var pin runtime.Pinner
-	pin.Pin(&bytes[0])
-	defer pin.Unpin()
 	return uint32(C.cgap_admit_frame(p, C.size_t(len(bytes)), vp))
 }
 

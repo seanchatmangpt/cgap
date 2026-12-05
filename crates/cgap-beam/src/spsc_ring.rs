@@ -27,7 +27,16 @@ pub struct SpscRing<T> {
     slots: [UnsafeCell<MaybeUninit<T>>; RING_CAPACITY],
 }
 
-unsafe impl<T: Send> Sync for SpscRing<T> {}
+// SAFETY: Sync is sound only under the single-producer/single-consumer (SPSC)
+// contract: at most ONE thread calls `try_push` and at most ONE thread calls
+// `try_pop` at any time. The producer is the sole writer of `head` and of the
+// slot at `head & MASK`; the consumer is the sole writer of `tail` and sole
+// reader of the slot at `tail & MASK`. Release-store of the cursor after the
+// slot access paired with Acquire-load on the other side orders the slot
+// hand-off. `T: Copy` matches `try_pop`'s bitwise `assume_init` read.
+// Nothing in the type system enforces the SPSC split: two producers or two
+// consumers is a data race (UB) and is the caller's responsibility to avoid.
+unsafe impl<T: Copy + Send> Sync for SpscRing<T> {}
 
 impl<T: Copy> Default for SpscRing<T> {
     fn default() -> Self {
@@ -57,6 +66,13 @@ impl<T: Copy> SpscRing<T> {
         }
     }
 
+    /// Pushes `item`; returns `false` when full.
+    ///
+    /// # Contract
+    ///
+    /// SPSC: only one thread may act as producer. Concurrent `try_push` calls
+    /// from two threads race on `head` and the slot (undefined behavior). The
+    /// compiler cannot check this; it is the caller's responsibility.
     #[inline(always)]
     pub fn try_push(&self, item: T) -> bool {
         let current_head = self.head.value.load(Ordering::Relaxed);
@@ -70,6 +86,9 @@ impl<T: Copy> SpscRing<T> {
 
         // Unconditional bitwise power-of-two mask
         let slot = (current_head & RING_MASK) as usize;
+        // SAFETY: slot < RING_CAPACITY by mask; the occupancy check above shows
+        // the consumer has released this slot (tail Acquire), and the single
+        // producer is its only writer until `head` is Release-stored below.
         unsafe {
             (*self.slots[slot].get()).write(item);
         }
@@ -81,6 +100,13 @@ impl<T: Copy> SpscRing<T> {
         true
     }
 
+    /// Pops the oldest item; `None` when empty.
+    ///
+    /// # Contract
+    ///
+    /// SPSC: only one thread may act as consumer. Concurrent `try_pop` calls
+    /// from two threads race on `tail` and the slot (undefined behavior). The
+    /// compiler cannot check this; it is the caller's responsibility.
     #[inline(always)]
     pub fn try_pop(&self) -> Option<T> {
         let current_tail = self.tail.value.load(Ordering::Relaxed);
@@ -91,6 +117,9 @@ impl<T: Copy> SpscRing<T> {
         }
 
         let slot = (current_tail & RING_MASK) as usize;
+        // SAFETY: head != tail (Acquire) means the producer initialized this
+        // slot before its Release store of `head`; `T: Copy` makes the bitwise
+        // read a plain copy, and the single consumer is the only reader.
         let item = unsafe { (*self.slots[slot].get()).assume_init() };
 
         self.tail

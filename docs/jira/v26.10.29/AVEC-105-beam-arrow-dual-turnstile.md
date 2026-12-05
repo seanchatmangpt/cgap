@@ -33,6 +33,6 @@ Erlang BEAM garbage collector sweeps resource envelopes independently of externa
 ```
 
 ## Acceptance Criteria
-- [ ] Implement `TurnstileEnvelope<T>` in `crates/avec-beam/src/resources.rs` with `AtomicU8` state.
+- [ ] Implement `TurnstileEnvelope<T>` (SPEC-ONLY/ABSENT in code: no such type exists in any .rs file) in `crates/avec-beam/src/resources.rs` with `AtomicU8` state.
 - [ ] Wire both BEAM resource destructor and `ArrowArray.release` callback to the turnstile.
 - [ ] Run `escript test/beam_test.escript` verifying sub-50 ns dispatch without leaks.

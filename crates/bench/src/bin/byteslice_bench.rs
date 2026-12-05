@@ -150,7 +150,10 @@ fn main() {
             mask, ref_mask,
             "k={k}: scan mask != materialize-then-filter reference"
         );
-        assert!(observed_hits >= MIN_HITS, "k={k}: bench needle never hits — vacuous scan");
+        assert!(
+            observed_hits >= MIN_HITS,
+            "k={k}: bench needle never hits — vacuous scan"
+        );
         println!(
             "byteslice pre-flight k={k}: rows={ROWS}, sub-columns={cols} ({} B), \
              needle={needle} hits {observed_hits} rows (masks bitwise-equal)",

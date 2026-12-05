@@ -38,7 +38,7 @@ pub const fn fnv1a32(data: &[u8]) -> u32 {
 pub fn encode(header: &AoqHeader, out: &mut [u8]) -> Result<(), AoqError> {
     if out.len() < SIZE_BYTES {
         return Err(AoqError::BufferTooShort {
-            got: out.len() as u16,
+            got: u16::try_from(out.len()).unwrap_or(u16::MAX),
         });
     }
     out[0..4].copy_from_slice(&header.magic.to_le_bytes());
@@ -56,7 +56,9 @@ pub fn encode(header: &AoqHeader, out: &mut [u8]) -> Result<(), AoqError> {
 }
 
 /// Decode a header from `buf` (first `SIZE_BYTES` bytes), verifying magic,
-/// version, epoch, reserved tail, and the FNV-1a32 digest.
+/// version, epoch, the FNV-1a32 digest, the mode byte (offset 24, one of
+/// `0x00/0x01/0x02/0x03/0x80`), and the zero reserved span `[25..60)`
+/// — in that order after epoch.
 ///
 /// # Errors
 /// Typed [`AoqError`] refusals, integer fields only.
@@ -64,7 +66,7 @@ pub fn encode(header: &AoqHeader, out: &mut [u8]) -> Result<(), AoqError> {
 pub fn decode(buf: &[u8]) -> Result<AoqHeader, AoqError> {
     if buf.len() < SIZE_BYTES {
         return Err(AoqError::HeaderTooShort {
-            got: buf.len() as u16,
+            got: u16::try_from(buf.len()).unwrap_or(u16::MAX),
         });
     }
     let magic = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
@@ -86,8 +88,7 @@ pub fn decode(buf: &[u8]) -> Result<AoqHeader, AoqError> {
     ]);
     let frame_ordinal = u32::from_le_bytes([buf[16], buf[17], buf[18], buf[19]]);
     let seq = u32::from_le_bytes([buf[20], buf[21], buf[22], buf[23]]);
-    // Reserved tail: ignored on read (IPC1 zero-tail discipline) but
-    // digest-covered — a tampered tail fails the digest check below.
+    // Check order (fmam bank_06 verify): digest, then mode, then reserved.
     let mut reserved = [0u8; 36];
     reserved.copy_from_slice(&buf[24..60]);
     let stored = u32::from_le_bytes([buf[60], buf[61], buf[62], buf[63]]);
@@ -97,6 +98,15 @@ pub fn decode(buf: &[u8]) -> Result<AoqHeader, AoqError> {
             expected: stored,
             got: computed,
         });
+    }
+    // Byte 24 = AoQ1 mode byte; closed set.
+    let mode = buf[24];
+    if !matches!(mode, 0x00 | 0x01 | 0x02 | 0x03 | 0x80) {
+        return Err(AoqError::UnknownMode(mode));
+    }
+    // Bytes [25..60) must be zero.
+    if buf[25..60].iter().any(|&b| b != 0) {
+        return Err(AoqError::ReservedNonZero);
     }
     Ok(AoqHeader {
         magic,
@@ -108,4 +118,78 @@ pub fn decode(buf: &[u8]) -> Result<AoqHeader, AoqError> {
         reserved,
         header_digest: stored,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Build a digest-valid 64-byte header with a valid epoch, then apply
+    /// `mutate` to bytes `[0..60)` and re-seal the digest.
+    fn sealed(mutate: impl FnOnce(&mut [u8; 64])) -> [u8; 64] {
+        let mut buf = [0u8; 64];
+        buf[0..4].copy_from_slice(&MAGIC.to_le_bytes());
+        buf[4..6].copy_from_slice(&VERSION.to_le_bytes());
+        let epoch = (0u16..=64)
+            .find(|e| Epoch::try_from(*e).is_ok())
+            .unwrap_or(0);
+        buf[6..8].copy_from_slice(&epoch.to_le_bytes());
+        mutate(&mut buf);
+        let d = fnv1a32(&buf[0..60]);
+        buf[60..64].copy_from_slice(&d.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn allowed_modes_decode() {
+        for m in [0x00u8, 0x01, 0x02, 0x03, 0x80] {
+            let b = sealed(|b| b[24] = m);
+            assert_eq!(decode(&b).map(|h| h.reserved[0]), Ok(m));
+        }
+    }
+
+    #[test]
+    fn unknown_mode_refused() {
+        for m in [0x04u8, 0x7F, 0x81, 0xFF] {
+            let b = sealed(|b| b[24] = m);
+            assert_eq!(decode(&b), Err(AoqError::UnknownMode(m)));
+        }
+    }
+
+    #[test]
+    fn reserved_nonzero_refused_at_every_offset() {
+        for i in 25..60 {
+            let b = sealed(|b| b[i] = 1);
+            assert_eq!(decode(&b), Err(AoqError::ReservedNonZero), "offset {i}");
+        }
+    }
+
+    #[test]
+    fn digest_checked_before_mode_and_reserved() {
+        let mut b = sealed(|_| {});
+        b[24] = 0x7F;
+        b[30] = 1;
+        assert!(matches!(
+            decode(&b),
+            Err(AoqError::DigestMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn mode_checked_before_reserved() {
+        let b = sealed(|b| {
+            b[24] = 0x7F;
+            b[30] = 1;
+        });
+        assert_eq!(decode(&b), Err(AoqError::UnknownMode(0x7F)));
+    }
+
+    #[test]
+    fn encode_output_decodes() {
+        let b = sealed(|_| {});
+        let h = decode(&b).expect("canonical header");
+        let mut out = [0xAAu8; 64];
+        assert_eq!(encode(&h, &mut out), Ok(()));
+        assert_eq!(out, b);
+    }
 }

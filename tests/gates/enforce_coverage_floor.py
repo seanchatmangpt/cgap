@@ -45,6 +45,24 @@ PROBES = [
 ]
 
 
+def require_owned(path):
+    """Refuse (exit 1) if an existing path is a symlink or not owned by the
+    current uid. These dirs are REUSED across runs (venv + coverage data;
+    /tmp/c06-cov is also pinned in tests/gates/.coveragerc), so the stable
+    path stays and ownership is validated instead. Missing paths pass here
+    and are reported by the existing missing-data/spawn handling."""
+    if os.path.islink(path):
+        print("FLOOR: refusing symlinked %s" % path)
+        sys.exit(1)
+    if os.path.exists(path):
+        if os.stat(path).st_uid != os.getuid():
+            print("FLOOR: %s not owned by uid %d" % (path, os.getuid()))
+            sys.exit(1)
+        if os.stat(path).st_mode & 0o022:
+            print("FLOOR: %s is group/world-writable" % path)
+            sys.exit(1)
+
+
 def sh(args):
     return subprocess.run(args, cwd=str(REPO), capture_output=True,
                           text=True, timeout=600)
@@ -101,6 +119,9 @@ def silent_pass_probes():
 def main():
     floor = float(sys.argv[sys.argv.index("--floor") + 1]) \
         if "--floor" in sys.argv else FLOOR
+    require_owned("/tmp/c06-venv")
+    require_owned(VENV)
+    require_owned("/tmp/c06-cov")
     rc = combine()
     if rc:
         return rc

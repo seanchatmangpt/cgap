@@ -148,13 +148,23 @@ aoq-gate:
     # target is not installed (gate exit class 3), never a fake pass.
     CARGO_TARGET_DIR="$ROOT/target-aoq-lane" cargo check -p cgap-aoq \
       --target wasm32-unknown-unknown
+    SKIPPED=0
     if rustup target list --installed | grep -q '^riscv32imc$'; then
       CARGO_TARGET_DIR="$ROOT/target-aoq-lane" cargo check -p cgap-aoq \
         --target riscv32imc
     else
+      SKIPPED=1
       echo "[SKIP] riscv32imc target not installed (loud skip, exit class 3)"
     fi
-    echo "aoq-gate GREEN"
+    if [ "$SKIPPED" -eq 1 ] && [ "${CGAP_REQUIRE_RISCV:-0}" = "1" ]; then
+      echo "aoq-gate LOUD_SKIP: riscv32imc required (CGAP_REQUIRE_RISCV=1) but target missing" >&2
+      exit 3
+    fi
+    if [ "$SKIPPED" -eq 1 ]; then
+      echo "aoq-gate GREEN-WITH-SKIP (riscv32imc leg not run)"
+    else
+      echo "aoq-gate GREEN"
+    fi
 
 # sleep-gate — no-sleep doctrine Law 3 (port of smalt just 29-sleep).
 # Fail-closed: unclassified fixed sleeps in crates/** refuse; lawful forms

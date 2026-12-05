@@ -203,7 +203,10 @@ impl core::fmt::Display for TapRefusal {
                 write!(f, "ordinal law: expected {expected}, row carries {got}")
             }
             Self::BudgetLaw { expected, got } => {
-                write!(f, "budget law: expected budget {expected}, row carries {got}")
+                write!(
+                    f,
+                    "budget law: expected budget {expected}, row carries {got}"
+                )
             }
             Self::EpochLaw { expected, got } => {
                 write!(f, "epoch law: expected {expected}, row carries {got}")
@@ -254,13 +257,17 @@ impl TapEvent {
         let mut fingerprint = [0u8; 32];
         fingerprint.copy_from_slice(&row[off::FINGERPRINT..off::FINGERPRINT + 32]);
         Ok(Self {
-            ordinal: u32::from_le_bytes(row[off::ORDINAL..off::ORDINAL + 4]
-                .try_into()
-                .expect("fixed 4-byte slice")),
+            ordinal: u32::from_le_bytes(
+                row[off::ORDINAL..off::ORDINAL + 4]
+                    .try_into()
+                    .expect("fixed 4-byte slice"),
+            ),
             state: row[off::STATE],
             kind: row[off::KIND],
             epoch: u16::from_le_bytes(
-                row[off::EPOCH..off::EPOCH + 2].try_into().expect("fixed 2-byte slice"),
+                row[off::EPOCH..off::EPOCH + 2]
+                    .try_into()
+                    .expect("fixed 2-byte slice"),
             ),
             budget: u32::from_le_bytes(
                 row[off::BUDGET..off::BUDGET + 4]
@@ -311,13 +318,20 @@ impl TapEvent {
     fn seal_static(&self) -> Result<&'static SealedBlock<'static>, TapRefusal> {
         let values = row_values(self);
         let lanes = [&values[..]];
-        let slab = SlabView { lanes: &lanes, rows: TAP_ROW_BYTES as u32, bits: 8 };
+        let slab = SlabView {
+            lanes: &lanes,
+            rows: TAP_ROW_BYTES as u32,
+            bits: 8,
+        };
         let buf: &'static mut StaticPageBuffer<4096> =
             Box::leak(Box::new(StaticPageBuffer::<4096>::new()));
         let mut writer = buf.writer();
-        writer.write_slab(&slab).map_err(|_| TapRefusal::ResealShape)?;
-        let sealed: &'static SealedBlock<'static> =
-            Box::leak(Box::new(writer.seal(None).map_err(|_| TapRefusal::ResealShape)?));
+        writer
+            .write_slab(&slab)
+            .map_err(|_| TapRefusal::ResealShape)?;
+        let sealed: &'static SealedBlock<'static> = Box::leak(Box::new(
+            writer.seal(None).map_err(|_| TapRefusal::ResealShape)?,
+        ));
         Ok(sealed)
     }
 
@@ -331,10 +345,16 @@ impl TapEvent {
     pub(crate) fn reseal_bytes(&self) -> Result<Vec<u8>, TapRefusal> {
         let values = row_values(self);
         let lanes = [&values[..]];
-        let slab = SlabView { lanes: &lanes, rows: TAP_ROW_BYTES as u32, bits: 8 };
+        let slab = SlabView {
+            lanes: &lanes,
+            rows: TAP_ROW_BYTES as u32,
+            bits: 8,
+        };
         let mut buf = StaticPageBuffer::<4096>::new();
         let mut writer = buf.writer();
-        writer.write_slab(&slab).map_err(|_| TapRefusal::ResealShape)?;
+        writer
+            .write_slab(&slab)
+            .map_err(|_| TapRefusal::ResealShape)?;
         let sealed = writer.seal(None).map_err(|_| TapRefusal::ResealShape)?;
         Ok(sealed.bytes().to_vec())
     }
@@ -447,8 +467,8 @@ impl TapSink {
         // the epoch is constant across a lawful walk, so sink order IS
         // (epoch, ordinal) order — enforced by the epoch law below.
         let mut from: u8 = 0; // SessionState::HandshakeInit
-        // Rows mint AFTER the accepted step, so the first row carries
-        // the ordinal AFTER the first advance (1 for a fresh session).
+                              // Rows mint AFTER the accepted step, so the first row carries
+                              // the ordinal AFTER the first advance (1 for a fresh session).
         let mut expect_ordinal: Option<u32> = None;
         let mut expect_budget: u32 = 0;
         let mut epoch: Option<u16> = None;

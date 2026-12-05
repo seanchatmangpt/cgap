@@ -232,7 +232,7 @@ fn run_happy_walk(tap: &AoqEventTap, ek_fresh: &[u8; EK_BYTES]) {
             let frame = sess::parse_frame(buf).expect("court frame parses");
             // CALLER-SIDE LAW: refusals emit nothing — no tap on Err.
             if let Ok(()) = s.step(&frame) {
-                tap.tap(&AoqEvent::mint(s, kind));
+                tap.tap(&AoqEvent::mint(s, kind).expect("mint"));
             }
         };
     let ek = peer_keypair();
@@ -357,7 +357,7 @@ fn c2_refusals_emit_nothing() {
     let buf = ek_frame(0, &ek);
     let frame = sess::parse_frame(&buf).expect("parses");
     session.step(&frame).expect("lawful ek accepted");
-    tap.tap(&AoqEvent::mint(&session, FrameKind::HandshakeEk));
+    tap.tap(&AoqEvent::mint(&session, FrameKind::HandshakeEk).expect("mint"));
     assert_eq!(
         tap.total_tapped(),
         1,

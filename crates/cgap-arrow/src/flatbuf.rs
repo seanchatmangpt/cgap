@@ -141,7 +141,9 @@ fn follow_neg(buf: &[u8], at: usize) -> Result<usize, FbError> {
 /// (`pos = at + stored`), checked in-range.
 fn follow_pos(buf: &[u8], at: usize) -> Result<usize, FbError> {
     let s = rd_u32(buf, at)?;
-    let pos = (at as u64).checked_add(s as u64).ok_or(FbError::BadOffset)?;
+    let pos = (at as u64)
+        .checked_add(s as u64)
+        .ok_or(FbError::BadOffset)?;
     if pos as usize >= buf.len() {
         return Err(FbError::BadOffset);
     }
@@ -253,7 +255,9 @@ impl<'a> Table<'a> {
         if e > self.buf.len() {
             return Err(FbError::BadOffset);
         }
-        core::str::from_utf8(&self.buf[s..e]).map(Some).map_err(|_| FbError::BadUtf8)
+        core::str::from_utf8(&self.buf[s..e])
+            .map(Some)
+            .map_err(|_| FbError::BadUtf8)
     }
 
     /// Vector-of-offsets field `id`: returns (element positions base,
@@ -288,7 +292,11 @@ impl<'a> Table<'a> {
         let Some((base, n)) = self.offset_vector(id)? else {
             return Ok(None);
         };
-        Ok(Some(Kv { buf: self.buf, base, n }))
+        Ok(Some(Kv {
+            buf: self.buf,
+            base,
+            n,
+        }))
     }
 }
 
@@ -385,7 +393,10 @@ impl IndexTy {
     /// Whether the index type is signed.
     #[must_use]
     pub fn signed(self) -> bool {
-        matches!(self, IndexTy::I8 | IndexTy::I16 | IndexTy::I32 | IndexTy::I64)
+        matches!(
+            self,
+            IndexTy::I8 | IndexTy::I16 | IndexTy::I32 | IndexTy::I64
+        )
     }
     fn from_field(f: &FieldView<'_>) -> Result<IndexTy, FbError> {
         match &f.ty {
@@ -548,11 +559,7 @@ impl<'a> FieldView<'a> {
                 Some(DictView { index, id })
             }
         };
-        let meta = t.key_values(6)?.unwrap_or(Kv {
-            buf,
-            base: 0,
-            n: 0,
-        });
+        let meta = t.key_values(6)?.unwrap_or(Kv { buf, base: 0, n: 0 });
         Ok(FieldView {
             name,
             nullable,
@@ -674,7 +681,9 @@ impl<'a> Ty<'a> {
                 let bits = t.scalar_i32(0, 0)?;
                 let signed = t.scalar_u8(1, 0)? != 0;
                 Ok(Ty::Int {
-                    bits: u16::try_from(bits).map_err(|_| FbError::BadEnum { got: i64::from(bits) })?,
+                    bits: u16::try_from(bits).map_err(|_| FbError::BadEnum {
+                        got: i64::from(bits),
+                    })?,
                     signed,
                 })
             }
@@ -698,7 +707,9 @@ impl<'a> Ty<'a> {
                 let bits = t.scalar_i32(1, 32)?;
                 Ok(Ty::Time {
                     unit,
-                    bits: u16::try_from(bits).map_err(|_| FbError::BadEnum { got: i64::from(bits) })?,
+                    bits: u16::try_from(bits).map_err(|_| FbError::BadEnum {
+                        got: i64::from(bits),
+                    })?,
                 })
             }
             10 => {
@@ -743,12 +754,18 @@ impl<'a> Ty<'a> {
                     12 => Ok(Ty::List(Child { buf, at: base })),
                     16 => {
                         let sz = t.scalar_i32(0, 0)?;
-                        Ok(Ty::Fsl { n: sz, elem: Child { buf, at: base } })
+                        Ok(Ty::Fsl {
+                            n: sz,
+                            elem: Child { buf, at: base },
+                        })
                     }
                     13 => Ok(Ty::Struct(fields)),
                     _ => {
                         let sorted = t.scalar_u8(0, 0)? != 0;
-                        Ok(Ty::Map { sorted, entries: fields })
+                        Ok(Ty::Map {
+                            sorted,
+                            entries: fields,
+                        })
                     }
                 }
             }
@@ -789,20 +806,10 @@ impl PartialEq for Ty<'_> {
             (Ty::Int { bits: a, signed: b }, Ty::Int { bits: c, signed: d }) => a == c && b == d,
             (Ty::Float(a), Ty::Float(b)) => a == b,
             (Ty::Date(a), Ty::Date(b)) => a == b,
-            (
-                Ty::Time {
-                    unit: a,
-                    bits: ab,
-                },
-                Ty::Time {
-                    unit: b,
-                    bits: bb,
-                },
-            ) => a == b && ab == bb,
-            (
-                Ty::Timestamp { unit: a, tz: az },
-                Ty::Timestamp { unit: b, tz: bz },
-            ) => a == b && az == bz,
+            (Ty::Time { unit: a, bits: ab }, Ty::Time { unit: b, bits: bb }) => a == b && ab == bb,
+            (Ty::Timestamp { unit: a, tz: az }, Ty::Timestamp { unit: b, tz: bz }) => {
+                a == b && az == bz
+            }
             (
                 Ty::Decimal {
                     precision: ap,
@@ -816,7 +823,11 @@ impl PartialEq for Ty<'_> {
                 },
             ) => ap == bp && asc == bsc && ab == bb,
             (Ty::Interval(a), Ty::Interval(b)) => a == b,
-            (Ty::List(a), Ty::List(b)) => a.field().ok().zip(b.field().ok()).is_some_and(|(x, y)| x == y),
+            (Ty::List(a), Ty::List(b)) => a
+                .field()
+                .ok()
+                .zip(b.field().ok())
+                .is_some_and(|(x, y)| x == y),
             (Ty::Fsl { n: an, elem: ae }, Ty::Fsl { n: bn, elem: be }) => {
                 an == bn && a_elem_eq(ae, be)
             }
@@ -933,9 +944,7 @@ pub fn read_message(region: &[u8]) -> Result<MessageView<'_>, FbError> {
     let version = root.scalar_i16(0, 0)?;
     let header_type = root.scalar_u8(1, 0)?;
     if header_type != HEADER_TYPE_SCHEMA {
-        return Err(FbError::NotSchemaMessage {
-            got: header_type,
-        });
+        return Err(FbError::NotSchemaMessage { got: header_type });
     }
     let body_length = root.scalar_i64(3, 0)?;
     let hp = root
@@ -962,7 +971,6 @@ pub fn message_eq(a: &MessageView<'_>, b: &MessageView<'_>) -> bool {
         && a.schema.endianness == b.schema.endianness
         && a.schema == b.schema
 }
-
 
 // ===========================================================================
 // Writer: backwards flatbuffer builder over a caller buffer (no alloc)
@@ -1026,13 +1034,10 @@ impl<'o> Builder<'o> {
     /// written block start.
     fn push(&mut self, bytes: &[u8]) -> Result<usize, FbError> {
         let n = bytes.len();
-        let new_head = self
-            .head
-            .checked_sub(n)
-            .ok_or(FbError::NoRoom {
-                needed: self.used() + n,
-                got: self.buf.len(),
-            })?;
+        let new_head = self.head.checked_sub(n).ok_or(FbError::NoRoom {
+            needed: self.used() + n,
+            got: self.buf.len(),
+        })?;
         self.buf[new_head..self.head].copy_from_slice(bytes);
         self.head = new_head;
         Ok(self.used())
@@ -1195,7 +1200,6 @@ impl<'o> Builder<'o> {
     }
 }
 
-
 // ===========================================================================
 // Encode driver: the caller-supplied schema tree -> Message flatbuffer
 // ===========================================================================
@@ -1248,7 +1252,11 @@ pub enum Te<'a> {
     /// `Timestamp` (unit + optional timezone).
     Timestamp { unit: TimeUnit, tz: Option<&'a str> },
     /// `Decimal` (precision 1..=38, scale, 128/256 bit width).
-    Decimal { precision: u8, scale: i32, bits: u16 },
+    Decimal {
+        precision: u8,
+        scale: i32,
+        bits: u16,
+    },
     /// `Interval`.
     Interval(IntervalUnit),
     /// `List` (element field).
@@ -1258,7 +1266,11 @@ pub enum Te<'a> {
     /// `Struct` (children).
     Struct(&'a [Fe<'a>]),
     /// `Map` (entries key/value field types).
-    Map { sorted: bool, key: &'a Te<'a>, value: &'a Te<'a> },
+    Map {
+        sorted: bool,
+        key: &'a Te<'a>,
+        value: &'a Te<'a>,
+    },
 }
 
 /// Schema to encode.
@@ -1291,11 +1303,7 @@ impl Depth {
 /// Encode the closed-grammar type into its flatbuffer type table; returns
 /// the type-table offset and the union tag. `children_rows` is scratch for
 /// the children vector offsets.
-fn encode_ty(
-    b: &mut Builder<'_>,
-    t: &Te<'_>,
-    d: &mut Depth,
-) -> Result<(usize, u8), FbError> {
+fn encode_ty(b: &mut Builder<'_>, t: &Te<'_>, d: &mut Depth) -> Result<(usize, u8), FbError> {
     d.enter()?;
     let r = match t {
         Te::Bool => (empty_table(b)?, 6u8),
@@ -1343,7 +1351,11 @@ fn encode_ty(
             }
             (b.table(&mut rows)?, 10)
         }
-        Te::Decimal { precision, scale, bits } => {
+        Te::Decimal {
+            precision,
+            scale,
+            bits,
+        } => {
             let mut rows = mk_rows();
             add_i32(&mut rows, 0, i32::from(*precision));
             add_i32(&mut rows, 1, *scale);
@@ -1395,16 +1407,32 @@ fn encode_ty(
         }
         Te::Map { sorted, key, value } => {
             // entries Struct child: key non-nullable, value nullable.
-            let kf = Fe { name: "key", nullable: false, ty: *(*key), dict: None, meta: &[] };
-            let vf = Fe { name: "value", nullable: true, ty: *(*value), dict: None, meta: &[] };
-            let entries = [kf, vf];
-            let entries_field = encode_field(b, &Fe {
-                name: "entries",
+            let kf = Fe {
+                name: "key",
                 nullable: false,
-                ty: Te::Struct(&entries),
+                ty: *(*key),
                 dict: None,
                 meta: &[],
-            }, d)?;
+            };
+            let vf = Fe {
+                name: "value",
+                nullable: true,
+                ty: *(*value),
+                dict: None,
+                meta: &[],
+            };
+            let entries = [kf, vf];
+            let entries_field = encode_field(
+                b,
+                &Fe {
+                    name: "entries",
+                    nullable: false,
+                    ty: Te::Struct(&entries),
+                    dict: None,
+                    meta: &[],
+                },
+                d,
+            )?;
             let (base, _) = children_vec(b, &[entries_field])?;
             let mut rows = mk_rows();
             add_u8(&mut rows, 0, u8::from(*sorted));
@@ -1432,9 +1460,12 @@ fn empty_table(b: &mut Builder<'_>) -> Result<usize, FbError> {
 /// Row scratch helpers (fixed 64-row buffer, no alloc). Sentinel id
 /// `usize::MAX` marks an unused row.
 fn mk_rows() -> [Row; MAX_SLOTS] {
-    core::array::from_fn(|_| Row { id: usize::MAX, slot: Slot::U8(0), off_start: 0 })
+    core::array::from_fn(|_| Row {
+        id: usize::MAX,
+        slot: Slot::U8(0),
+        off_start: 0,
+    })
 }
-
 
 /// Find the first sentinel slot (caller counts rows with [`n_rows`]).
 fn free_row(rows: &mut [Row; MAX_SLOTS]) -> Option<usize> {
@@ -1444,35 +1475,55 @@ fn free_row(rows: &mut [Row; MAX_SLOTS]) -> Option<usize> {
 /// Add an `i16` slot.
 fn add_i16(rows: &mut [Row; MAX_SLOTS], id: usize, v: i16) {
     if let Some(i) = free_row(rows) {
-        rows[i] = Row { id, slot: Slot::I16(v), off_start: 0 };
+        rows[i] = Row {
+            id,
+            slot: Slot::I16(v),
+            off_start: 0,
+        };
     }
 }
 
 /// Add an `i32` slot.
 fn add_i32(rows: &mut [Row; MAX_SLOTS], id: usize, v: i32) {
     if let Some(i) = free_row(rows) {
-        rows[i] = Row { id, slot: Slot::I32(v), off_start: 0 };
+        rows[i] = Row {
+            id,
+            slot: Slot::I32(v),
+            off_start: 0,
+        };
     }
 }
 
 /// Add an `i64` slot.
 fn add_i64(rows: &mut [Row; MAX_SLOTS], id: usize, v: i64) {
     if let Some(i) = free_row(rows) {
-        rows[i] = Row { id, slot: Slot::I64(v), off_start: 0 };
+        rows[i] = Row {
+            id,
+            slot: Slot::I64(v),
+            off_start: 0,
+        };
     }
 }
 
 /// Add a `u8`/bool slot.
 fn add_u8(rows: &mut [Row; MAX_SLOTS], id: usize, v: u8) {
     if let Some(i) = free_row(rows) {
-        rows[i] = Row { id, slot: Slot::U8(v), off_start: 0 };
+        rows[i] = Row {
+            id,
+            slot: Slot::U8(v),
+            off_start: 0,
+        };
     }
 }
 
 /// Add a forward-offset slot (patched inside [`Builder::table`]).
 fn add_off(rows: &mut [Row; MAX_SLOTS], id: usize, off: usize) {
     if let Some(i) = free_row(rows) {
-        rows[i] = Row { id, slot: Slot::Off(off), off_start: 0 };
+        rows[i] = Row {
+            id,
+            slot: Slot::Off(off),
+            off_start: 0,
+        };
     }
 }
 
@@ -1507,21 +1558,25 @@ fn encode_field(b: &mut Builder<'_>, f: &Fe<'_>, d: &mut Depth) -> Result<usize,
         add_i64(&mut irows, 0, enc.id);
         add_u8(&mut irows, 2, u8::from(enc.index.signed()));
         add_i32(&mut irows, 3, i32::from(enc.index.bits()));
-        let idx_field = encode_field(b, &Fe {
-            name: "",
-            nullable: false,
-            ty: Te::Int {
-                bits: match enc.index {
-                    IndexTy::I8 | IndexTy::U8 => 8u8,
-                    IndexTy::I16 | IndexTy::U16 => 16,
-                    IndexTy::I32 | IndexTy::U32 => 32,
-                    IndexTy::I64 | IndexTy::U64 => 64,
+        let idx_field = encode_field(
+            b,
+            &Fe {
+                name: "",
+                nullable: false,
+                ty: Te::Int {
+                    bits: match enc.index {
+                        IndexTy::I8 | IndexTy::U8 => 8u8,
+                        IndexTy::I16 | IndexTy::U16 => 16,
+                        IndexTy::I32 | IndexTy::U32 => 32,
+                        IndexTy::I64 | IndexTy::U64 => 64,
+                    },
+                    signed: enc.index.signed(),
                 },
-                signed: enc.index.signed(),
+                dict: None,
+                meta: &[],
             },
-            dict: None,
-            meta: &[],
-        }, d)?;
+            d,
+        )?;
         add_off(&mut irows, 1, idx_field);
         let dict = b.table(&mut irows)?;
         add_off(&mut rows, 4, dict);

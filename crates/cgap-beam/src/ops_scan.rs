@@ -323,7 +323,7 @@ pub(crate) extern "C" fn cgap_open(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     if argc != 1 {
         return make_atom(env, "error");
     }
@@ -431,7 +431,7 @@ pub(crate) extern "C" fn cgap_scan(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let (mut start, mut wlen) = (0i64, 0i64);
     if argc != 3
         || unsafe { enif_get_long(env, args[1], &mut start) } == 0

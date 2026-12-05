@@ -50,8 +50,10 @@ pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; D
     buf[32] = f3::K as u8;
     let mut g = [0u8; 64];
     f3::hash_g(&mut g, &buf);
-    let rho: [u8; 32] = g[..32].try_into().unwrap();
-    let sigma: [u8; 32] = g[32..].try_into().unwrap();
+    let mut rho = [0u8; 32];
+    let mut sigma = [0u8; 32];
+    rho.copy_from_slice(&g[..32]);
+    sigma.copy_from_slice(&g[32..]);
 
     let mut a = [[[0i16; f3::N]; f3::K]; f3::K];
     f3::gen_matrix(&mut a, &rho, false);
@@ -249,12 +251,16 @@ fn pke_decrypt(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; 32] {
 #[inline(never)]
 pub fn decaps(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; SS_LEN] {
     let m = pke_decrypt(dk, ct);
-    let h_ek: [u8; 32] = dk[1152 + EK_LEN..1152 + EK_LEN + 32].try_into().unwrap();
+    let mut h_ek = [0u8; 32];
+    h_ek.copy_from_slice(&dk[1152 + EK_LEN..1152 + EK_LEN + 32]);
     let mut kr = [0u8; 64];
     f3::hash_g_parts(&mut kr, &[&m, &h_ek]);
-    let k_bar: [u8; 32] = kr[..32].try_into().unwrap();
-    let r: [u8; 32] = kr[32..].try_into().unwrap();
-    let ek: [u8; EK_LEN] = dk[1152..1152 + EK_LEN].try_into().unwrap();
+    let mut k_bar = [0u8; 32];
+    let mut r = [0u8; 32];
+    k_bar.copy_from_slice(&kr[..32]);
+    r.copy_from_slice(&kr[32..]);
+    let mut ek = [0u8; EK_LEN];
+    ek.copy_from_slice(&dk[1152..1152 + EK_LEN]);
     let mut ct2 = [0u8; CT_LEN];
     pke_encrypt(&ek, &m, &r, &mut ct2);
     // fail = 1 if ct != ct2 (OR-fold, branchless).
@@ -264,7 +270,8 @@ pub fn decaps(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; SS_LEN] {
     }
     let fail = ((fold as u64).wrapping_neg() >> 63) as u8;
     // Rejection key J(z || ct), computed unconditionally.
-    let z: [u8; 32] = dk[1152 + EK_LEN + 32..].try_into().unwrap();
+    let mut z = [0u8; 32];
+    z.copy_from_slice(&dk[1152 + EK_LEN + 32..]);
     let mut rej = [0u8; 32];
     f3::hash_j(&mut rej, &z, ct);
     let mut ss = k_bar;

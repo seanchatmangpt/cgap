@@ -9,6 +9,11 @@ use cgap_parquet::footer::{self, SealedBlock};
 use cgap_parquet::mmap_writer::{self, BlockSink, FileSink, SlabView, StaticPageWriter};
 use std::path::Path;
 
+/// Documented cap on the export staging buffer: 1 GiB. A request whose
+/// checked-arithmetic size exceeds it (or overflows `usize`) is refused
+/// with [`ExportError::Io`] before any allocation.
+pub const MAX_EXPORT_BUF: usize = 1 << 30;
+
 /// The exported artifact identity: sealed-block bytes written through the
 /// real FileSink, plus the digest needed to verify_seal the file later.
 pub struct Exported {
@@ -33,19 +38,33 @@ pub fn export_windows(
     if columns != [ipc_walk::COLUMN_NAME] {
         return Err(ExportError::Io);
     }
-    let mut buf = vec![0u8; 4096 + windows.len() * 64 * 1024];
+    let cap = windows
+        .len()
+        .checked_mul(64 * 1024)
+        .and_then(|n| n.checked_add(4096))
+        .filter(|&n| n <= MAX_EXPORT_BUF)
+        .ok_or(ExportError::Io)?;
+    let total_rows = windows
+        .iter()
+        .try_fold(0u64, |acc, w| acc.checked_add(w.rows))
+        .ok_or(ExportError::BodyLayout { body_len: 0, rows: u64::MAX })?;
+    let mut buf = vec![0u8; cap];
     let mut block = {
         let mut writer = StaticPageWriter::new(&mut buf);
         for w in windows {
-            let mut values = ipc_walk::column_values(w);
-            if values.len() != w.rows as usize {
+            let values = ipc_walk::column_values(w);
+            let rows32 = u32::try_from(w.rows).map_err(|_| ExportError::BodyLayout {
+                body_len: w.body.len() as u32,
+                rows: w.rows,
+            })?;
+            if u64::try_from(values.len()).ok() != Some(w.rows) {
                 return Err(ExportError::BodyLayout {
                     body_len: w.body.len() as u32,
                     rows: w.rows,
                 });
-        }
+            }
             let view: [&[u32]; 1] = [values.as_slice()];
-            let slab = SlabView { lanes: &view, rows: w.rows as u32, bits: 8 };
+            let slab = SlabView { lanes: &view, rows: rows32, bits: 8 };
             writer.write_slab(&slab).map_err(ExportError::Parquet)?;
         }
         writer.seal(None).map_err(ExportError::Parquet)?
@@ -58,7 +77,7 @@ pub fn export_windows(
         block.flush_to(sink).map_err(ExportError::Parquet)?;
     }
     let bytes = std::fs::metadata(out_path).map_err(|_| ExportError::Io)?.len() as usize;
-    Ok(Exported { digest, rows: windows.iter().map(|w| w.rows).sum(), bytes })
+    Ok(Exported { digest, rows: total_rows, bytes })
 }
 /// One lane, one row group, bits=8, sealed, flushed through the real
 /// FileSink to `out_path`.
@@ -72,7 +91,13 @@ pub fn write_lane_block(
             cgap_parquet::ParquetError::UnsupportedBitWidth(0),
         ));
     }
-    let cap = 4096 + lanes.len() * rows as usize * 8;
+    let cap = lanes
+        .len()
+        .checked_mul(rows as usize)
+        .and_then(|n| n.checked_mul(8))
+        .and_then(|n| n.checked_add(4096))
+        .filter(|&n| n <= MAX_EXPORT_BUF)
+        .ok_or(ExportError::Io)?;
     let mut buf = vec![0u8; cap];
     let block = {
         let mut writer = StaticPageWriter::new(&mut buf);
@@ -102,7 +127,8 @@ pub fn read_back_lane(
     digest: &[u8; 32],
     expect_rows: usize,
 ) -> Result<Vec<u32>, ExportError> {
-    let bytes = std::fs::read(path).map_err(|_| ExportError::Io)?;
+    let p = path.to_str().ok_or(ExportError::Io)?;
+    let bytes = segment_source::read_capped(p, MAX_EXPORT_BUF as u64)?;
     let v = footer::verify_seal(&bytes, digest).map_err(|_| ExportError::Io)?;
     if v.rows != expect_rows as u64 {
         return Err(ExportError::BodyLayout {
@@ -112,13 +138,15 @@ pub fn read_back_lane(
     }
     // one page per row group (single lane); page i sits at the running
     // sum of the row-group spans from verify_seal
+    if expect_rows > (1usize << 24) {
+        return Err(ExportError::Io);
+    }
     let mut out: Vec<u32> = Vec::new();
     let mut at = 0usize;
     for i in 0..v.spans_len {
         let span = v.spans[i] as usize;
-        let page = bytes
-            .get(at..at + span)
-            .ok_or(ExportError::Io)?;
+        let end = at.checked_add(span).ok_or(ExportError::Io)?;
+        let page = bytes.get(at..end).ok_or(ExportError::Io)?;
         let mut slot = vec![0u32; expect_rows.max(16)];
         let n = cgap_parquet::page::decode_page_into(page, &mut slot)
             .map_err(ExportError::Parquet)?;

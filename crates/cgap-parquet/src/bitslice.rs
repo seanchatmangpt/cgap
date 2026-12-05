@@ -878,8 +878,14 @@ mod tests {
     /// split (scan A + scan B + AND). Run:
     /// `cargo test -p cgap-parquet --release --lib bitslice -- --ignored --nocapture`
     #[test]
-    #[ignore]
+    #[ignore = "release-only stress; run with --ignored in release"]
     fn bench_bitslice_perf_and_pareto() {
+        if let Err(v) = cgap_aoq::profile_guard::assert_release() {
+            panic!(
+                "PROFILE_GUARD_REFUSED bench_bitslice_perf_and_pareto: {v} \
+                 (explicitly requested via --ignored; rerun with --release)"
+            );
+        }
         use std::hint::black_box;
         use std::time::Instant;
         const ROWS: usize = 4096;

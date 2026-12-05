@@ -1,7 +1,7 @@
 # cgap
 
 Sovereign `#![no_std]` columnar/deductive substrate; 26-member root
-workspace at 26.11.3 by `cargo metadata` (24 `crates/` members + 2
+workspace at 26.11.17 by `cargo metadata` (24 `crates/` members + 2
 ontology packs); registry census (zd-119, 2026-11-04): cgap-aoq is
 NAME-FREE (first-publish candidate), wasm-footprint max 26.11.1, all
 other censused publish=true crates at 26.11.2, 26.11.3 free everywhere
@@ -21,10 +21,10 @@ re-scaffold. Campaign: v26.11.2 starDF (`docs/jira/v26.11.2/
 cargo build --workspace                 # root workspace must stay green
 cargo test -p cgap-court                # court_verdict harness
 cd crates/cli && cargo build && cargo test   # standalone ggen CLI (route proofs + mutation_kills RSS courts)
-just doctor                             # 10 checks; YELLOW = informational (exit 1 by design)
+just doctor                             # cli doctor bin + zero_datafusion_gate/receipt_lint/registry_sweep; exit 0 all-GREEN / 1 any-YELLOW / 2 any-RED
 python3 scripts/boundary_gate.py        # campaign boundary gate (fail-closed)
 python3 scripts/zero_string_gate.py     # zero-string gate (--self-check = non-vacuity proof)
-just doctor/status via justfile         # side-bins run with --manifest-path crates/cli/Cargo.toml
+just status                             # portfolio status side-bin (cargo run --manifest-path crates/cli/Cargo.toml)
 cd crates/cli && rm Cargo.toml && ggen sync run && python3 manifest_patch.py   # CLI regen (byte-identical replay)
 make gate0                            # ggen sync x2 byte-identical replay + freestanding header compile
                                       #   FM-PACK-008 fix: rm ggen.lock && ggen sync run (twice, cmp)

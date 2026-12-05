@@ -60,6 +60,10 @@ impl WireRing {
         let mut buf = [0u8; 8];
         file.read_exact_at(&mut buf, CAP_OFF)?;
         let capacity = u32::from_be_bytes(buf[0..4].try_into().unwrap());
+        if capacity == 0 {
+            // `ordinal % capacity` would divide by zero (create() refuses 0).
+            return Err(WireError::Io("segment capacity is 0; must be >= 1".into()));
+        }
         let len = file.metadata()?.len() as usize;
         let expected = BOOK_LEN + capacity as usize * SLOT_LEN;
         if len != expected {

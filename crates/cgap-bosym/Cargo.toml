@@ -8,8 +8,8 @@ repository.workspace = true
 authors.workspace = true
 license-file = "../../LICENSE.md"
 publish = true # P3-2b guard flip (2026-11-01): no guard line existed; A07 receipt ALIVE (docs/jira/v26.11.1/waves/a07-finish-receipt.md)
-categories = ['no-std', 'data-structures']
-keywords = ['interning', 'symbol', 'slab', 'no_std']
+categories = ['data-structures']
+keywords = ['interning', 'symbol', 'slab']
 
 [lib]
 

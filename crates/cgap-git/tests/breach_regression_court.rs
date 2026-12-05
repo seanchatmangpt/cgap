@@ -111,6 +111,14 @@ fn breach5_sram_gate_refuses_bn3_typed() {
     let root = repo_root();
     let gate = root.join("scripts").join("verify_cscb_sram.py");
     assert!(gate.exists(), "SRAM gate missing at {}", gate.display());
+    if let Err(e) = Command::new("python3").arg("--version").output() {
+        if std::env::var("CGAP_REQUIRE_PYTHON").as_deref() == Ok("1") {
+            panic!("BLOCKED:PYTHON3_ABSENT: {e}");
+        }
+        // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+        eprintln!("LOUD_SKIP[3]: python3 on PATH (SRAM gate verify_cscb_sram.py): {e}");
+        return;
+    }
     let py_out = Command::new("python3")
         .arg(&gate)
         .arg("--subject")

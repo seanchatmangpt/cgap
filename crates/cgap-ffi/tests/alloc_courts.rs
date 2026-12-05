@@ -86,7 +86,8 @@ fn digest_over_exported_buffer_is_zero_alloc() {
             served, ptr as usize,
             "slot must serve the exact exported pointer (zero-copy identity)"
         );
-        cgap_ffi::cgap_digest_of(served)
+        // SAFETY: served is the live export slot of this test's own batch.
+        unsafe { cgap_ffi::cgap_digest_of(served) }
     });
 
     assert_ne!(digest, 0, "non-empty null-bearing batch must fold nonzero");
@@ -109,17 +110,37 @@ fn digest_shapes_are_zero_alloc_and_deterministic() {
             .collect::<Vec<_>>(),
     );
 
-    let (dv, rv) = with_alloc_tracking(|| cgap_ffi::cgap_digest_of(all_valid as usize));
-    let (dn, rn) = with_alloc_tracking(|| cgap_ffi::cgap_digest_of(with_nulls as usize));
+    // SAFETY: live leaked exports built by export_i32 above.
+    // W276: non-slot arrays carrying a validity buffer need the caller-supplied
+    // validity length ceil(n/8); the all-valid export has no validity buffer.
+    let (dv, rv) = with_alloc_tracking(|| unsafe {
+        cgap_ffi::cgap_digest_of_len(all_valid as usize, 64usize.div_ceil(8))
+    });
+    let (dn, rn) = with_alloc_tracking(|| unsafe {
+        cgap_ffi::cgap_digest_of_len(with_nulls as usize, 193usize.div_ceil(8))
+    });
     assert_ne!(dv, 0);
     assert_ne!(dn, 0);
     assert_ne!(dv, dn, "validity state must be load-bearing");
     assert!(rv.is_zero(), "all-valid fold allocated: {rv:?}");
     assert!(rn.is_zero(), "validity-word fold allocated: {rn:?}");
 
-    let (dv_again, r_again) = with_alloc_tracking(|| cgap_ffi::cgap_digest_of(all_valid as usize));
+    let (dv_again, r_again) = with_alloc_tracking(|| unsafe {
+        cgap_ffi::cgap_digest_of_len(all_valid as usize, 64usize.div_ceil(8))
+    });
     assert_eq!(dv_again, dv, "fold must be deterministic across calls");
     assert!(r_again.is_zero(), "repeat fold allocated: {r_again:?}");
+
+    // Refusal court: validity-bearing non-slot array through the C-ABI entry
+    // (no length proof) is refused, allocation-free.
+    let (refused, rr) =
+        with_alloc_tracking(|| unsafe { cgap_ffi::cgap_digest_of(with_nulls as usize) });
+    assert_eq!(
+        refused,
+        cgap_ffi::DIGEST_REFUSED,
+        "validity-bearing non-slot array via cgap_digest_of must be DIGEST_REFUSED"
+    );
+    assert!(rr.is_zero(), "refusal path allocated: {rr:?}");
 
     // SAFETY: boxed exports we own.
     unsafe {

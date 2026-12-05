@@ -598,10 +598,7 @@ fn i3_cache_stride() {
     // Arena of lawful 64B-body windows (208 B each), preallocated.
     let wins: &'static mut [[u8; SMALL_WIN]] = Box::leak(
         (0..FRAMES)
-            .map(|_| {
-                
-                [0u8; SMALL_WIN]
-            })
+            .map(|_| [0u8; SMALL_WIN])
             .collect::<Vec<_>>()
             .into_boxed_slice(),
     );

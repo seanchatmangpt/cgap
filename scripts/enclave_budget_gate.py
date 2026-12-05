@@ -379,8 +379,28 @@ DEPLOY_TIERS = {
     "tier3": 8192,    # 8 KiB — C-ABI membrane
 }
 DEPLOY_TARGET = "riscv32imc-unknown-none-elf"
-DEPLOY_CALLER_ROOT = "/tmp/bgp-crate"
-DEPLOY_TARGET_ROOT = "/tmp/bgp-target"
+
+
+def private_dir(path):
+    """Create/validate a 0700 dir owned by the current uid; refuse
+    (EXIT_REFUSE) on a symlink, non-dir, or foreign-owned path."""
+    parent = os.path.dirname(path)
+    if parent and parent != "/tmp":
+        private_dir(parent)
+    if os.path.islink(path):
+        fail("refusing symlinked work dir %s" % path)
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not os.path.isdir(path) or st.st_uid != os.getuid():
+        fail("work dir %s not a dir owned by uid %d" % (path, os.getuid()))
+    os.chmod(path, 0o700)
+    return path
+
+
+# Stable per-user 0700 root (caller/target trees reused across runs).
+_USER_TMP = "/tmp/cgap-bgp-%d" % os.getuid()
+DEPLOY_CALLER_ROOT = os.path.join(_USER_TMP, "bgp-crate")
+DEPLOY_TARGET_ROOT = os.path.join(_USER_TMP, "bgp-target")
 DEPLOY_MUTANT_BYTES = 30720      # 30 KB static array in the mutant caller
 
 # FA10 witness constants (docs/jira/v26.11.2/adversarial/forensic-lane-10.md,
@@ -541,8 +561,10 @@ def generate_caller_crate(crate, extra_statics, body, variant="caller"):
     #[no_mangle] _start exercising the crate's entry API. variant isolates
     baseline ('caller') from mutant ('mutant') package/dir/ELF names so a
     mutant build never overwrites the baseline artifact path (H13)."""
-    root = os.path.join(DEPLOY_CALLER_ROOT, "%s-%s" % (variant, crate))
-    os.makedirs(os.path.join(root, "src"), exist_ok=True)
+    private_dir(DEPLOY_CALLER_ROOT)
+    root = private_dir(os.path.join(DEPLOY_CALLER_ROOT,
+                                    "%s-%s" % (variant, crate)))
+    os.makedirs(os.path.join(root, "src"), mode=0o700, exist_ok=True)
     with open(os.path.join(root, "Cargo.toml"), "w") as f:
         f.write(_CALLER_CARGO_TMPL % {
             "crate": "%s-%s" % (variant, crate),
@@ -560,6 +582,7 @@ def generate_caller_crate(crate, extra_statics, body, variant="caller"):
 def build_caller_elf(root, crate, variant="caller"):
     """cargo +nightly --release --target riscv32imc under the z/fat/1cgu/
     abort profile. Returns (elf_path, None) or (None, blocked_reason)."""
+    private_dir(DEPLOY_TARGET_ROOT)
     target_dir = os.path.join(DEPLOY_TARGET_ROOT, "%s-%s" % (variant, crate))
     env = dict(os.environ)
     env["CARGO_TARGET_DIR"] = target_dir

@@ -589,8 +589,11 @@ fn e4_gitpack_flag_mirror_over_real_uds() {
         .copy_from_slice(&seq.to_le_bytes());
     let mut app_body = vec![0u8; 4 + preseal.len() + cgap_aoq::aead::TAG_LEN];
     app_body[..4].copy_from_slice(&seq.to_le_bytes());
-    let nonce = cgap_aoq::aead::Nonce96::new(u32::from(EPOCH), (u64::from(ordinal) << 32) | u64::from(seq))
-        .expect("nonce");
+    let nonce = cgap_aoq::aead::Nonce96::new(
+        u32::from(EPOCH),
+        (u64::from(ordinal) << 32) | u64::from(seq),
+    )
+    .expect("nonce");
     let mut aead_tag = [0u8; cgap_aoq::aead::TAG_LEN];
     cgap_aoq::aead::seal_detached(
         &mut app_body[4..4 + preseal.len()],
@@ -637,7 +640,11 @@ fn e4_gitpack_flag_mirror_over_real_uds() {
         .expect("nonce"),
     )
     .expect("echo opens under the court-derived key");
-    assert_eq!(&plain, &preseal[..], "gitpack payload byte-faithful end to end");
+    assert_eq!(
+        &plain,
+        &preseal[..],
+        "gitpack payload byte-faithful end to end"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -663,8 +670,11 @@ fn e5_bad_flag_refused_over_real_uds() {
     let preseal = b"should never be read";
     let mut app_body = vec![0u8; 4 + preseal.len() + cgap_aoq::aead::TAG_LEN];
     app_body[..4].copy_from_slice(&seq.to_le_bytes());
-    let nonce = cgap_aoq::aead::Nonce96::new(u32::from(EPOCH), (u64::from(ordinal) << 32) | u64::from(seq))
-        .expect("nonce");
+    let nonce = cgap_aoq::aead::Nonce96::new(
+        u32::from(EPOCH),
+        (u64::from(ordinal) << 32) | u64::from(seq),
+    )
+    .expect("nonce");
     let mut aead_tag = [0u8; cgap_aoq::aead::TAG_LEN];
     cgap_aoq::aead::seal_detached(
         &mut app_body[4..4 + preseal.len()],

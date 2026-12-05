@@ -2731,7 +2731,13 @@ fn dbg_tmp() {
     let (_r, sigma, _k) = m::derive_key_seeds(&seed);
     let mut p0 = [0i32; m::N];
     m::expand_s_poly(&sigma, 0, &mut p0);
-    eprintln!("EXPAND z[0..32] = {:?}", p0[..32].iter().map(|&v| if v > 4 { v - 8380417 } else { v }).collect::<Vec<_>>());
+    eprintln!(
+        "EXPAND z[0..32] = {:?}",
+        p0[..32]
+            .iter()
+            .map(|&v| if v > 4 { v - 8380417 } else { v })
+            .collect::<Vec<_>>()
+    );
     let mut ek = [0u8; m::PK_BYTES];
     let mut dk = [0u8; m::SK_BYTES];
     m::keygen(&seed, &mut ek, &mut dk);

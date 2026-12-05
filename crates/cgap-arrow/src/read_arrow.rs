@@ -64,7 +64,8 @@ pub fn read_arrow(
     expected_schema: Option<&[u8; 32]>,
     body_out: &mut [u8],
 ) -> Result<DecodedArrowWindow, ReadArrowError> {
-    let (written, meta): (usize, MetaHeader) = ipc::read_with_meta(window, expected_schema, body_out)?;
+    let (written, meta): (usize, MetaHeader) =
+        ipc::read_with_meta(window, expected_schema, body_out)?;
     let alignment = meta.alignment as usize;
     let total_window = ipc::window_len(meta.body_len as usize, alignment);
 
@@ -101,10 +102,10 @@ pub fn probe_arrow_body_len(window: &[u8]) -> Result<usize, ReadArrowError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::vec;
+    use crate::c_abi::export;
     use crate::import_arrow::{import_arrow, import_arrow_window_len, ImportParams};
     use crate::primitive::PrimitiveBuilder;
-    use crate::c_abi::export;
+    use alloc::vec;
 
     #[test]
     fn read_arrow_roundtrip_with_import_arrow() {
@@ -116,7 +117,10 @@ mod tests {
         let (array, schema) = export(prim, c"i".as_ptr());
         let lens = [1u64, 12u64]; // 1 byte bitmap, 12 bytes i32 values
         let digest = crate::blake3::hash(b"test:schema");
-        let params = ImportParams { alignment: 64, seq: 42 };
+        let params = ImportParams {
+            alignment: 64,
+            seq: 42,
+        };
 
         let win_size = import_arrow_window_len(&lens, params);
         let mut window = vec![0u8; win_size];

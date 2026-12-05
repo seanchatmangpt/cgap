@@ -453,11 +453,13 @@ fn macro_federation_1m_records_500_endpoints() {
 /// `cargo test -p cgap-aoq --test macro_federation_stress
 /// macro_federation_10m -- --ignored --nocapture`
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn macro_federation_10m_records() {
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP macro_federation_10m_records: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED macro_federation_10m_records: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     run_federation(18_000, 2_000);
 }

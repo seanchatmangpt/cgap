@@ -51,27 +51,29 @@ const ENTROPY_BATCH_SIZE: usize = 10_000;
 #[divan::bench]
 fn court1_regime0_zero_entropy_branchless(b: Bencher) {
     let input = [0u64; ENTROPY_BATCH_SIZE];
-    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64)).bench_local(|| {
-        let mut acc = 0u64;
-        for &val in &input {
-            let cond = (val & 1) != 0;
-            acc = cmov(cond, val, acc.wrapping_add(1));
-        }
-        black_box(acc);
-    });
+    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
+        .bench_local(|| {
+            let mut acc = 0u64;
+            for &val in &input {
+                let cond = (val & 1) != 0;
+                acc = cmov(cond, val, acc.wrapping_add(1));
+            }
+            black_box(acc);
+        });
 }
 
 #[divan::bench]
 fn court1_regime1_full_entropy_branchless(b: Bencher) {
     let input = [1u64; ENTROPY_BATCH_SIZE];
-    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64)).bench_local(|| {
-        let mut acc = 0u64;
-        for &val in &input {
-            let cond = (val & 1) != 0;
-            acc = cmov(cond, val, acc.wrapping_add(1));
-        }
-        black_box(acc);
-    });
+    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
+        .bench_local(|| {
+            let mut acc = 0u64;
+            for &val in &input {
+                let cond = (val & 1) != 0;
+                acc = cmov(cond, val, acc.wrapping_add(1));
+            }
+            black_box(acc);
+        });
 }
 
 #[divan::bench]
@@ -80,14 +82,15 @@ fn court1_regime2_periodic_entropy_branchless(b: Bencher) {
     for i in 0..ENTROPY_BATCH_SIZE {
         input[i] = ((i / 64) % 2) as u64;
     }
-    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64)).bench_local(|| {
-        let mut acc = 0u64;
-        for &val in &input {
-            let cond = (val & 1) != 0;
-            acc = cmov(cond, val, acc.wrapping_add(1));
-        }
-        black_box(acc);
-    });
+    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
+        .bench_local(|| {
+            let mut acc = 0u64;
+            for &val in &input {
+                let cond = (val & 1) != 0;
+                acc = cmov(cond, val, acc.wrapping_add(1));
+            }
+            black_box(acc);
+        });
 }
 
 #[divan::bench]
@@ -97,14 +100,15 @@ fn court1_regime3_chaotic_entropy_branchless(b: Bencher) {
     for i in 0..ENTROPY_BATCH_SIZE {
         input[i] = sm.next() & 1;
     }
-    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64)).bench_local(|| {
-        let mut acc = 0u64;
-        for &val in &input {
-            let cond = (val & 1) != 0;
-            acc = cmov(cond, val, acc.wrapping_add(1));
-        }
-        black_box(acc);
-    });
+    b.counter(ItemsCount::new(ENTROPY_BATCH_SIZE as u64))
+        .bench_local(|| {
+            let mut acc = 0u64;
+            for &val in &input {
+                let cond = (val & 1) != 0;
+                acc = cmov(cond, val, acc.wrapping_add(1));
+            }
+            black_box(acc);
+        });
 }
 
 // -----------------------------------------------------------------------------
@@ -194,19 +198,20 @@ fn court2_arm_a_standard_ingress_unfiltered_surge(b: Bencher) {
         stmts.push(make_bn3_statement(sm.next(), 42, sm.next()));
     }
 
-    b.counter(ItemsCount::new(SURGE_ITEMS as u64)).bench_local(|| {
-        let mut drops = 0usize;
-        for &stmt in &stmts {
-            if ring.try_push(stmt).is_err() {
-                drops += 1;
+    b.counter(ItemsCount::new(SURGE_ITEMS as u64))
+        .bench_local(|| {
+            let mut drops = 0usize;
+            for &stmt in &stmts {
+                if ring.try_push(stmt).is_err() {
+                    drops += 1;
+                }
+                // Drain at nominal 1 item per 10 ingress
+                if (drops & 7) == 0 {
+                    let _ = ring.try_pop();
+                }
             }
-            // Drain at nominal 1 item per 10 ingress
-            if (drops & 7) == 0 {
-                let _ = ring.try_pop();
-            }
-        }
-        black_box(drops);
-    });
+            black_box(drops);
+        });
 }
 
 #[divan::bench]
@@ -222,20 +227,21 @@ fn court2_arm_b_bn3_inversion_in_register_shield(b: Bencher) {
     // Predicate: only admit statements with matching anomaly key (0.1% frequency)
     let anomaly_sigil = encode_term(Sigil::SlotConst, 0x1337).expect("sigil");
 
-    b.counter(ItemsCount::new(SURGE_ITEMS as u64)).bench_local(|| {
-        let mut admitted = 0usize;
-        for &stmt in &stmts {
-            // In-register filter: evaluate predicate before wire transmission
-            let is_anomaly = (stmt.s ^ anomaly_sigil) < 100;
-            if is_anomaly {
-                let _ = ring.try_push(stmt);
-                admitted += 1;
+    b.counter(ItemsCount::new(SURGE_ITEMS as u64))
+        .bench_local(|| {
+            let mut admitted = 0usize;
+            for &stmt in &stmts {
+                // In-register filter: evaluate predicate before wire transmission
+                let is_anomaly = (stmt.s ^ anomaly_sigil) < 100;
+                if is_anomaly {
+                    let _ = ring.try_push(stmt);
+                    admitted += 1;
+                }
+                // Drain easily drains 100% of admitted items
+                let _ = ring.try_pop();
             }
-            // Drain easily drains 100% of admitted items
-            let _ = ring.try_pop();
-        }
-        black_box(admitted);
-    });
+            black_box(admitted);
+        });
 }
 
 // -----------------------------------------------------------------------------
@@ -252,20 +258,21 @@ fn court3_zero_copy_arrow_validity_synthesis(b: Bencher) {
         row_flags[i] = sm.next();
     }
 
-    b.counter(ItemsCount::new(ARROW_ROW_COUNT as u64)).bench_local(|| {
-        let mut buf = Buf::new_zeroed(ARROW_ROW_COUNT / 8);
-        // Synthesize in-place Arrow Validity Bitmap directly across byte plane
-        let slice = buf.as_mut_slice();
-        for (chunk_idx, chunk) in row_flags.chunks_exact(8).enumerate() {
-            let mut byte = 0u8;
-            for (bit_idx, &val) in chunk.iter().enumerate() {
-                let bit = ((val & 0xFF) > 128) as u8;
-                byte |= bit << bit_idx;
+    b.counter(ItemsCount::new(ARROW_ROW_COUNT as u64))
+        .bench_local(|| {
+            let mut buf = Buf::new_zeroed(ARROW_ROW_COUNT / 8);
+            // Synthesize in-place Arrow Validity Bitmap directly across byte plane
+            let slice = buf.as_mut_slice();
+            for (chunk_idx, chunk) in row_flags.chunks_exact(8).enumerate() {
+                let mut byte = 0u8;
+                for (bit_idx, &val) in chunk.iter().enumerate() {
+                    let bit = ((val & 0xFF) > 128) as u8;
+                    byte |= bit << bit_idx;
+                }
+                slice[chunk_idx] = byte;
             }
-            slice[chunk_idx] = byte;
-        }
 
-        let bitmap = Bitmap::from_bytes(buf, ARROW_ROW_COUNT);
-        black_box(bitmap.n_bits());
-    });
+            let bitmap = Bitmap::from_bytes(buf, ARROW_ROW_COUNT);
+            black_box(bitmap.n_bits());
+        });
 }

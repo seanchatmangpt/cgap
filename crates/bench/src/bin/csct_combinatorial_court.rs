@@ -61,7 +61,10 @@ fn main() {
     let scan_duration = t0.elapsed();
     let total_words = groups * (w as usize);
     let skipped_pct = (1.0 - (touched as f64 / total_words as f64)) * 100.0;
-    println!("  [K2: BitWeaving Scan] Words touched: {}/{} ({:.1}% skipped/pruned) in {:?}", touched, total_words, skipped_pct, scan_duration);
+    println!(
+        "  [K2: BitWeaving Scan] Words touched: {}/{} ({:.1}% skipped/pruned) in {:?}",
+        touched, total_words, skipped_pct, scan_duration
+    );
     black_box(&out_mask);
 
     // 3. BLAKE3 Sub-15ns Cryptographic Hash
@@ -75,9 +78,15 @@ fn main() {
     }
     let total_hash_ns = t_hash_start.elapsed().as_nanos();
     let ns_per_hash = total_hash_ns as f64 / iters as f64;
-    println!("  [K4: BLAKE3 Attestation] Monotonic hash: {:.2} ns/record (< 1500.0 ns bound)", ns_per_hash);
+    println!(
+        "  [K4: BLAKE3 Attestation] Monotonic hash: {:.2} ns/record (< 1500.0 ns bound)",
+        ns_per_hash
+    );
     black_box(acc);
-    assert!(ns_per_hash < MAX_HASH_LATENCY_NS, "Hash latency exceeded bound");
+    assert!(
+        ns_per_hash < MAX_HASH_LATENCY_NS,
+        "Hash latency exceeded bound"
+    );
 
     println!("=== [CSCT SILICON MICRO-COURT: PASS] ===");
 }

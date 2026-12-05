@@ -235,17 +235,22 @@ fn digest_read_path_zero_alloc_across_10k_calls() {
     unsafe { cgap_ffi::cgap_i32_batch(130, 3) };
     let addr = cgap_ffi::cgap_array_addr();
     assert_ne!(addr, 0);
-    let d0 = cgap_ffi::cgap_digest_of(addr);
+    // SAFETY: addr is the live export slot of the crate's own batch.
+    let d0 = unsafe { cgap_ffi::cgap_digest_of(addr) };
 
     let ((), report) = with_alloc_tracking(|| {
         let mut acc = 0u64;
         for _ in 0..10_000 {
-            acc = acc.wrapping_add(cgap_ffi::cgap_digest_of(addr));
+            acc = acc.wrapping_add(unsafe { cgap_ffi::cgap_digest_of(addr) });
         }
         black_box(acc);
     });
     assert!(report.is_zero(), "digest churn allocated: {report:?}");
-    assert_eq!(cgap_ffi::cgap_digest_of(addr), d0, "digest must be stable");
+    assert_eq!(
+        unsafe { cgap_ffi::cgap_digest_of(addr) },
+        d0,
+        "digest must be stable"
+    );
 }
 
 // ---------------------------------------------------------------------------

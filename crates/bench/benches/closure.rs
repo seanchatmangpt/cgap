@@ -47,10 +47,8 @@ fn semi_naive_transitive_closure(b: Bencher, (n_nodes, chain_len): (usize, usize
     let pairs = cx_sample.len();
 
     b.counter(ItemsCount::new(pairs as u64)).bench_local(|| {
-        let (cx, cz, _r) = cgap_storage::closure::semi_naive_closure(
-            black_box(&ex),
-            black_box(&ez),
-        );
+        let (cx, cz, _r) =
+            cgap_storage::closure::semi_naive_closure(black_box(&ex), black_box(&ez));
         assert_eq!(cx.len(), cz.len());
         black_box((cx.len(), cz.len()));
     });

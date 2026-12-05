@@ -101,15 +101,34 @@ pub fn keep_mask(
 /// slack slot past the worst case (a trailing purged lane writes a
 /// harmless-but-real slot at the final count position); the returned
 /// count is the only authoritative length.
+///
+/// Release-checked: an under-provisioned `out` or an overflowing size/
+/// coordinate appends nothing and returns `base` (never a panic).
 pub fn compact_lanes(keep: &[u64], base: u32, out: &mut [u32]) -> u32 {
-    debug_assert!(out.len() > base as usize + keep.len() * 64);
+    let lanes = match keep.len().checked_mul(64) {
+        Some(l) if u32::try_from(l).is_ok() => l,
+        _ => return base,
+    };
+    // Exact need: the highest slot written is base + popcount(keep) (the
+    // trailing unset lane overwrites the slot at the running count).
+    let mut set_bits: usize = 0;
+    for &k in keep {
+        set_bits = match set_bits.checked_add(k.count_ones() as usize) {
+            Some(s) => s,
+            None => return base,
+        };
+    }
+    match (base as usize).checked_add(set_bits) {
+        Some(n) if out.len() > n => {}
+        _ => return base,
+    }
     let mut run = base;
     for (w, &k) in keep.iter().enumerate() {
-        let wbase = w as u32 * 64;
+        let wbase = w as u32 * 64; // w*64 < lanes <= u32::MAX
         for lane in 0..64 {
             let set = ((k >> lane) & 1) as u32;
             out[run as usize] = wbase + lane as u32; // set=0 overwrites fwd
-            run += set; // only kept lanes advance the cursor
+            run += set; // run <= base + lanes < out.len()
         }
     }
     run

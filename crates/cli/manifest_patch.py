@@ -7,11 +7,15 @@ The clap-noun-verb six-pack family generates a STANDALONE Cargo.toml (its own
 crate-pack mandatory, FM-WRITE-008 (single writer per target) forbids a
 consumer template targeting the same file, and FM-WRITE-005 (no silent
 clobber) makes plain re-sync refuse a patched manifest. The kernel path deps
-and the operator-named ~/clap-noun-verb override therefore live in THIS
-post-sync patch: idempotent on a fresh ggen-generated manifest.
+and the optional local clap-noun-verb override therefore live in THIS
+post-sync patch: idempotent on a fresh ggen-generated manifest. The
+[patch.crates-io] override is OPT-IN: set CLAP_NOUN_VERB_PATH to a
+clap-noun-verb checkout; unset means no override (crates.io pin).
 
 Replay: rm Cargo.toml && ggen sync run && python3 manifest_patch.py
+Override: CLAP_NOUN_VERB_PATH=/path/to/clap-noun-verb python3 manifest_patch.py
 """
+import os
 import sys
 
 P = "Cargo.toml"
@@ -51,15 +55,19 @@ if "license-file" not in s:
         'publish = false\nlicense-file = "../../LICENSE.md"',
     )
 
-# 2) operator-named local clap-noun-verb override appended at the end
-PATCHSEC = (
-    "\n# Operator-named local checkout override (~/clap-noun-verb, 26.9.1) over\n"
-    "# the generated crates.io =26.8.22 pin. Machine-local; consumer-owned.\n"
-    "[patch.crates-io]\n"
-    'clap-noun-verb = { path = "/Users/sac/clap-noun-verb" }\n'
-    "clap-noun-verb-macros = { path = \"/Users/sac/clap-noun-verb/clap-noun-verb-macros\" }\n"
-)
-if "[patch.crates-io]" not in s:
+# 2) OPT-IN local clap-noun-verb override appended at the end; applied only
+# when CLAP_NOUN_VERB_PATH is set (no machine-local default).
+CNV = os.environ.get("CLAP_NOUN_VERB_PATH")
+if CNV and "[patch.crates-io]" not in s:
+    base = CNV.rstrip("/")
+    PATCHSEC = (
+        "\n# Opt-in local checkout override (CLAP_NOUN_VERB_PATH) over the\n"
+        "# generated crates.io pin. Machine-local; consumer-owned.\n"
+        "[patch.crates-io]\n"
+        'clap-noun-verb = { path = "%s" }\n'
+        'clap-noun-verb-macros = { path = "%s/clap-noun-verb-macros" }\n'
+        % (base, base)
+    )
     s = s.rstrip() + "\n" + PATCHSEC
 
 if s != orig:

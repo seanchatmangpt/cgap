@@ -532,6 +532,9 @@ fn gate_g5_self() -> GateResult {
                 AoqError::AeadMismatch => "AeadMismatch",
                 // L56 SLA-disclosed minimal unblock (lane cgap-arrow-aoq): new error variant.
                 AoqError::KemShapeMismatch { .. } => "KemShapeMismatch",
+                // v26.12.3 AoQ1 mode byte (offset 24) decode refusals.
+                AoqError::UnknownMode(_) => "UnknownMode",
+                AoqError::ReservedNonZero => "ReservedNonZero",
                 // L56 SLA-disclosed minimal unblock: pqc-feature error variant.
                 #[cfg(feature = "pqc")]
                 AoqError::PqcSealRefused { .. } => "PqcSealRefused",

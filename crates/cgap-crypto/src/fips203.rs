@@ -663,9 +663,22 @@ pub fn sample_poly_cbd_prf(seed: &[u8; 32], nonce: u8) -> [i16; N] {
     let mut buf = [0u8; PRF_OUT_ETA];
     prf(&mut buf, seed, nonce);
     let mut p = [0i16; N];
-    // eta = 2 is the ML-KEM-768 constant; the Err arm is unreachable here.
-    poly_cbd(&mut p, &buf, 2).expect("eta=2 is lawful for ML-KEM CBD");
+    // eta = 2 is the ML-KEM-768 constant; infallible kernel, no Result to unwrap.
+    cbd_eta2(&mut p, &buf);
     p
+}
+
+/// Infallible eta=2 CBD kernel (identical arithmetic to the `poly_cbd` eta=2 arm).
+fn cbd_eta2(r: &mut [i16; N], buf: &[u8]) {
+    for (i, ch) in buf.chunks_exact(4).enumerate() {
+        let t = u32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]);
+        let d = (t & 0x5555_5555).wrapping_add((t >> 1) & 0x5555_5555);
+        for j in 0..8 {
+            let a = (d >> (4 * j)) & 0x3;
+            let b = (d >> (4 * j + 2)) & 0x3;
+            r[8 * i + j] = (a as i16) - (b as i16);
+        }
+    }
 }
 
 /// Matrix generation: transposed=false gives A (entry [i][j] from

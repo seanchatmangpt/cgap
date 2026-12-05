@@ -50,6 +50,25 @@ GATE_COURT_MODES = [
 ]
 
 
+def private_dir(path):
+    """Create/validate a 0700 dir owned by the current uid; refuse (exit 1)
+    on a symlink, non-dir, or foreign-owned path (pre-planted /tmp dir)."""
+    parent = os.path.dirname(path)
+    if parent and parent != "/tmp":
+        private_dir(parent)
+    if os.path.islink(path):
+        sys.stderr.write("refusing symlinked work dir %s\n" % path)
+        sys.exit(1)
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not os.path.isdir(path) or st.st_uid != os.getuid():
+        sys.stderr.write("work dir %s not a dir owned by uid %d\n"
+                         % (path, os.getuid()))
+        sys.exit(1)
+    os.chmod(path, 0o700)
+    return path
+
+
 def is_court_file(name):
     return "court" in name.lower() and name.endswith(".rs")
 
@@ -153,7 +172,9 @@ def run_courts(courts, root):
     failures = []
     for c in courts:
         env = dict(os.environ)
-        env.setdefault("CARGO_TARGET_DIR", "/tmp/xc05-kit-target")
+        if "CARGO_TARGET_DIR" not in env:
+            env["CARGO_TARGET_DIR"] = private_dir(
+                "/tmp/cgap-xc05-%d/xc05-kit-target" % os.getuid())
         sys.stderr.write("RUN %s :: %s\n" % (c["name"], " ".join(c["invocation"])))
         proc = subprocess.run(c["invocation"], cwd=root, env=env)
         rc = proc.returncode
@@ -179,11 +200,12 @@ def self_check(root):
     sys.stderr.write("LEG-A determinism PASS (byte-identical, %d B)\n" % len(blob1))
     # (b) flip leg: /tmp-mirrored subset with one court file dropped ->
     # manifest must differ; detection is the witness.
-    tmp = "/tmp/xc05-kit-flip"
     import shutil
-    shutil.rmtree(tmp, ignore_errors=True)
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="xc05-kit-flip-")  # per-run, 0700
     cargo_courts = scan_cargo_courts(root)
     if not cargo_courts:
+        shutil.rmtree(tmp, ignore_errors=True)
         sys.stderr.write("[SKIP] flip leg: empty inventory\n")
         sys.exit(3)
     victim = cargo_courts[0]
@@ -197,6 +219,7 @@ def self_check(root):
                 wf.write(rf.read())
     flip_manifest = build_manifest(tmp)
     if flip_manifest["inventory_count"] >= manifest["inventory_count"]:
+        shutil.rmtree(tmp, ignore_errors=True)
         sys.stderr.write("SELF-CHECK-FAIL: flip leg undetected\n")
         sys.exit(1)
     sys.stderr.write("LEG-B flip PASS (dropped %s: %d -> %d entries)\n" % (

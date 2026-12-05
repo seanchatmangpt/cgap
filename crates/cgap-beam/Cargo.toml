@@ -35,6 +35,9 @@ cgap-parquet = { path = "../cgap-parquet", version = "26.11.5" }
 cgap-git = { path = "../cgap-git", version = "26.11.5" }
 cgap-blake3 = { path = "../cgap-blake3", version = "26.11.5" }
 wire-shm = { path = "../wire-shm", version = "26.11.5" }
+# Floor stays at 0.11.12 (the facade's latest on the registry, matching the
+# header comment and Cargo.lock). It may be raised once quinn 0.11.13+ exists
+# on the registry and resolves; quinn-proto below carries the CVE floor.
 quinn = { version = ">=0.11.12, <0.12", optional = true, default-features = false, features = [
     "rustls-ring",
     "runtime-tokio",

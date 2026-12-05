@@ -65,6 +65,63 @@ pub enum RetractError {
     /// orphan derivation). Raised by the integrity driver when the
     /// cascade was suppressed or corrupted; never by the correct path.
     OrphanDerivation { orphans: u32, first: u32 },
+    /// two caller-leased slices disagree in length (forged / mismatched).
+    LengthMismatch {
+        what: &'static str,
+        expected: usize,
+        got: usize,
+    },
+    /// the CSR (counts/adj) is not monotone, or its tail exceeds `adj`.
+    CsrInvalid { at: usize },
+    /// an index (fact coordinate, worklist entry, adj entry) is out of range.
+    IndexOutOfRange { index: usize, bound: usize },
+    /// the oracle's fixed word arena cannot hold the request.
+    ArenaExceeded { words: usize, max: usize },
+    /// a size/offset computation overflowed.
+    Overflow,
+}
+
+/// Fixed oracle arena width in words (facts <= 262,144).
+pub const ORACLE_ARENA_WORDS: usize = 4096;
+
+fn mismatch(what: &'static str, expected: usize, got: usize) -> RetractError {
+    RetractError::LengthMismatch {
+        what,
+        expected,
+        got,
+    }
+}
+
+/// Validate a CSR (monotone counts, tail within `adj`, every dependent
+/// `< facts`). Release-mode checks; O(facts + edges).
+pub fn validate_csr(counts: &[u32], adj: &[u32], facts: usize) -> Result<(), RetractError> {
+    let need = facts.checked_add(1).ok_or(RetractError::Overflow)?;
+    if counts.len() < need {
+        return Err(RetractError::CountsLease {
+            needed: need,
+            provided: counts.len(),
+        });
+    }
+    let mut prev = 0u32;
+    for (i, &c) in counts[..need].iter().enumerate() {
+        if c < prev {
+            return Err(RetractError::CsrInvalid { at: i });
+        }
+        prev = c;
+    }
+    let tail = prev as usize;
+    let used = adj
+        .get(..tail)
+        .ok_or(RetractError::CsrInvalid { at: facts })?;
+    for &d in used {
+        if d as usize >= facts {
+            return Err(RetractError::IndexOutOfRange {
+                index: d as usize,
+                bound: facts,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Build the caller-leased CSR adjacency (dependents grouped by parent)
@@ -79,11 +136,15 @@ pub fn build_csr(
     fill: &mut [u32],
     adj: &mut [u32],
 ) -> Result<(), RetractError> {
-    if counts.len() < facts + 1 {
+    let need = facts.checked_add(1).ok_or(RetractError::Overflow)?;
+    if counts.len() < need {
         return Err(RetractError::CountsLease {
-            needed: facts + 1,
+            needed: need,
             provided: counts.len(),
         });
+    }
+    if fill.len() < facts {
+        return Err(mismatch("fill", facts, fill.len()));
     }
     if adj.len() < edges.len() {
         return Err(RetractError::AdjacencyLease {
@@ -91,7 +152,10 @@ pub fn build_csr(
             provided: adj.len(),
         });
     }
-    for c in counts[..=facts].iter_mut() {
+    if u32::try_from(edges.len()).is_err() {
+        return Err(RetractError::Overflow);
+    }
+    for c in counts[..need].iter_mut() {
         *c = 0;
     }
     for (i, &(p, d)) in edges.iter().enumerate() {
@@ -102,13 +166,14 @@ pub fn build_csr(
                 facts,
             });
         }
+        // edges.len() <= u32::MAX, so a per-parent count cannot overflow.
         counts[p as usize] += 1;
     }
     let mut run = 0u32;
     for slot in counts[..facts].iter_mut() {
         let c = *slot;
         *slot = run;
-        run = run.wrapping_add(c);
+        run = run.checked_add(c).ok_or(RetractError::Overflow)?;
     }
     counts[facts] = run;
     fill[..facts].copy_from_slice(&counts[..facts]);
@@ -126,6 +191,10 @@ pub fn build_csr(
 /// host is scalar, the lanes are logical.
 /// keep\[f] == 1 iff fact f SURVIVES the static pass:
 /// keep = !(derived & del) | (alt_support != 0).
+///
+/// Fail-closed wrapper: on a length violation `keep` is zeroed (nothing
+/// survives) and no panic occurs; use [`try_keep_mask_swar`] for the typed
+/// error.
 pub fn keep_mask_swar(
     derived_deps: &[u64],
     del_mask: &[u64],
@@ -133,15 +202,42 @@ pub fn keep_mask_swar(
     facts: usize,
     keep: &mut [u64],
 ) {
+    if try_keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep).is_err() {
+        keep.fill(0);
+    }
+}
+
+/// Typed, release-checked form of [`keep_mask_swar`]. Requires
+/// `del_mask.len() == keep.len() == derived_deps.len()` and
+/// `facts <= words * 64`.
+pub fn try_keep_mask_swar(
+    derived_deps: &[u64],
+    del_mask: &[u64],
+    alt_support: &[u32],
+    facts: usize,
+    keep: &mut [u64],
+) -> Result<(), RetractError> {
     let words = derived_deps.len();
-    debug_assert_eq!(del_mask.len(), words);
-    debug_assert_eq!(keep.len(), words);
+    if del_mask.len() != words {
+        return Err(mismatch("del_mask", words, del_mask.len()));
+    }
+    if keep.len() != words {
+        return Err(mismatch("keep", words, keep.len()));
+    }
+    let cap = words.checked_mul(64).ok_or(RetractError::Overflow)?;
+    if facts > cap {
+        return Err(RetractError::IndexOutOfRange {
+            index: facts,
+            bound: cap,
+        });
+    }
     for w in 0..words {
         let suspect = derived_deps[w] & del_mask[w];
         let mut k = !suspect;
         let lo = w * 64;
-        let hi = core::cmp::min(lo + 64, alt_support.len());
-        for (bit, &support) in alt_support[lo..hi].iter().enumerate() {
+        let hi = core::cmp::max(lo, core::cmp::min(lo + 64, alt_support.len()));
+        let lanes = alt_support.get(lo..hi).unwrap_or(&[]);
+        for (bit, &support) in lanes.iter().enumerate() {
             if support != 0 {
                 k |= 1u64 << bit;
             }
@@ -156,23 +252,56 @@ pub fn keep_mask_swar(
         }
         keep[w] = k;
     }
+    Ok(())
 }
 
 /// Branchless lane compaction (per lane: out[base + run + set] = fact,
 /// run += set). CONTRACT: `out` needs ONE slack slot past the worst case;
 /// the returned count is the only authoritative length.
+///
+/// Wrapper: on a lease/overflow violation returns `base` (nothing appended)
+/// without panicking; use [`try_compact_lanes`] for the typed error.
 pub fn compact_lanes(keep: &[u64], base: u32, out: &mut [u32]) -> u32 {
-    debug_assert!(out.len() > base as usize + keep.len() * 64);
+    try_compact_lanes(keep, base, out).unwrap_or(base)
+}
+
+/// Typed, release-checked form of [`compact_lanes`].
+pub fn try_compact_lanes(keep: &[u64], base: u32, out: &mut [u32]) -> Result<u32, RetractError> {
+    let lanes = keep.len().checked_mul(64).ok_or(RetractError::Overflow)?;
+    // Exact need: base + popcount(keep) + 1 slack slot (highest slot written
+    // is base + popcount; out.len() must exceed it).
+    let mut set_bits: usize = 0;
+    for &k in keep {
+        set_bits = set_bits
+            .checked_add(k.count_ones() as usize)
+            .ok_or(RetractError::Overflow)?;
+    }
+    let needed = (base as usize)
+        .checked_add(set_bits)
+        .and_then(|n| n.checked_add(1))
+        .ok_or(RetractError::Overflow)?;
+    if out.len() < needed {
+        return Err(RetractError::AdjacencyLease {
+            needed,
+            provided: out.len(),
+        });
+    }
+    // every coordinate (< lanes) must fit u32.
+    if u32::try_from(lanes).is_err() {
+        return Err(RetractError::Overflow);
+    }
     let mut run = base;
     for (w, &k) in keep.iter().enumerate() {
         let wbase = w * 64;
         for lane in 0..64 {
             let set = ((k >> lane) & 1) as u32;
-            out[run as usize] = (wbase + lane) as u32;
-            run += set;
+            let slot = out.get_mut(run as usize).ok_or(RetractError::Overflow)?;
+            // wbase + lane < lanes <= u32::MAX (checked above).
+            *slot = (wbase + lane) as u32;
+            run = run.checked_add(set).ok_or(RetractError::Overflow)?;
         }
     }
-    run
+    Ok(run)
 }
 
 /// ONE cascade step of the BFS fixpoint (factored so the court's mutation
@@ -188,16 +317,29 @@ pub fn cascade_step(
     head: usize,
     tail: usize,
 ) -> Result<usize, RetractError> {
+    if head > tail || tail > worklist.len() {
+        return Err(RetractError::IndexOutOfRange {
+            index: tail,
+            bound: worklist.len(),
+        });
+    }
+    let oob = |index: usize, bound: usize| RetractError::IndexOutOfRange { index, bound };
     let mut new_tail = tail;
     for i in head..tail {
         let f = worklist[i] as usize;
-        let lo = counts[f] as usize;
-        let hi = counts[f + 1] as usize;
-        for &d32 in &adj[lo..hi] {
+        let lo = *counts.get(f).ok_or(oob(f, counts.len()))? as usize;
+        let hi = *counts.get(f + 1).ok_or(oob(f + 1, counts.len()))? as usize;
+        if lo > hi {
+            return Err(RetractError::CsrInvalid { at: f });
+        }
+        let deps = adj.get(lo..hi).ok_or(oob(hi, adj.len()))?;
+        for &d32 in deps {
             let d = d32 as usize;
             let word = d / 64;
             let lane = d % 64;
-            if purged[word] & (1u64 << lane) == 0 && alt_support[d] == 0 {
+            let pw = *purged.get(word).ok_or(oob(word, purged.len()))?;
+            let alt = *alt_support.get(d).ok_or(oob(d, alt_support.len()))?;
+            if pw & (1u64 << lane) == 0 && alt == 0 {
                 purged[word] |= 1u64 << lane;
                 if new_tail >= worklist.len() {
                     return Err(RetractError::WorklistCapacity {
@@ -256,6 +398,55 @@ pub fn revert_cascade(
     out: &mut [u32],
 ) -> Result<u32, RetractError> {
     let words = derived_deps.len();
+    check_revert_inputs(
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        counts,
+        adj,
+        purged,
+        keep,
+        worklist,
+    )?;
+    let tail = seed_roots(del_mask, facts, words, purged, worklist)?;
+    let mut head = 0usize;
+    let mut tail = tail;
+    cascade_steps(
+        alt_support,
+        counts,
+        adj,
+        purged,
+        worklist,
+        &mut head,
+        &mut tail,
+    )?;
+    finish_revert(
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        purged,
+        keep,
+        base,
+        out,
+    )
+}
+
+/// Up-front release-mode validation shared by the hot path and its mutant.
+#[allow(clippy::too_many_arguments)]
+fn check_revert_inputs(
+    derived_deps: &[u64],
+    del_mask: &[u64],
+    alt_support: &[u32],
+    facts: usize,
+    counts: &[u32],
+    adj: &[u32],
+    purged: &[u64],
+    keep: &[u64],
+    worklist: &[u32],
+) -> Result<(), RetractError> {
+    let words = derived_deps.len();
     if worklist.len() < facts {
         return Err(RetractError::WorklistCapacity {
             capacity: worklist.len(),
@@ -268,17 +459,36 @@ pub fn revert_cascade(
             provided: purged.len().min(keep.len()),
         });
     }
-    if counts.len() < facts + 1 {
-        return Err(RetractError::CountsLease {
-            needed: facts + 1,
-            provided: counts.len(),
+    if del_mask.len() != words {
+        return Err(mismatch("del_mask", words, del_mask.len()));
+    }
+    if alt_support.len() < facts {
+        return Err(mismatch("alt_support", facts, alt_support.len()));
+    }
+    let cap = words.checked_mul(64).ok_or(RetractError::Overflow)?;
+    if facts > cap {
+        return Err(RetractError::IndexOutOfRange {
+            index: facts,
+            bound: cap,
         });
     }
+    if u32::try_from(cap).is_err() {
+        return Err(RetractError::Overflow);
+    }
+    validate_csr(counts, adj, facts)
+}
+
+/// Seed: every deleted fact is a cascade root, enqueued exactly once.
+fn seed_roots(
+    del_mask: &[u64],
+    facts: usize,
+    words: usize,
+    purged: &mut [u64],
+    worklist: &mut [u32],
+) -> Result<usize, RetractError> {
     purged[..words].fill(0);
-    // Seed: every deleted fact is a cascade root, enqueued exactly once
-    // (marked before push; tail <= facts by construction).
-    let mut head = 0usize;
     let mut tail = 0usize;
+    let wl_capacity = worklist.len();
     for w in 0..words {
         let mut bits = del_mask[w];
         while bits != 0 {
@@ -286,37 +496,75 @@ pub fn revert_cascade(
             let f = w * 64 + lane;
             if f < facts {
                 purged[w] |= 1u64 << lane;
-                worklist[tail] = f as u32;
+                let slot = worklist
+                    .get_mut(tail)
+                    .ok_or(RetractError::WorklistCapacity {
+                        capacity: wl_capacity,
+                        facts,
+                    })?;
+                *slot = f as u32;
                 tail += 1;
             }
             bits &= bits - 1;
         }
     }
-    cascade_steps(
-        alt_support,
-        counts,
-        adj,
-        purged,
-        worklist,
-        &mut head,
-        &mut tail,
-    )?;
-    // keep = static SWAR keep pass AND-ed with !purged.
-    keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep);
+    Ok(tail)
+}
+
+/// keep = static SWAR keep pass AND-ed with !purged, then compaction.
+#[allow(clippy::too_many_arguments)]
+fn finish_revert(
+    derived_deps: &[u64],
+    del_mask: &[u64],
+    alt_support: &[u32],
+    facts: usize,
+    purged: &[u64],
+    keep: &mut [u64],
+    base: u32,
+    out: &mut [u32],
+) -> Result<u32, RetractError> {
+    let words = derived_deps.len();
+    let keep = &mut keep[..words];
+    try_keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep)?;
     for w in 0..words {
         keep[w] &= !purged[w];
     }
-    Ok(compact_lanes(keep, base, out))
+    try_compact_lanes(keep, base, out)
 }
 
 /// Map a reverted commit delta onto the coordinate frame: `delta_facts`
 /// (the fact coordinates the reverted commit introduced) set bits in
 /// `del_mask`. Revert(commit-delta) -> delete-set projection; idempotent
 /// bit-OR per coordinate.
+///
+/// Wrapper: coordinates outside `del_mask` are skipped (never a panic);
+/// use [`try_project_delta_roots`] to refuse them with a typed error.
 pub fn project_delta_roots(delta_facts: &[u32], del_mask: &mut [u64]) {
     for &f in delta_facts {
-        del_mask[(f as usize) / 64] |= 1u64 << (f as usize % 64);
+        if let Some(w) = del_mask.get_mut((f as usize) / 64) {
+            *w |= 1u64 << (f as usize % 64);
+        }
     }
+}
+
+/// Typed form: validates every coordinate BEFORE mutating `del_mask`
+/// (all-or-nothing), refusing with [`RetractError::IndexOutOfRange`].
+pub fn try_project_delta_roots(
+    delta_facts: &[u32],
+    del_mask: &mut [u64],
+) -> Result<(), RetractError> {
+    let bound = del_mask
+        .len()
+        .checked_mul(64)
+        .ok_or(RetractError::Overflow)?;
+    if let Some(&bad) = delta_facts.iter().find(|&&f| f as usize >= bound) {
+        return Err(RetractError::IndexOutOfRange {
+            index: bad as usize,
+            bound,
+        });
+    }
+    project_delta_roots(delta_facts, del_mask);
+    Ok(())
 }
 
 /// Full-recompute scalar ORACLE (court referee): rounds-based mask
@@ -324,6 +572,9 @@ pub fn project_delta_roots(delta_facts: &[u32], del_mask: &mut [u64]) {
 /// with the fast path. Same least fixpoint as dred::cascade_oracle.
 /// Fills `out` (capacity >= words*64+1) with surviving coordinates and
 /// returns the count. Fixed 4096-word arena: facts <= 262,144.
+///
+/// Wrapper: any input violation yields 0 survivors (never a panic); use
+/// [`try_cascade_oracle_rounds`] for the typed error.
 pub fn cascade_oracle_rounds(
     derived_deps: &[u64],
     del_mask: &[u64],
@@ -332,16 +583,49 @@ pub fn cascade_oracle_rounds(
     edges: &[(u32, u32)],
     out: &mut [u32],
 ) -> u32 {
+    try_cascade_oracle_rounds(derived_deps, del_mask, alt_support, facts, edges, out).unwrap_or(0)
+}
+
+/// Typed oracle: validates lengths, arena width, and every edge endpoint
+/// up front; refuses with [`RetractError`] instead of panicking.
+pub fn try_cascade_oracle_rounds(
+    derived_deps: &[u64],
+    del_mask: &[u64],
+    alt_support: &[u32],
+    facts: usize,
+    edges: &[(u32, u32)],
+    out: &mut [u32],
+) -> Result<u32, RetractError> {
     let words = derived_deps.len();
-    let mut arena = [0u64; 4096];
-    assert!(
-        words <= 4096,
-        "oracle arena is a fixed 4096-word lease (facts <= 262,144)"
-    );
-    let purged = &mut arena[..words];
-    for w in purged.iter_mut() {
-        *w = 0;
+    if words > ORACLE_ARENA_WORDS {
+        return Err(RetractError::ArenaExceeded {
+            words,
+            max: ORACLE_ARENA_WORDS,
+        });
     }
+    if del_mask.len() != words {
+        return Err(mismatch("del_mask", words, del_mask.len()));
+    }
+    if alt_support.len() < facts {
+        return Err(mismatch("alt_support", facts, alt_support.len()));
+    }
+    if facts > words * 64 {
+        return Err(RetractError::IndexOutOfRange {
+            index: facts,
+            bound: words * 64,
+        });
+    }
+    for (i, &(p, d)) in edges.iter().enumerate() {
+        if p as usize >= facts || d as usize >= facts {
+            return Err(RetractError::EdgeOutOfRange {
+                edge_index: i,
+                endpoint: u32::max(p, d),
+                facts,
+            });
+        }
+    }
+    let mut arena = [0u64; ORACLE_ARENA_WORDS];
+    let purged = &mut arena[..words];
     for f in 0..facts {
         if del_mask[f / 64] & (1u64 << (f % 64)) != 0 {
             purged[f / 64] |= 1u64 << (f % 64);
@@ -362,13 +646,13 @@ pub fn cascade_oracle_rounds(
             break;
         }
     }
-    let mut karena = [0u64; 4096];
+    let mut karena = [0u64; ORACLE_ARENA_WORDS];
     let keep = &mut karena[..words];
-    keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep);
+    try_keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep)?;
     for w in 0..words {
         keep[w] &= !purged[w];
     }
-    compact_lanes(keep, 0, out)
+    try_compact_lanes(keep, 0, out)
 }
 
 /// ANTI-PHANTOM INTEGRITY (post-retraction): an orphan derivation is a
@@ -376,6 +660,10 @@ pub fn cascade_oracle_rounds(
 /// survives on nothing). Returns (orphan_count, first_orphan_coord);
 /// (0, u32::MAX) is the law. Takes the raw edge list (court corpus sizes;
 /// production callers would lease a reverse CSR).
+///
+/// Fail-closed legacy form of [`try_count_orphans`]: on any validation
+/// error it returns `(u32::MAX, 0)` (a loud, nonzero orphan count) so a
+/// forged input can never read as the clean `(0, u32::MAX)` law.
 pub fn count_orphans(
     keep: &[u64],
     derived_deps: &[u64],
@@ -383,31 +671,62 @@ pub fn count_orphans(
     edges: &[(u32, u32)],
     facts: usize,
 ) -> (u32, u32) {
-    let alive = |f: usize| keep[f / 64] & (1u64 << (f % 64)) != 0;
+    try_count_orphans(keep, derived_deps, alt_support, edges, facts).unwrap_or((u32::MAX, 0))
+}
+
+/// Typed form of [`count_orphans`]: validates every external length and
+/// every edge endpoint before indexing (no panic on hostile input).
+pub fn try_count_orphans(
+    keep: &[u64],
+    derived_deps: &[u64],
+    alt_support: &[u32],
+    edges: &[(u32, u32)],
+    facts: usize,
+) -> Result<(u32, u32), RetractError> {
+    let words = facts.checked_add(63).ok_or(RetractError::Overflow)? / 64;
+    if keep.len() < words {
+        return Err(mismatch("keep", words, keep.len()));
+    }
+    if derived_deps.len() < words {
+        return Err(mismatch("derived_deps", words, derived_deps.len()));
+    }
+    if alt_support.len() < facts {
+        return Err(mismatch("alt_support", facts, alt_support.len()));
+    }
+    for &(p, d) in edges {
+        for ep in [p, d] {
+            if ep as usize >= facts {
+                return Err(RetractError::IndexOutOfRange {
+                    index: ep as usize,
+                    bound: facts,
+                });
+            }
+        }
+    }
+    let bit = |m: &[u64], f: usize| -> bool {
+        m.get(f / 64).is_some_and(|w| w & (1u64 << (f % 64)) != 0)
+    };
     let mut orphans = 0u32;
     let mut first = u32::MAX;
     for f in 0..facts {
         // An alt-supported survivor is LEGAL (rescued by its alternative
         // derivation), never an orphan; only an alt-less survivor with no
         // alive parent survives on nothing.
-        if !alive(f) || derived_deps[f / 64] & (1u64 << (f % 64)) == 0 || alt_support[f] != 0 {
+        let alt = alt_support.get(f).copied().unwrap_or(0);
+        if !bit(keep, f) || !bit(derived_deps, f) || alt != 0 {
             continue;
         }
-        let mut any_parent_alive = false;
-        for &(p, d) in edges {
-            if d as usize == f && alive(p as usize) {
-                any_parent_alive = true;
-                break;
-            }
-        }
+        let any_parent_alive = edges
+            .iter()
+            .any(|&(p, d)| d as usize == f && bit(keep, p as usize));
         if !any_parent_alive {
-            orphans += 1;
+            orphans = orphans.checked_add(1).ok_or(RetractError::Overflow)?;
             if first == u32::MAX {
-                first = f as u32;
+                first = u32::try_from(f).map_err(|_| RetractError::Overflow)?;
             }
         }
     }
-    (orphans, first)
+    Ok((orphans, first))
 }
 
 /// MUTANT (court-only, doc-hidden): anti-vacuity witness for GIT-11.
@@ -433,32 +752,28 @@ pub fn revert_cascade_mutant_one_step(
     out: &mut [u32],
 ) -> Result<u32, RetractError> {
     let words = derived_deps.len();
-    if worklist.len() < facts {
-        return Err(RetractError::WorklistCapacity {
-            capacity: worklist.len(),
-            facts,
-        });
-    }
-    purged[..words].fill(0);
-    let mut tail = 0usize;
-    for w in 0..words {
-        let mut bits = del_mask[w];
-        while bits != 0 {
-            let lane = bits.trailing_zeros() as usize;
-            let f = w * 64 + lane;
-            if f < facts {
-                purged[w] |= 1u64 << lane;
-                worklist[tail] = f as u32;
-                tail += 1;
-            }
-            bits &= bits - 1;
-        }
-    }
+    check_revert_inputs(
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        counts,
+        adj,
+        purged,
+        keep,
+        worklist,
+    )?;
+    let tail = seed_roots(del_mask, facts, words, purged, worklist)?;
     // THE SUPPRESSED STEP: exactly one cascade round, no fixpoint loop.
     let _ = cascade_step(alt_support, counts, adj, purged, worklist, 0, tail)?;
-    keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep);
-    for w in 0..words {
-        keep[w] &= !purged[w];
-    }
-    Ok(compact_lanes(keep, base, out))
+    finish_revert(
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        purged,
+        keep,
+        base,
+        out,
+    )
 }

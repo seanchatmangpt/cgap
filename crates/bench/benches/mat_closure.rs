@@ -55,10 +55,7 @@ fn materialized_closure_core(b: Bencher, (n_nodes, chain_len): (usize, usize)) {
     let facts = cx_sample.len();
 
     b.counter(ItemsCount::new(facts as u64)).bench_local(|| {
-        let (cx, cz, r) = cgap_storage::closure::semi_naive_closure(
-            black_box(&ex),
-            black_box(&ez),
-        );
+        let (cx, cz, r) = cgap_storage::closure::semi_naive_closure(black_box(&ex), black_box(&ez));
         assert_eq!(cx.len(), cz.len());
         assert!(
             cx.len() > base,

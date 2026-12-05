@@ -52,6 +52,12 @@ pub enum GitError {
     /// (OBJ_REF_DELTA): delta objects are not produced or consumed by this
     /// crate — the entry would otherwise be misread as a zlib body.
     UnsupportedDeltaEncoding,
+    /// Inflate output would exceed the caller's `max_out` bound (V2611-1297):
+    /// a decompression-bomb guard on the DEFLATE back-reference/literal paths.
+    OutputLimitExceeded {
+        /// The bound that would have been exceeded.
+        max_out: usize,
+    },
 }
 
 impl fmt::Display for GitError {
@@ -109,6 +115,12 @@ impl fmt::Display for GitError {
                 "pack object header carries delta type code 6 (OFS_DELTA) or 7 (REF_DELTA): \
                  delta-encoded objects are not supported by this crate and would be misparsed \
                  as a zlib body — re-pack with only full (stored/zlib) objects"
+            ),
+            GitError::OutputLimitExceeded { max_out } => write!(
+                f,
+                "inflate output would exceed the {max_out}-byte limit: the stream expands past \
+                 the caller's bound (decompression bomb or undersized limit) — raise max_out \
+                 only if the object size is known to be larger"
             ),
         }
     }

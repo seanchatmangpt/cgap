@@ -16,10 +16,20 @@
 //! output), never silently.
 
 fn main() {
-    let status = std::process::Command::new("python3")
-        .arg("/Users/sac/cgap/scripts/doctor_agent_lanes.py")
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/doctor_agent_lanes.py");
+    let status = match std::process::Command::new("python3")
+        .arg(script)
         .args(std::env::args().skip(1))
         .status()
-        .expect("doctor redirect: failed to spawn python3 scripts/doctor_agent_lanes.py");
+    {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!(
+                "LOUD_SKIP[3]: BLOCKED:PYTHON3_ABSENT: python3 required to run \
+                 scripts/doctor_agent_lanes.py ({e})"
+            );
+            std::process::exit(3);
+        }
+    };
     std::process::exit(status.code().unwrap_or(2));
 }

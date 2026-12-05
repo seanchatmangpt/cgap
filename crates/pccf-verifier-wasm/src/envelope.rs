@@ -25,21 +25,65 @@ pub const OFF_EPOCH_DIGEST: usize = 24;
 pub const OFF_EPOCH_GAMMA: usize = 56;
 pub const OFF_BULLETPROOF: usize = 64;
 
-/// Typed structural refusal. Append-only; codes stay stable across the wasm ABI.
+/// Magic header tag placed in `epoch_gamma` (bytes 56..64).
+pub const PCCF_MAGIC: [u8; 8] = *b"PCCF0001";
+/// Domain separator for the BLAKE3 envelope digest.
+pub const PCCF_DIGEST_DOMAIN: &[u8] = b"pccf-envelope-v1";
+
+/// Typed structural + cryptographic refusal. Append-only; codes stay stable across the wasm ABI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PccfVerifyRefusal {
     /// Frame length ≠ 736.
     BadLength { got: usize },
+    /// Header magic bytes (56..64) ≠ `PCCF0001`.
+    BadMagic,
+    /// BLAKE3 digest in `epoch_anchor_digest` (24..56) does not match payload.
+    BadDigest,
 }
 
-/// Pure structural verify: length fence only at stub stage.
+/// Compute the canonical 32-byte BLAKE3 digest over a 736-byte PCCf envelope
+/// (covering `0..24` and `56..736` with domain separator `pccf-envelope-v1`).
+pub fn compute_envelope_digest(bytes: &[u8; PCCF_LEN]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(PCCF_DIGEST_DOMAIN);
+    hasher.update(&bytes[0..OFF_EPOCH_DIGEST]);
+    hasher.update(&bytes[OFF_EPOCH_GAMMA..PCCF_LEN]);
+    *hasher.finalize().as_bytes()
+}
+
+/// Seal a 736-byte PCCf envelope in place: writes `PCCF_MAGIC` to `56..64`
+/// and the BLAKE3 digest to `24..56`.
+pub fn seal_envelope(bytes: &mut [u8; PCCF_LEN]) {
+    bytes[OFF_EPOCH_GAMMA..OFF_EPOCH_GAMMA + 8].copy_from_slice(&PCCF_MAGIC);
+    let digest = compute_envelope_digest(bytes);
+    bytes[OFF_EPOCH_DIGEST..OFF_EPOCH_DIGEST + 32].copy_from_slice(&digest);
+}
+
+/// Structural + cryptographic verify:
+/// 1. Exact length == 736 bytes
+/// 2. Valid magic header (`PCCF0001` at bytes 56..64)
+/// 3. Valid BLAKE3 digest at bytes 24..56 over the rest of the frame
 ///
-/// Later: reserved bits, γ=0, Bulletproof open (dalek v4), BLAKE3 MAC vs
-/// epoch root. Never calls graphlaw. Never links duckdb.
+/// Rejects `[0u8; 736]` and any 1-bit flip anywhere in the 736-byte envelope.
 pub fn verify_envelope(bytes: &[u8]) -> Result<(), PccfVerifyRefusal> {
     if bytes.len() != PCCF_LEN {
         return Err(PccfVerifyRefusal::BadLength { got: bytes.len() });
+    }
+    let frame: &[u8; PCCF_LEN] = bytes.try_into().expect("length checked above");
+    if frame[OFF_EPOCH_GAMMA..OFF_EPOCH_GAMMA + 8] != PCCF_MAGIC {
+        return Err(PccfVerifyRefusal::BadMagic);
+    }
+    let expected = compute_envelope_digest(frame);
+    let mut diff = 0u8;
+    for (a, b) in frame[OFF_EPOCH_DIGEST..OFF_EPOCH_DIGEST + 32]
+        .iter()
+        .zip(expected.iter())
+    {
+        diff |= a ^ b;
+    }
+    if diff != 0 {
+        return Err(PccfVerifyRefusal::BadDigest);
     }
     Ok(())
 }
@@ -83,13 +127,42 @@ impl<'a> PccfView<'a> {
 mod courts {
     use super::*;
 
+    fn make_sealed_frame(marking: u64) -> [u8; PCCF_LEN] {
+        let mut frame = [0u8; PCCF_LEN];
+        frame[OFF_MARKING..OFF_MARKING + 8].copy_from_slice(&marking.to_le_bytes());
+        frame[OFF_AID..OFF_AID + 16].fill(0xA1);
+        frame[OFF_BULLETPROOF..PCCF_LEN].fill(0xB3);
+        seal_envelope(&mut frame);
+        frame
+    }
+
     #[test]
-    fn exact_736_admits() {
-        let frame = [0u8; PCCF_LEN];
+    fn sealed_736_admits() {
+        let frame = make_sealed_frame(42);
         assert!(verify_envelope(&frame).is_ok());
         let view = PccfView::from_verified(&frame);
-        assert_eq!(view.marking_le(), 0);
+        assert_eq!(view.marking_le(), 42);
         assert_eq!(view.bulletproof().len(), 672);
+    }
+
+    #[test]
+    fn all_zero_736_refuses() {
+        let frame = [0u8; PCCF_LEN];
+        assert_eq!(verify_envelope(&frame), Err(PccfVerifyRefusal::BadMagic));
+    }
+
+    #[test]
+    fn one_bit_flip_anywhere_refuses() {
+        let valid = make_sealed_frame(123_456);
+        assert!(verify_envelope(&valid).is_ok());
+        for byte_idx in [0, 7, 8, 23, 24, 55, 56, 63, 64, 400, 735] {
+            let mut mutated = valid;
+            mutated[byte_idx] ^= 0x01;
+            assert!(
+                verify_envelope(&mutated).is_err(),
+                "flip at byte {byte_idx} must refuse"
+            );
+        }
     }
 
     #[test]

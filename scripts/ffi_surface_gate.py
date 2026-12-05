@@ -108,11 +108,31 @@ def run_gate(dylib, header):
     return PASS
 
 
-SBX = "/tmp/fix07-sandbox"
+def private_dir(path):
+    """Create/validate a 0700 dir owned by the current uid; refuse (exit 1)
+    on a symlink, non-dir, or foreign-owned path (pre-planted /tmp dir)."""
+    parent = os.path.dirname(path)
+    if parent and parent != "/tmp":
+        private_dir(parent)
+    if os.path.islink(path):
+        print("GATE-FAIL: refusing symlinked work dir %s" % path)
+        sys.exit(1)
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not os.path.isdir(path) or st.st_uid != os.getuid():
+        print("GATE-FAIL: work dir %s not a dir owned by uid %d"
+              % (path, os.getuid()))
+        sys.exit(1)
+    os.chmod(path, 0o700)
+    return path
+
+
+_USER_TMP = "/tmp/cgap-ffi-%d" % os.getuid()
+SBX = os.path.join(_USER_TMP, "fix07-sandbox")
 
 
 def sandbox_copy(src, name):
-    os.makedirs(SBX, exist_ok=True)
+    private_dir(SBX)
     dst = os.path.join(SBX, name)
     shutil.copyfile(src, dst)
     return dst
@@ -127,7 +147,7 @@ def expect(code, want, label):
 def self_check():
     """Non-vacuity battery. Every mutation happens on a /tmp sandbox copy;
     restores are verified sha256-exact and any tampering is detected."""
-    os.makedirs(SBX, exist_ok=True)
+    private_dir(SBX)
     results = []
 
     dylib, rc = build_fresh_dylib()
@@ -202,7 +222,7 @@ def build_fresh_dylib():
     possibly-stale artifact under repo target/. Lease law: the target dir
     is /tmp/xc01-target and is deleted by the caller at lane end.
     """
-    target = "/tmp/xc01-target"
+    target = private_dir(os.path.join(_USER_TMP, "xc01-target"))
     out = subprocess.run(
         ["cargo", "build", "--release",
          "--manifest-path", os.path.join(REPO, "crates/cgap-ffi/Cargo.toml")],

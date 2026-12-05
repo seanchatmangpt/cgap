@@ -263,8 +263,9 @@ fn git_pack_reader_error_paths() {
     assert_eq!(parse_pack_v2(&short), Err(GitError::Truncated));
 
     // BadVarint: object header with reserved type code 5 (0x50 = type 5,
-    // low size bits 0) behind a valid pack checksum.
-    let bad_type = pack_with_valid_trailer(vec![vec![0x50]]);
+    // low size bits 0) plus a placeholder body byte (>= MIN_ENTRY_BYTES)
+    // behind a valid pack checksum.
+    let bad_type = pack_with_valid_trailer(vec![vec![0x50, 0x00]]);
     assert_eq!(parse_pack_v2(&bad_type), Err(GitError::BadVarint));
 
     // SizeOverflow: declared uncompressed size 2^32 exceeds the u32 the idx

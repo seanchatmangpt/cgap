@@ -14,7 +14,18 @@ use cgap_aoq::header::{AoqHeader, DIGEST_SPAN, MAGIC, SIZE_BYTES, VERSION};
 use std::mem::{align_of, offset_of, size_of};
 
 /// Canonical landed ontology path (absolute; the graph is the spec).
-const ONTOLOGY_PATH: &str = "/Users/sac/ggen-marketplace/packs/aoq-pack/ontology.ttl";
+const ONTOLOGY_REL: &str = "ggen-marketplace/packs/aoq-pack/ontology.ttl";
+
+/// Ontology location: `AOQ_ONTOLOGY_PATH` override, else `$HOME/<rel>`.
+/// Unresolvable is a loud typed failure (never a silent pass).
+fn ontology_path() -> std::path::PathBuf {
+    if let Some(p) = std::env::var_os("AOQ_ONTOLOGY_PATH") {
+        return p.into();
+    }
+    let home = std::env::var_os("HOME")
+        .expect("AOQ_ONTOLOGY_PATH unset and HOME unset: ontology unresolvable");
+    std::path::Path::new(&home).join(ONTOLOGY_REL)
+}
 
 #[test]
 fn struct_pins_match_generated_layout() {
@@ -101,7 +112,7 @@ fn parse_header_fields(ttl: &str) -> Vec<OntoField> {
 
 #[test]
 fn ontology_field_table_matches_generated_layout() {
-    let ttl = std::fs::read_to_string(ONTOLOGY_PATH)
+    let ttl = std::fs::read_to_string(ontology_path())
         .expect("landed ontology MISSING — the graph is the spec; a skip is not lawful");
     let onto_fields = parse_header_fields(&ttl);
     assert_eq!(
@@ -133,7 +144,7 @@ fn ontology_field_table_matches_generated_layout() {
 
 #[test]
 fn ontology_contiguity_chain_first_0_last_end_64() {
-    let ttl = std::fs::read_to_string(ONTOLOGY_PATH)
+    let ttl = std::fs::read_to_string(ontology_path())
         .expect("landed ontology MISSING — the graph is the spec; a skip is not lawful");
     let fields = parse_header_fields(&ttl);
     assert_eq!(fields.first().expect("no fields").offset, 0);
@@ -155,7 +166,7 @@ fn ontology_contiguity_chain_first_0_last_end_64() {
 // in-memory TTL copy (never the landed file).
 #[test]
 fn drift_court_flips_on_injected_mutation() {
-    let ttl = std::fs::read_to_string(ONTOLOGY_PATH).expect("landed ontology MISSING");
+    let ttl = std::fs::read_to_string(ontology_path()).expect("landed ontology MISSING");
     // Mutation: seq offset 20 -> 21. The comparator must see it.
     let mutated = ttl.replace("aoq:offset 20 ;", "aoq:offset 21 ;");
     assert!(

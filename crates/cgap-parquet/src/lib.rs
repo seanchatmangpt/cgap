@@ -39,7 +39,7 @@ pub mod rle;
 // stays std-free. Compile-freeze unblock by lane I16 — see
 // crates/wasm-footprint/NOTES-v26.10.31.md; scan tests run with
 // `cargo test -p cgap-parquet --features std`.
-#[cfg(feature = "std")]
+#[cfg(all(feature = "std", unix))]
 pub mod scan;
 pub mod stream_compact;
 pub mod thrift;

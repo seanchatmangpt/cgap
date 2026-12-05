@@ -92,8 +92,9 @@ struct Adjacency {
 impl Adjacency {
     fn build(edges_x: &[u32], edges_z: &[u32]) -> Self {
         let mut idx: Vec<(u32, u32)> = Vec::with_capacity(edges_x.len());
-        for i in 0..edges_x.len() {
-            idx.push((edges_x[i], edges_z[i]));
+        // zip: never indexes past the shorter column (callers check lengths).
+        for (&x, &z) in edges_x.iter().zip(edges_z.iter()) {
+            idx.push((x, z));
         }
         idx.sort_unstable();
         let (sources, targets): (Vec<u32>, Vec<u32>) = idx.into_iter().unzip();
@@ -111,15 +112,52 @@ impl Adjacency {
 /// Semi-naive transitive closure over base edge columns.
 /// Returns (x column, z column, rounds executed). Includes the base
 /// edges themselves (R is seeded with B).
+///
+/// Total wrapper over [`semi_naive_closure_checked`] with no pair cap:
+/// mismatched column lengths or capacity overflow return an EMPTY result
+/// (`rounds == 0`) instead of panicking. Callers needing the typed
+/// refusal or a pair cap use the checked variant.
 pub fn semi_naive_closure(edges_x: &[u32], edges_z: &[u32]) -> (Vec<u32>, Vec<u32>, usize) {
-    debug_assert_eq!(edges_x.len(), edges_z.len());
+    semi_naive_closure_checked(edges_x, edges_z, usize::MAX)
+        .unwrap_or_else(|_| (Vec::new(), Vec::new(), 0))
+}
+
+/// Typed refusals of [`semi_naive_closure_checked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosureError {
+    /// `edges_x.len() != edges_z.len()`.
+    LenMismatch,
+    /// Seen-set capacity (`2 * edges`) overflowed `usize`.
+    CapacityOverflow,
+    /// Derived pair count would exceed `max_pairs`.
+    PairLimit,
+}
+
+/// Default pair cap for callers that want a bound (O(n^2) on chains).
+pub const DEFAULT_MAX_PAIRS: usize = 1 << 24;
+
+/// Checked semi-naive closure: refuses length mismatch, capacity
+/// overflow, and expansion past `max_pairs` (loud, never a silent
+/// truncation). Mirrors the bitplane variant's `SeenFull` refusal.
+pub fn semi_naive_closure_checked(
+    edges_x: &[u32],
+    edges_z: &[u32],
+    max_pairs: usize,
+) -> Result<(Vec<u32>, Vec<u32>, usize), ClosureError> {
+    if edges_x.len() != edges_z.len() {
+        return Err(ClosureError::LenMismatch);
+    }
+    let seen_cap = edges_x
+        .len()
+        .checked_mul(2)
+        .ok_or(ClosureError::CapacityOverflow)?;
     let adj = Adjacency::build(edges_x, edges_z);
     // Repair-11 (lane F9): deltas are a persistent double buffer —
     // both sides pre-sized to the base edge count and swapped per
     // round with clear() (capacity retained, zero per-round realloc).
     // The seen-set is pre-sized to 2x base edges (pairs can exceed
     // |B| through derivation; 2x pins most runs to one table).
-    let mut seen = SeenSet::with_capacity(edges_x.len() * 2);
+    let mut seen = SeenSet::with_capacity(seen_cap);
     let mut all_x: Vec<u32> = Vec::with_capacity(edges_x.len());
     let mut all_z: Vec<u32> = Vec::with_capacity(edges_z.len());
     let mut cur_x: Vec<u32> = Vec::with_capacity(edges_x.len());
@@ -130,6 +168,9 @@ pub fn semi_naive_closure(edges_x: &[u32], edges_z: &[u32]) -> (Vec<u32>, Vec<u3
     // Seed: base edges are the round-0 delta.
     for i in 0..edges_x.len() {
         if seen.insert(pair_key(edges_x[i], edges_z[i])) {
+            if all_x.len() >= max_pairs {
+                return Err(ClosureError::PairLimit);
+            }
             all_x.push(edges_x[i]);
             all_z.push(edges_z[i]);
             cur_x.push(edges_x[i]);
@@ -148,6 +189,9 @@ pub fn semi_naive_closure(edges_x: &[u32], edges_z: &[u32]) -> (Vec<u32>, Vec<u3
             let x = cur_x[i];
             for z in adj.stream(cur_z[i]) {
                 if seen.insert(pair_key(x, z)) {
+                    if all_x.len() >= max_pairs {
+                        return Err(ClosureError::PairLimit);
+                    }
                     all_x.push(x);
                     all_z.push(z);
                     nxt_x.push(x);
@@ -159,12 +203,15 @@ pub fn semi_naive_closure(edges_x: &[u32], edges_z: &[u32]) -> (Vec<u32>, Vec<u3
         std::mem::swap(&mut cur_x, &mut nxt_x);
         std::mem::swap(&mut cur_z, &mut nxt_z);
     }
-    (all_x, all_z, rounds)
+    Ok((all_x, all_z, rounds))
 }
 
 /// Naive BTreeSet fixpoint oracle (court collaborator, real). Same
 /// semi-naive-free fixpoint: full known-set x base-adjacency per round.
 pub fn naive_closure(edges_x: &[u32], edges_z: &[u32]) -> std::collections::BTreeSet<u64> {
+    if edges_x.len() != edges_z.len() {
+        return std::collections::BTreeSet::new();
+    }
     let mut adj_src: Vec<(u32, u32)> = (0..edges_x.len())
         .map(|i| (edges_x[i], edges_z[i]))
         .collect();
@@ -207,8 +254,8 @@ pub fn naive_closure(edges_x: &[u32], edges_z: &[u32]) -> std::collections::BTre
 pub fn mutant_base_only_count(edges_x: &[u32], edges_z: &[u32]) -> usize {
     let mut seen = SeenSet::new();
     let mut n = 0usize;
-    for i in 0..edges_x.len() {
-        if seen.insert(pair_key(edges_x[i], edges_z[i])) {
+    for (&x, &z) in edges_x.iter().zip(edges_z.iter()) {
+        if seen.insert(pair_key(x, z)) {
             n += 1;
         }
     }
@@ -226,7 +273,9 @@ pub fn semi_naive_closure_bitplane_count<const SLOTS: usize>(
     edges_x: &[u32],
     edges_z: &[u32],
 ) -> Result<usize, crate::bitplane_seen::SeenFull> {
-    debug_assert_eq!(edges_x.len(), edges_z.len());
+    if edges_x.len() != edges_z.len() {
+        return Ok(0);
+    }
     let mut seen = crate::bitplane_seen::BitPlaneSeenSet::<SLOTS>::new();
     let mut all_x: Vec<u32> = Vec::new();
     let mut delta_x: Vec<u32> = Vec::new();

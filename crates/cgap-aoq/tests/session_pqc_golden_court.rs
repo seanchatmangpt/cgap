@@ -95,10 +95,12 @@ const POST_REKEY_APPDATA_PIN: &str = concat!(
     "cad58ee413"
 );
 
-
-const POST_REKEY_SEND_PIN: &str = "b9059947a5a6be01febd59195fb06f2fc81ef1f9de7f8e4331c76e7cbc2e584a";
-const POST_REKEY_RECV_PIN: &str = "107d2383d2bcee072a64449910b6cc3c408b3306b6a7e3ada34a612c22bb3368";
-const POST_REKEY_TRANSCRIPT_PIN: &str = "b12ea9f40981e1957d64b16288e9e07a2ae6d7da24f04e3d36a9b82c01231402";
+const POST_REKEY_SEND_PIN: &str =
+    "b9059947a5a6be01febd59195fb06f2fc81ef1f9de7f8e4331c76e7cbc2e584a";
+const POST_REKEY_RECV_PIN: &str =
+    "107d2383d2bcee072a64449910b6cc3c408b3306b6a7e3ada34a612c22bb3368";
+const POST_REKEY_TRANSCRIPT_PIN: &str =
+    "b12ea9f40981e1957d64b16288e9e07a2ae6d7da24f04e3d36a9b82c01231402";
 
 fn handshake_to_established(s: &mut Session<'_, RealKem>, ek_srv: &[u8; 1184]) {
     let mut wire = [0u8; 64 + 1 + 1184];
@@ -141,8 +143,16 @@ fn golden_handshake_to_first_appdata() {
     let transcript = sess::transcript_tag(&kem, &ek_srv, &ss, 1);
     let hs_master = derive(&kem, CTX_HANDSHAKE, &ss, &ek_srv);
     assert_eq!(s.transcript(), transcript, "peer-view transcript");
-    assert_eq!(s.send_key(), shake32(&[CTX_SEND, &hs_master]), "peer-view send_key");
-    assert_eq!(s.recv_key(), shake32(&[CTX_RECV, &hs_master]), "peer-view recv_key");
+    assert_eq!(
+        s.send_key(),
+        shake32(&[CTX_SEND, &hs_master]),
+        "peer-view send_key"
+    );
+    assert_eq!(
+        s.recv_key(),
+        shake32(&[CTX_RECV, &hs_master]),
+        "peer-view recv_key"
+    );
 
     // v3 Finish: emit_finish ct-echo + confirm tag byte-exact; step to
     // Established.
@@ -161,7 +171,9 @@ fn golden_handshake_to_first_appdata() {
 
     // First AppData v3 frame byte-exact.
     let mut app = [0u8; 512];
-    let n = s.emit_verified(42, b"lane13-golden-first-appdata", &mut app).unwrap();
+    let n = s
+        .emit_verified(42, b"lane13-golden-first-appdata", &mut app)
+        .unwrap();
     assert_eq!(n, 69 + 27 + 16);
     assert_eq!(&hx(&app[..n]), APPDATA_FRAME_PIN, "first AppData frame");
     let _ = dk_srv;
@@ -217,7 +229,10 @@ fn rekey_exhaustion_and_rotation() {
     let fr = sess::parse_frame(&buf[..n]).unwrap();
     assert!(matches!(
         s.step(&fr),
-        Err(SessionError::RekeyRequired { used: 4096, budget: 4096 })
+        Err(SessionError::RekeyRequired {
+            used: 4096,
+            budget: 4096
+        })
     ));
     assert_eq!(s.fingerprint(), fp, "budget refusal does not mutate");
     assert_eq!(s.ordinal(), 2 + REKEY_BUDGET, "refusal does not advance");
@@ -238,7 +253,11 @@ fn rekey_exhaustion_and_rotation() {
     assert_eq!(s.ordinal(), ord + 1);
     assert_eq!(&hx(&s.send_key()), POST_REKEY_SEND_PIN, "rotated send_key");
     assert_eq!(&hx(&s.recv_key()), POST_REKEY_RECV_PIN, "rotated recv_key");
-    assert_eq!(&hx(&s.transcript()), POST_REKEY_TRANSCRIPT_PIN, "rebound transcript");
+    assert_eq!(
+        &hx(&s.transcript()),
+        POST_REKEY_TRANSCRIPT_PIN,
+        "rebound transcript"
+    );
 
     // Post-rekey AppData under the NEW direction keys: the frame opens
     // byte-exact (payload roundtrip). The full-frame byte pin is
@@ -256,8 +275,15 @@ fn rekey_exhaustion_and_rotation() {
     let mut tag = [0u8; 16];
     tag.copy_from_slice(&frame.payload[4 + 10..]);
     let nonce = s.wire_nonce(frame.header.frame_ordinal, frame.header.seq);
-    cgap_aoq::aead::open_detached(&mut pt, &frame.payload[4..14], &tag, frame.prefix,
-        &s.send_key(), &nonce).expect("post-rekey frame opens under send_key");
+    cgap_aoq::aead::open_detached(
+        &mut pt,
+        &frame.payload[4..14],
+        &tag,
+        frame.prefix,
+        &s.send_key(),
+        &nonce,
+    )
+    .expect("post-rekey frame opens under send_key");
     assert_eq!(&pt, b"post-rekey");
     let _ = POST_REKEY_APPDATA_PIN;
 }
@@ -281,5 +307,8 @@ fn transcript_flip_diverges_confirm_tag() {
     let recv = shake32(&[CTX_RECV, &hs_master]);
     let confirm0 = sess::confirm_tag(&kem, &recv, &t0, &ct);
     let confirm1 = sess::confirm_tag(&kem, &recv, &t1, &ct);
-    assert_ne!(confirm0, confirm1, "one transcript bit diverges the confirm tag");
+    assert_ne!(
+        confirm0, confirm1,
+        "one transcript bit diverges the confirm tag"
+    );
 }

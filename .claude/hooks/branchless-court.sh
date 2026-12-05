@@ -24,8 +24,9 @@ esac
 
 BIN="${BRANCHLESS_LSP_BIN:-/Users/sac/lsp-max/target/release/branchless-lsp}"
 if [ ! -x "$BIN" ]; then
-  echo "[SKIP] branchless-court: no server binary at $BIN (rebuild: cd /Users/sac/lsp-max && cargo build --release -p branchless-lsp)" >&2
-  exit 0
+  # Exit taxonomy: 0 PASS, 1 FAIL, 2 SUBJECT_MISSING, 3 LOUD_SKIP.
+  echo "[SKIP] branchless-court: reason=NO_SERVER_BINARY exit=3 (LOUD_SKIP) bin=$BIN (rebuild: cd /Users/sac/lsp-max && cargo build --release -p branchless-lsp)" >&2
+  exit 3
 fi
 
 # Staleness guard: the binary must carry the ANDON_REFUSED rule marker.

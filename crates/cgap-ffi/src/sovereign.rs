@@ -304,6 +304,10 @@ pub unsafe extern "C" fn cgap_verify_p28(
         // §5 step 1: absence is a validation failure, never a silent pass.
         return CGAP_ERR_P28_SPOLIATION;
     }
+    // V2611-1058: wrong length is refused BEFORE slice formation.
+    if len != cgap_p28::attestation::ATTESTATION_LEN {
+        return CGAP_ERR_P28_SPOLIATION;
+    }
     // SAFETY: §2 ownership table — `evidence` is caller-provided, read-only,
     // live for the call duration, `len` bytes readable.
     let bytes = unsafe { core::slice::from_raw_parts(evidence, len) };
@@ -378,9 +382,7 @@ fn map_frame_error(e: cgap_core::frame::FrameError) -> CgapStatus {
     match e {
         // Not-a-CGAP-frame class (A14 row 1/2 overload: bad magic, wrong
         // version, or a buffer the gate cannot address).
-        E::BadMagic | E::BadVersion | E::Misaligned | E::BufferTooSmall => {
-            CGAP_ERR_INVALID_MAGIC
-        }
+        E::BadMagic | E::BadVersion | E::Misaligned | E::BufferTooSmall => CGAP_ERR_INVALID_MAGIC,
         // O-ABI coherence class (A14 row 3: digest/length coherence).
         E::PayloadLenMismatch | E::DigestMismatch => CGAP_ERR_OABI_MISMATCH,
         // Shape violation (reserved bits set = the frame is not the declared
@@ -431,6 +433,9 @@ pub unsafe extern "C" fn cgap_admit_frame(
         // silent pass.
         return CGAP_ERR_INVALID_MAGIC;
     }
+    if !crate::len_ok::<u8>(len) {
+        return CGAP_ERR_INVALID_MAGIC;
+    }
     // SAFETY: §2 ownership table — `bytes` is caller-provided, read-only,
     // live for the call duration, `len` bytes readable.
     let buf = unsafe { core::slice::from_raw_parts(bytes, len) };
@@ -455,11 +460,10 @@ pub unsafe extern "C" fn cgap_admit_frame(
         % core::mem::align_of::<cgap_core::frame::CgapFrameHeader>()
         == 0
     {
-        match cgap_core::frame::CgapFrameHeader::project(
-            buf[..cgap_core::frame::FRAME_HEADER_LEN]
-                .try_into()
-                .expect("128-byte header region staged by the A14 gate"),
-        ) {
+        let Ok(region) = buf[..cgap_core::frame::FRAME_HEADER_LEN].try_into() else {
+            return CGAP_ERR_INVALID_MAGIC;
+        };
+        match cgap_core::frame::CgapFrameHeader::project(region) {
             Ok(h) => *h,
             Err(e) => return map_frame_error(e),
         }
@@ -562,11 +566,26 @@ pub unsafe extern "C" fn cgap_eval_bn3(
     if view.is_null() || bn3_rodata.is_null() || out_lane_count.is_null() {
         return CGAP_ERR_SHACL_VIOLATION;
     }
+    if !crate::aligned(view) {
+        return CGAP_ERR_SHACL_VIOLATION;
+    }
     // SAFETY: §2 — the view is caller-allocated, live for the call.
     let view = unsafe { &*view };
     if view.payload.is_null() {
         // A view without a payload is not an admitted view (admit always
         // fills payload) — not the eval surface shape.
+        return CGAP_ERR_SHACL_VIOLATION;
+    }
+    if !crate::len_ok::<u8>(view.payload_len) {
+        return CGAP_ERR_SHACL_VIOLATION;
+    }
+    if !crate::len_ok::<u8>(bn3_len) {
+        return CGAP_ERR_OABI_MISMATCH;
+    }
+    if (out_lanes.is_null() && lanes_cap > 0)
+        || !crate::aligned(out_lanes)
+        || !crate::len_ok::<i32>(lanes_cap)
+    {
         return CGAP_ERR_SHACL_VIOLATION;
     }
     // SAFETY: §2 — view->payload borrows the caller's admitted bytes.
@@ -585,7 +604,7 @@ pub unsafe extern "C" fn cgap_eval_bn3(
         // framing fault, refused before any allocation.
         return CGAP_ERR_OABI_MISMATCH;
     }
-    let mut rules = Vec::with_capacity(rule_count as usize);
+    let mut rules = Vec::with_capacity((rule_count as usize).min(4096));
     for _ in 0..rule_count {
         let rule_id = match read_le_word(rodata, off) {
             Ok(w) => w as u32,
@@ -732,6 +751,9 @@ pub unsafe extern "C" fn cgap_commit_parquet(
         // Zero rows seals an empty body — the A02 footer refuses it
         // (zero_body_seal_refused); the surface refuses it as shape, up
         // front.
+        return CGAP_ERR_SHACL_VIOLATION;
+    }
+    if !crate::aligned(lanes) || !crate::len_ok::<i32>(lane_count) {
         return CGAP_ERR_SHACL_VIOLATION;
     }
     // SAFETY: §2 — lanes is caller-provided, lane_count i32s readable.
@@ -952,6 +974,7 @@ mod spill_gate {
     ///      exists to truncate yet, and the first successful grant re-keys
     ///      on canonical bytes; the residual bound is the documented
     ///      64-bit FNV-1a collision probability.
+    #[cfg(unix)]
     fn canonical_key(path: &[u8]) -> Vec<u8> {
         use std::os::unix::ffi::OsStrExt;
         // FIX-07 compile-freeze SLA minimal unblock (disclosed in both
@@ -991,12 +1014,43 @@ mod spill_gate {
         key
     }
 
+    #[cfg(not(unix))]
+    fn canonical_key(path: &[u8]) -> Vec<u8> {
+        let Ok(s) = std::str::from_utf8(path) else {
+            return path.to_vec();
+        };
+        let p = std::path::Path::new(s);
+        let resolved = if let Ok(full) = p.canonicalize() {
+            full
+        } else {
+            let Some(name) = p.file_name() else {
+                return path.to_vec();
+            };
+            let parent = p.parent().unwrap_or_else(|| std::path::Path::new("."));
+            match parent.canonicalize() {
+                Ok(canon) => canon.join(name),
+                Err(_) => return path.to_vec(),
+            }
+        };
+        let Some(name) = resolved.file_name() else {
+            return resolved.into_os_string().into_encoded_bytes();
+        };
+        let mut key = resolved
+            .parent()
+            .map(|d| d.as_os_str().as_encoded_bytes().to_vec())
+            .unwrap_or_default();
+        key.push(0);
+        key.extend_from_slice(name.as_encoded_bytes());
+        key
+    }
+
     /// inode-identity key: FNV-1a over tag `"I"` + dev(u64 LE) + ino(u64 LE)
     /// from `fs::metadata` (follows symlinks — the identity of the TARGET
     /// file, which is what a racer's O_TRUNC would destroy). Stable across
     /// directory renames (ADV-10): `rename dir -> dir2` moves the file but
     /// preserves (dev, ino), so a racer claiming `dir2/x` while the owner
     /// holds `dir/x` collides into the SAME key and is denied typed.
+    #[cfg(unix)]
     fn identity_key(path: &[u8]) -> Option<u64> {
         use std::os::unix::ffi::OsStrExt; // R-14 SLA unblock (disclosed both receipts): in-flight ADV-10 edit missing the trait import
         use std::os::unix::fs::MetadataExt;
@@ -1008,6 +1062,11 @@ mod spill_gate {
         Some(fnv1a(&bytes))
     }
 
+    #[cfg(not(unix))]
+    fn identity_key(_path: &[u8]) -> Option<u64> {
+        None
+    }
+
     /// ADV-17 refusal: a SYMLINK at the spill path's FINAL component means
     /// the grant `File::create` would follow the link and O_TRUNC whatever
     /// inode the TARGET names — including a dangling link whose target is
@@ -1016,10 +1075,19 @@ mod spill_gate {
     /// fail-closed typed denial, not a behavior change for honest callers.
     /// Symlinked PARENT components remain allowed (the alias leg
     /// `dir/./x` and symlinked-parent case still pass).
+    #[cfg(unix)]
     fn path_is_symlink(path: &[u8]) -> bool {
         use std::os::unix::ffi::OsStrExt; // R-14 SLA unblock (disclosed both receipts): in-flight ADV-10 edit missing the trait import
         std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path))
             .is_ok_and(|m| m.file_type().is_symlink())
+    }
+
+    #[cfg(not(unix))]
+    fn path_is_symlink(path: &[u8]) -> bool {
+        std::str::from_utf8(path)
+            .ok()
+            .and_then(|s| std::fs::symlink_metadata(s).ok())
+            .is_some_and(|m| m.file_type().is_symlink())
     }
 
     /// The deny predicate shared by claim and grant-time verify: another

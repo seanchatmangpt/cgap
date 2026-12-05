@@ -236,9 +236,9 @@ fn thrift_byte_double_skip_bounds_are_exact() {
     assert_eq!(pos, 8);
 }
 
-/// Kills the MAP skip-path cluster: thrift.rs:304:22 (count==0 early-return
-/// inverted), 308:36 (`kv >> 4` -> `<<`), 308:45 x2 (`kv & 0x0F` -> `|`/`^`),
-/// 309:16 and 312:16 (`!valid_type_id` negation deleted). No other test
+/// Kills the MAP skip-path cluster: thrift.rs:314:22 (count==0 early-return
+/// inverted), 318:36 (`kv >> 4` -> `<<`), 318:45 x2 (`kv & 0x0F` -> `|`/`^`),
+/// 319:16 and 322:16 (`!valid_type_id` negation deleted). No other test
 /// exercises an in-range MAP skip; the exact consumed-length and Ok asserts
 /// pin every one of these.
 #[test]
@@ -251,14 +251,14 @@ fn thrift_map_skip_exact_wire_and_empty() {
     assert_eq!(pos, 4, "map skip must consume exactly the declared wire");
 
     // Empty map: ONLY the count byte is consumed — the kv byte must not be
-    // read (the 304:22 inversion reads it and hits end-of-input or, on a
+    // read (the 314:22 inversion reads it and hits end-of-input or, on a
     // longer wire, desyncs the position).
     let mut pos = 0;
     assert_eq!(skip_value(&[0x00], &mut pos, ctype::MAP, 0), Ok(()));
     assert_eq!(pos, 1);
 }
 
-/// Kills thrift.rs:352:45 (`depth + 1` -> `depth - 1` in skip_struct): with
+/// Kills thrift.rs:362:45 (`depth + 1` -> `depth - 1` in skip_struct): with
 /// u8 wrap, depth 0 -> 255 trips the >=32 guard at the SECOND nested struct,
 /// so a lawful 3-deep nested struct must still skip cleanly. The existing
 /// bomb test only asserts DepthExceeded (which the mutant still produces,

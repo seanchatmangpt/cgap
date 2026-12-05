@@ -352,7 +352,7 @@ pub fn find_in_elf(elf: &[u8]) -> Option<core::ops::Range<usize>> {
     };
     // Fail-closed on extended numbering (e_shnum == 0 escape, SHN_XINDEX):
     // this loader admits only the plain section table.
-    let shoff = u64_at(0x28)? as usize;
+    let shoff = usize::try_from(u64_at(0x28)?).ok()?;
     let shentsize = u16_at(0x3A)? as usize;
     let shnum = u16_at(0x3C)? as usize;
     let shstrndx = u16_at(0x3E)? as usize;
@@ -378,8 +378,8 @@ pub fn find_in_elf(elf: &[u8]) -> Option<core::ops::Range<usize>> {
     if strsize == 0 {
         return None;
     }
-    let stroff = stroff as usize;
-    let strsize = strsize as usize;
+    let stroff = usize::try_from(stroff).ok()?;
+    let strsize = usize::try_from(strsize).ok()?;
     let strtab = elf.get(stroff..stroff.checked_add(strsize)?)?;
     let cstr = |off: u32| -> Option<&[u8]> {
         let start = off as usize;

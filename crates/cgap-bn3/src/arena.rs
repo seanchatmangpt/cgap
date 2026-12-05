@@ -704,24 +704,30 @@ pub fn verify_intervals_disjoint_and_nested(
     ftab: &[BN3FormulaHeader],
     slab_len: u32,
 ) -> Result<(), BN3Error> {
-    fn nested(outer: &BN3FormulaHeader, inner: &BN3FormulaHeader) -> bool {
-        outer.start <= inner.start && inner.end <= outer.end
-    }
-    fn disjoint(a: &BN3FormulaHeader, b: &BN3FormulaHeader) -> bool {
-        a.end <= b.start || b.end <= a.start
-    }
     for h in ftab {
         if h.start > h.end || h.term_words != h.end - h.start || h.end > slab_len {
             return Err(BN3Error::IntervalOverlap);
         }
     }
-    for i in 0..ftab.len() {
-        for j in (i + 1)..ftab.len() {
-            let (a, b) = (&ftab[i], &ftab[j]);
-            if !(nested(a, b) || nested(b, a) || disjoint(a, b)) {
-                return Err(BN3Error::IntervalOverlap);
-            }
+    // O(m log m) sort + stack sweep. A pair is accepted iff nested (either
+    // way) or disjoint. Order by (start asc, end desc): for a pair (a, b)
+    // with a first, equal starts imply nested(a, b); otherwise a.start <
+    // b.start and the pair is bad exactly when b.start < a.end < b.end
+    // (partial overlap). The stack holds ends of open intervals, nonincreasing
+    // bottom-to-top; entries with end <= b.start are disjoint from b and from
+    // every later interval, so they pop. The top is then the smallest
+    // remaining end and must be >= b.end.
+    let mut order: Vec<(u32, u32)> = ftab.iter().map(|h| (h.start, h.end)).collect();
+    order.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    let mut open_ends: Vec<u32> = Vec::new();
+    for (start, end) in order {
+        while open_ends.last().is_some_and(|&top| top <= start) {
+            open_ends.pop();
         }
+        if open_ends.last().is_some_and(|&top| top < end) {
+            return Err(BN3Error::IntervalOverlap);
+        }
+        open_ends.push(end);
     }
     Ok(())
 }

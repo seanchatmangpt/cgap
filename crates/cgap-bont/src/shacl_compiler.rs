@@ -587,6 +587,7 @@ type Graph = BTreeMap<String, Vec<(String, Term)>>;
 
 /// Parse the TTL subset into a statement graph.
 fn parse_graph(ttl: &str) -> Result<Graph, ShaclParseError> {
+    check_ttl_size(ttl)?;
     let mut lex = Lexer::new(ttl);
     let mut toks: Vec<(Tok, usize)> = Vec::new();
     while let Some(t) = lex.next_token()? {
@@ -597,12 +598,33 @@ fn parse_graph(ttl: &str) -> Result<Graph, ShaclParseError> {
         i: 0,
         prefixes: BTreeMap::new(),
         graph: BTreeMap::new(),
+        depth: 0,
     };
     p.parse_document()?;
     Ok(std::mem::take(&mut p.graph))
 }
 
+/// Maximum accepted TTL input size in bytes.
+pub const MAX_TTL_BYTES: usize = 1 << 20;
+/// Maximum blank-node (`[`) nesting depth the parser admits.
+pub const MAX_NESTING_DEPTH: usize = 64;
+
+fn check_ttl_size(ttl: &str) -> Result<(), ShaclParseError> {
+    if ttl.len() > MAX_TTL_BYTES {
+        return Err(ShaclParseError {
+            line: 0,
+            message: format!(
+                "ttl input {} bytes exceeds MAX_TTL_BYTES={}",
+                ttl.len(),
+                MAX_TTL_BYTES
+            ),
+        });
+    }
+    Ok(())
+}
+
 struct Parser {
+    depth: usize,
     toks: Vec<(Tok, usize)>,
     i: usize,
     prefixes: BTreeMap<String, String>,
@@ -763,12 +785,21 @@ impl Parser {
                 Ok(Term::Iri(iri))
             }
             Tok::LBracket => {
+                if self.depth >= MAX_NESTING_DEPTH {
+                    return Err(self.err(format!(
+                        "blank-node nesting exceeds MAX_NESTING_DEPTH={}",
+                        MAX_NESTING_DEPTH
+                    )));
+                }
+                self.depth += 1;
                 let mut pairs = Vec::new();
                 // allow `[]` (empty blank node)
-                match self.peek() {
-                    Some(Tok::RBracket) => {}
-                    _ => self.parse_pred_obj_list(&mut pairs)?,
-                }
+                let inner = match self.peek() {
+                    Some(Tok::RBracket) => Ok(()),
+                    _ => self.parse_pred_obj_list(&mut pairs),
+                };
+                self.depth -= 1;
+                inner?;
                 match self.expect("']'")? {
                     Tok::RBracket => {}
                     other => return Err(self.err(format!("expected ']', got {:?}", other))),
@@ -1042,6 +1073,7 @@ const EXEMPT_SHAPE_LOCALS: &[&str] = &["closed", "property"];
 pub fn mask_plan_from_ttl(
     shapes_ttl: &str,
 ) -> Result<crate::shacl_mask::MaskPlan, ShaclParseError> {
+    check_ttl_size(shapes_ttl)?;
     let graph = parse_graph(shapes_ttl)?;
     let target_pred = format!("{}targetClass", SHACL_NS);
     let mut shapes_out = Vec::new();
@@ -1074,7 +1106,19 @@ pub fn mask_plan_from_ttl(
                     shape.iri
                 ),
             })?;
+        if shape.props.len() > MAX_DECLARED_PROPERTIES {
+            return Err(ShaclParseError {
+                line: 0,
+                message: format!(
+                    "mask plan refuses shape {}: {} properties exceed {}",
+                    shape.iri,
+                    shape.props.len(),
+                    MAX_DECLARED_PROPERTIES
+                ),
+            });
+        }
         let mut constraints = Vec::new();
+        let mut seen_paths: BTreeSet<String> = BTreeSet::new();
         for prop in &shape.props {
             let path = prop.path.clone().ok_or_else(|| ShaclParseError {
                 line: 0,
@@ -1083,6 +1127,15 @@ pub fn mask_plan_from_ttl(
                     shape.iri
                 ),
             })?;
+            if !seen_paths.insert(path.clone()) {
+                return Err(ShaclParseError {
+                    line: 0,
+                    message: format!(
+                        "mask plan refuses shape {}: duplicate sh:path {}",
+                        shape.iri, path
+                    ),
+                });
+            }
             let pred = crate::primitives::slot_id(path.as_bytes());
             if prop.min_count > 0 || prop.max_count.is_some() {
                 constraints.push(crate::shacl_mask::Constraint::Cardinality {
@@ -1107,6 +1160,7 @@ pub fn mask_plan_from_ttl(
 }
 
 pub fn compile_shapes(shapes_ttl: &str) -> Result<CompileReport, ShaclParseError> {
+    check_ttl_size(shapes_ttl)?;
     let graph = parse_graph(shapes_ttl)?;
     let groups = exact_one_of_groups(&graph);
     let mut accepted = Vec::new();
@@ -1308,7 +1362,10 @@ pub fn compile_shapes(shapes_ttl: &str) -> Result<CompileReport, ShaclParseError
         let mut m_mandatory = 0u64;
         let mut m_group = 0u64;
         for (idx, (prop, path)) in sorted.iter().enumerate() {
-            let bit = idx as u8;
+            let bit = u8::try_from(idx).map_err(|_| ShaclParseError {
+                line: 0,
+                message: format!("shape {} property index {} exceeds u8", shape.iri, idx),
+            })?;
             bits.push(((*path).to_string(), bit));
             if prop.min_count == 1 {
                 m_mandatory |= 1u64 << bit;
@@ -1322,7 +1379,10 @@ pub fn compile_shapes(shapes_ttl: &str) -> Result<CompileReport, ShaclParseError
         let m_legal = if n == 64 { u64::MAX } else { (1u64 << n) - 1 };
         accepted.push(CompiledShape {
             shape_iri: shape.iri.clone(),
-            mask_width: n as u8,
+            mask_width: u8::try_from(n).map_err(|_| ShaclParseError {
+                line: 0,
+                message: format!("shape {} width {} exceeds u8", shape.iri, n),
+            })?,
             bits,
             m_mandatory,
             m_legal,
@@ -1663,7 +1723,18 @@ pub fn write_report(path: &std::path::Path, report: &CompileReport) -> std::io::
 
 /// Re-read a persisted report.
 pub fn read_report(path: &std::path::Path) -> std::io::Result<CompileReport> {
-    let text = std::fs::read_to_string(path)?;
+    use std::io::Read;
+    /// Cap on a compile report read: 16 MiB.
+    const MAX_REPORT_BYTES: u64 = 16 << 20;
+    let f = std::fs::File::open(path)?;
+    let mut text = String::new();
+    f.take(MAX_REPORT_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_REPORT_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "compile report exceeds 16 MiB cap",
+        ));
+    }
     parse_report(&text).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 

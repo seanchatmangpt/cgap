@@ -19,7 +19,10 @@ mod cert;
 use cert::{g7_leg_b_from_receipt, issue, scorecard_table, Overall, Verdict, CERT_SPEC};
 
 const AB14: &str = "/Users/sac/ggen/docs/jira/v26.11.3/receipts/ab-14-chain-scale.md";
-const RX3_SCORECARD: &str = "/Users/sac/cgap/docs/jira/v26.11.3/receipts/rx-3-scorecard.md";
+const RX3_SCORECARD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/jira/v26.11.3/receipts/rx-3-scorecard.md"
+);
 
 /// Court oracle: an INDEPENDENT parse of the §6 source (µs/link over
 /// 50,000 links vs the 25 µs/link target). Deliberately not shared
@@ -41,7 +44,10 @@ fn oracle_us_per_link(path: &str) -> Result<(f64, String), String> {
 
 #[test]
 fn court_certificate_g7_agrees_with_scorecard_source() {
-    // 1. The §6 record (RX-3 scorecard receipt) says G7 UNMET on disk.
+    // 1. The §6 record (RX-3 scorecard receipt) pins the AB-14 debug leg
+    //    as MEASURED-UNMET AND must carry the ERRATA naming its supersession
+    //    by the release re-measure (ZP-17 MEASURED-MET). Either half drifting
+    //    (row rewritten, or ERRATA removed) fails the court.
     let scorecard = std::fs::read_to_string(RX3_SCORECARD).expect("rx-3 receipt readable");
     let g7_line = scorecard
         .lines()
@@ -50,6 +56,11 @@ fn court_certificate_g7_agrees_with_scorecard_source() {
     assert!(
         g7_line.contains("MEASURED-UNMET"),
         "RFC §6 record drifted: G7 row no longer MEASURED-UNMET: {g7_line}"
+    );
+    assert!(
+        scorecard.contains("ERRATA 2026-11-04: G7 leg B standing superseded")
+            && scorecard.contains("MEASURED-MET"),
+        "RX-3 receipt lost the ERRATA superseding the stale G7 standing"
     );
 
     // 2. The certificate's derived G7 row agrees with the source number.

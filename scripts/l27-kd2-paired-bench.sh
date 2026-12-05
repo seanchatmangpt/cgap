@@ -11,6 +11,26 @@
 #
 # KD-COVERS: KD-2
 set -u
+LOADPID=""
+cleanup_load() {  # reap the background loadgen on every exit path (incl. exit 3)
+  if [ -n "${LOADPID:-}" ]; then
+    # INT first; if the loadgen has not installed its handler yet, escalate
+    # TERM then KILL on bounded deadlines (EPOCHREALTIME, zselect step; no sleep).
+    zmodload zsh/datetime zsh/zselect 2>/dev/null
+    kill -INT "$LOADPID" 2>/dev/null
+    local sig dl
+    for sig in TERM KILL; do
+      dl=$(( EPOCHREALTIME + 3.0 ))
+      while kill -0 "$LOADPID" 2>/dev/null && (( EPOCHREALTIME < dl )); do
+        zselect -t 5 2>/dev/null  # POLL-STEP: 50ms bounded observe step
+      done
+      kill -0 "$LOADPID" 2>/dev/null && kill -"$sig" "$LOADPID" 2>/dev/null
+    done
+    wait "$LOADPID" 2>/dev/null
+    LOADPID=""
+  fi
+}
+trap cleanup_load EXIT
 REPO=/Users/sac/cgap
 ROUNDS=3
 OUT=/tmp/l27-kd2-paired
@@ -25,13 +45,22 @@ clang -O2 -o "$OUT/l27-loadgen" "$REPO/scripts/l27-loadgen.c" || exit 2
 run_bench() {  # $1 tag
   (cd "$REPO/crates/bench" && CARGO_TARGET_DIR=/tmp/l27-kd2-target \
     cargo bench --bench chains-ingress -- ingress_chain) > "$OUT/bench_$1.log" 2>&1
-  echo "bench rc=$? ($1)" >> "$OUT/rc.log"
+  rc=$?
+  echo "bench rc=$rc ($1)" >> "$OUT/rc.log"
+  if [ "$rc" -ne 0 ]; then
+    echo "UNMEASURED: bench rc=$rc ($1); see $OUT/bench_$1.log (exit 3 LOUD_SKIP)" >&2
+    exit 3
+  fi
 }
 
 parse_last() {  # $1 log file; $2 round; $3 profile. Divan table row:
                 # `╰─ 1048576  <fastest> <unit> │ <slowest> ... │ <median> ...`
   f=$1; r=$2; p=$3
   row=$(grep '1048576' "$f" | grep '╰─' | tail -1 | sed 's/│//g')
+  if [ -z "$row" ]; then
+    echo "UNMEASURED: no result row in $f (round $r, $p); refusing to record a zero (exit 3 LOUD_SKIP)" >&2
+    exit 3
+  fi
   fa=$(echo "$row" | awk '{print $3, $4}')
   sl=$(echo "$row" | awk '{print $5, $6}')
   me=$(echo "$row" | awk '{print $7, $8}')
@@ -47,10 +76,10 @@ for i in $(seq 1 $ROUNDS); do
   # no sleeps — generator runs until the bench process exits.
   "$OUT/l27-loadgen" combined 6 9 & LOADPID=$!
   run_bench "cont_$i"
-  kill -INT $LOADPID 2>/dev/null
-  wait $LOADPID 2>/dev/null
+  cleanup_load
   parse_last "$OUT/bench_cont_$i.log" "$i" "contended"
 done
+trap - EXIT
 
 echo "=== paired results ==="
 cat "$LOG"

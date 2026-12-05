@@ -172,9 +172,18 @@ fn main() {
     let amplification = json_bytes as f64 / arrow_bytes_per_record as f64;
 
     println!("  Incumbent Wire Frame (JSON): {} B/record", json_bytes);
-    println!("  CGAP Bit-Plane Transpose   : {} B/record", arrow_bytes_per_record);
-    println!("  Memory Amplification Delta : {:.2}x less memory & cache pollution", amplification);
-    assert!(amplification >= MIN_AMPLIFICATION, "Amplification failed minimum bound");
+    println!(
+        "  CGAP Bit-Plane Transpose   : {} B/record",
+        arrow_bytes_per_record
+    );
+    println!(
+        "  Memory Amplification Delta : {:.2}x less memory & cache pollution",
+        amplification
+    );
+    assert!(
+        amplification >= MIN_AMPLIFICATION,
+        "Amplification failed minimum bound"
+    );
 
     // -------------------------------------------------------------------------
     // Proof Point 2: BitWeaving MSB-First Pruned Query Scan
@@ -197,10 +206,19 @@ fn main() {
     let pruned_pct = (1.0 - (touched as f64 / total_words as f64)) * 100.0;
 
     println!("  Evaluated Record Space     : {} records", n_scan);
-    println!("  Total Words Inspected      : {}/{} words", touched, total_words);
-    println!("  Pruning Effectiveness      : {:.1}% skipped without evaluation", pruned_pct);
+    println!(
+        "  Total Words Inspected      : {}/{} words",
+        touched, total_words
+    );
+    println!(
+        "  Pruning Effectiveness      : {:.1}% skipped without evaluation",
+        pruned_pct
+    );
     println!("  Execution Latency          : {:?}", scan_duration);
-    assert!(pruned_pct >= MIN_PRUNED_PCT, "BitWeaving pruning failed threshold");
+    assert!(
+        pruned_pct >= MIN_PRUNED_PCT,
+        "BitWeaving pruning failed threshold"
+    );
     black_box(&scan_out);
 
     // -------------------------------------------------------------------------
@@ -217,7 +235,8 @@ fn main() {
     let t_pq = Instant::now();
     let iters_pq = 100;
     for _ in 0..iters_pq {
-        let page = write_page(LevelFreeType::U64, black_box(&test_page), PARQUET_ROWS).expect("write_page");
+        let page = write_page(LevelFreeType::U64, black_box(&test_page), PARQUET_ROWS)
+            .expect("write_page");
         let (got, rows) = read_page_payload(&page, LevelFreeType::U64).expect("read_page_payload");
         assert_eq!(rows, PARQUET_ROWS);
         black_box(got[0]);
@@ -225,10 +244,19 @@ fn main() {
     let pq_elapsed = t_pq.elapsed();
     let pq_bytes_total = (PAGE_BYTES * iters_pq) as f64;
     let pq_gb_per_sec = (pq_bytes_total / pq_elapsed.as_secs_f64()) / 1_000_000_000.0;
-    println!("  DataPageV2 Payload Size    : {} KB per page", PAGE_BYTES / 1024);
-    println!("  Streaming Line-Rate        : {:.2} GB/s sequential roundtrip", pq_gb_per_sec);
+    println!(
+        "  DataPageV2 Payload Size    : {} KB per page",
+        PAGE_BYTES / 1024
+    );
+    println!(
+        "  Streaming Line-Rate        : {:.2} GB/s sequential roundtrip",
+        pq_gb_per_sec
+    );
     const MIN_PQ_LINE_RATE_GB_S: f64 = 10.0;
-    assert!(pq_gb_per_sec >= MIN_PQ_LINE_RATE_GB_S, "Parquet line-rate below bound");
+    assert!(
+        pq_gb_per_sec >= MIN_PQ_LINE_RATE_GB_S,
+        "Parquet line-rate below bound"
+    );
 
     // -------------------------------------------------------------------------
     // Proof Point 4: Apple Silicon 128-Byte Cache-Line True Isolation
@@ -263,10 +291,19 @@ fn main() {
     let cohere_elapsed = t_cohere.elapsed();
     let mitems_per_sec = (BURST_ITEMS as f64 / cohere_elapsed.as_secs_f64()) / 1_000_000.0;
     println!("  Cache Line Topology        : 128-byte Darwin Sovereign Alignment");
-    println!("  Concurrent Throughput      : {:.2} Mitems/sec under concurrent cross-core contention", mitems_per_sec);
-    println!("  RFO Transit Time           : {:.2} µs total burst", cohere_elapsed.as_micros() as f64);
+    println!(
+        "  Concurrent Throughput      : {:.2} Mitems/sec under concurrent cross-core contention",
+        mitems_per_sec
+    );
+    println!(
+        "  RFO Transit Time           : {:.2} µs total burst",
+        cohere_elapsed.as_micros() as f64
+    );
     const MIN_RING_MITEMS_PER_SEC: f64 = 5.0;
-    assert!(mitems_per_sec >= MIN_RING_MITEMS_PER_SEC, "Ring throughput below bound");
+    assert!(
+        mitems_per_sec >= MIN_RING_MITEMS_PER_SEC,
+        "Ring throughput below bound"
+    );
 
     // -------------------------------------------------------------------------
     // Proof Point 5: Monotonic Cryptographic Attestation
@@ -283,7 +320,10 @@ fn main() {
     let total_hash_ns = t_hash.elapsed().as_nanos();
     let ns_per_hash = total_hash_ns as f64 / iters_hash as f64;
     println!("  Record Footprint           : 64-byte aligned instrument frame");
-    println!("  Monotonic Hash Latency     : {:.2} ns/record (Bound: < {:.0} ns)", ns_per_hash, MAX_HASH_NS);
+    println!(
+        "  Monotonic Hash Latency     : {:.2} ns/record (Bound: < {:.0} ns)",
+        ns_per_hash, MAX_HASH_NS
+    );
     println!("  Heap Allocation            : 0 B/op (Strictly zero heap jitter)");
     assert!(ns_per_hash < MAX_HASH_NS, "Hash latency exceeded bound");
     black_box(acc_hash);
@@ -294,11 +334,23 @@ fn main() {
     println!("\n--- [PROOF 6: COMMERCIAL TCO ECONOMIC ARBITRAGE] ---");
     let net_savings = STATUS_QUO_ANNUAL_USD - SUT_ANNUAL_USD;
     let gross_roi = STATUS_QUO_ANNUAL_USD / SUT_ANNUAL_USD;
-    println!("  Incumbent Cloud Status Quo : ${:.2} / year", STATUS_QUO_ANNUAL_USD);
-    println!("  CGAP Sovereign SUT Ceiling : ${:.2} / year ($1,200/mo)", SUT_ANNUAL_USD);
+    println!(
+        "  Incumbent Cloud Status Quo : ${:.2} / year",
+        STATUS_QUO_ANNUAL_USD
+    );
+    println!(
+        "  CGAP Sovereign SUT Ceiling : ${:.2} / year ($1,200/mo)",
+        SUT_ANNUAL_USD
+    );
     println!("  Net Capital Reclaimed      : ${:.2} / year", net_savings);
-    println!("  Gross Commercial ROI       : {:.1}x capital arbitrage multiplier", gross_roi);
-    assert!(gross_roi >= REQUIRED_ROI_X, "Gross ROI below 350x invariant");
+    println!(
+        "  Gross Commercial ROI       : {:.1}x capital arbitrage multiplier",
+        gross_roi
+    );
+    assert!(
+        gross_roi >= REQUIRED_ROI_X,
+        "Gross ROI below 350x invariant"
+    );
 
     println!("\n================================================================================");
     println!("     CHALLENGER SALES COURT VERDICT: ALL INVARIANTS PASS [STANDING: ALIVE]");

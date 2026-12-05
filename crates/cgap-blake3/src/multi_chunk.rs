@@ -11,27 +11,33 @@
 /// Returns the 16-word compression output of each chunk's final block,
 /// per lane — identical to calling [`crate::hash_chunk`] on each 1 KiB chunk
 /// with `is_root = false`.
+///
+/// Fail-closed length guard (release builds included): if `data.len() != 4096`
+/// the SIMD kernel is NOT entered; each lane instead runs the scalar
+/// [`crate::hash_chunk`] over the in-bounds bytes of its 1 KiB window (clamped
+/// to `data`), so no out-of-bounds read can occur.
 pub fn compress_chunks_4way(data: &[u8], base_chunk_idx: u64) -> [[u32; 16]; 4] {
-    debug_assert_eq!(data.len(), 4096);
-
     #[cfg(target_arch = "aarch64")]
     {
-        // SAFETY: aarch64 implies NEON; `data.len() == 4096` checked above.
-        unsafe { compress_chunks_4way_neon(data, base_chunk_idx) }
+        if data.len() == 4096 {
+            // SAFETY: aarch64 implies NEON; `data.len() == 4096` is enforced
+            // by the runtime check directly above (not a debug_assert).
+            return unsafe { compress_chunks_4way_neon(data, base_chunk_idx) };
+        }
     }
 
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let mut out = [[0u32; 16]; 4];
-        for l in 0..4 {
-            out[l] = crate::hash_chunk(
-                &data[l * 1024..(l + 1) * 1024],
-                base_chunk_idx + l as u64,
-                false,
-            );
-        }
-        out
+    compress_chunks_4way_scalar(data, base_chunk_idx)
+}
+
+/// Scalar 4-lane path; lane windows are clamped to `data` (never OOB).
+fn compress_chunks_4way_scalar(data: &[u8], base_chunk_idx: u64) -> [[u32; 16]; 4] {
+    let mut out = [[0u32; 16]; 4];
+    for l in 0..4 {
+        let start = (l * 1024).min(data.len());
+        let end = ((l + 1) * 1024).min(data.len());
+        out[l] = crate::hash_chunk(&data[start..end], base_chunk_idx + l as u64, false);
     }
+    out
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -248,28 +254,29 @@ unsafe fn compress_chunks_4way_neon(data: &[u8], base_chunk_idx: u64) -> [[u32; 
 /// stream under one Merkle tree.
 ///
 /// Requires exactly 4 payloads (the 4-lane contract); each payload must be
-/// <= 1024 bytes (debug-asserted).
+/// <= 1024 bytes. Enforced at runtime: on violation the SIMD kernel is not
+/// entered and a scalar path runs instead (missing payloads hash as empty,
+/// payloads longer than 1024 bytes are truncated to their first 1024 bytes).
 pub fn hash_blocks_4way_independent(payloads: &[&[u8]]) -> [[u8; 32]; 4] {
-    debug_assert_eq!(payloads.len(), 4);
-    debug_assert!(payloads.iter().all(|p| p.len() <= 1024));
-
     #[cfg(target_arch = "aarch64")]
     {
-        // SAFETY: aarch64 implies NEON; length contract debug-asserted above.
-        unsafe { hash_blocks_4way_independent_neon(payloads) }
+        if payloads.len() == 4 && payloads.iter().all(|p| p.len() <= 1024) {
+            // SAFETY: aarch64 implies NEON; `payloads.len() == 4` and every
+            // payload `<= 1024` bytes are enforced by the runtime check above.
+            return unsafe { hash_blocks_4way_independent_neon(payloads) };
+        }
     }
 
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let mut out = [[0u8; 32]; 4];
-        for l in 0..4 {
-            let words = crate::hash_chunk(payloads[l], 0, true);
-            for i in 0..8 {
-                out[l][i * 4..(i + 1) * 4].copy_from_slice(&words[i].to_le_bytes());
-            }
+    let mut out = [[0u8; 32]; 4];
+    for l in 0..4 {
+        let p: &[u8] = payloads.get(l).copied().unwrap_or(&[]);
+        let p = &p[..p.len().min(1024)];
+        let words = crate::hash_chunk(p, 0, true);
+        for i in 0..8 {
+            out[l][i * 4..(i + 1) * 4].copy_from_slice(&words[i].to_le_bytes());
         }
-        out
     }
+    out
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -505,26 +512,27 @@ unsafe fn hash_blocks_4way_independent_neon(payloads: &[&[u8]]) -> [[u8; 32]; 4]
 /// `data[0..4096]` with counters base..base+4; group B hashes
 /// `data[4096..8192]` with base+4..base+8. Byte-identical to two flattened
 /// [`compress_chunks_4way`] calls.
+///
+/// Fail-closed length guard: if `data.len() != 8192` the SIMD kernel is not
+/// entered; each 4 KiB half goes through the (itself guarded)
+/// [`compress_chunks_4way`] over its clamped in-bounds window.
 pub fn compress_chunks_4way_x2(data: &[u8], base_chunk_idx: u64) -> [[[u32; 16]; 4]; 2] {
-    debug_assert_eq!(data.len(), 8192);
-
     #[cfg(target_arch = "aarch64")]
     {
-        // SAFETY: aarch64 implies NEON; `data.len() == 8192` checked above.
-        unsafe { compress_chunks_4way_x2_neon(data, base_chunk_idx) }
+        if data.len() == 8192 {
+            // SAFETY: aarch64 implies NEON; `data.len() == 8192` is enforced
+            // by the runtime check directly above (not a debug_assert).
+            return unsafe { compress_chunks_4way_x2_neon(data, base_chunk_idx) };
+        }
     }
 
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let mut out = [[[0u32; 16]; 4]; 2];
-        for g in 0..2 {
-            out[g] = compress_chunks_4way(
-                &data[g * 4096..(g + 1) * 4096],
-                base_chunk_idx + (g as u64) * 4,
-            );
-        }
-        out
+    let mut out = [[[0u32; 16]; 4]; 2];
+    for g in 0..2 {
+        let start = (g * 4096).min(data.len());
+        let end = ((g + 1) * 4096).min(data.len());
+        out[g] = compress_chunks_4way(&data[start..end], base_chunk_idx + (g as u64) * 4);
     }
+    out
 }
 
 #[cfg(target_arch = "aarch64")]

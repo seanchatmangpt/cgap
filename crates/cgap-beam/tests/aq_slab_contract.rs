@@ -24,7 +24,9 @@ fn nif_dylib_path() -> PathBuf {
         });
     for profile in ["debug", "release"] {
         for ext in ["dylib", "so"] {
-            let p = target_root.join(profile).join(format!("libcgap_beam.{ext}"));
+            let p = target_root
+                .join(profile)
+                .join(format!("libcgap_beam.{ext}"));
             if p.exists() {
                 return p;
             }
@@ -368,11 +370,17 @@ fn aq_slab_be_court() {
     let escript = write_escript(ESCRIPT);
     // Leg 1: the court against the real validator must pass.
     let rc = run_court(&escript, &dylib, "");
-    assert_eq!(rc, 0, "court against the real validator must pass (exit 0), got {rc}");
+    assert_eq!(
+        rc, 0,
+        "court against the real validator must pass (exit 0), got {rc}"
+    );
     // Leg 2 (SHIM-COURT anti-vacuity): the SAME court under the crc-skip
     // mutation must FLIP — exit nonzero, failing in the crc leg.
     let rc_m = run_court(&escript, &dylib, "crc");
-    assert_ne!(rc_m, 0, "court under AQ_MUTATE_CRC_SKIP=1 must flip (exit nonzero), got {rc_m}");
+    assert_ne!(
+        rc_m, 0,
+        "court under AQ_MUTATE_CRC_SKIP=1 must flip (exit nonzero), got {rc_m}"
+    );
     // Leg 3 (L23 window SHIM-COURT): under AQ_MUTATE_WINDOW_OOB_SKIP=1 the
     // mutant leg must PASS (exit 0) — the over-reading window (3,7) past
     // plen=5 is ACCEPTED by the mutated boundary, proving the baseline `error`

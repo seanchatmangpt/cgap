@@ -652,8 +652,8 @@ fn scan_token(text: &str, token: &str) -> usize {
 
 use cgap_arrow::flatbuf::{self, Fe, IndexTy, Prec, SchemaEnc, Te, TimeUnit, Ty};
 use cgap_arrow::ipc::{
-    emit_fb, emit_verified_fb, emit_verified_fb_rows, meta_span_from_fb, read_fb,
-    read_verified_fb, window_len_fb,
+    emit_fb, emit_verified_fb, emit_verified_fb_rows, meta_span_from_fb, read_fb, read_verified_fb,
+    window_len_fb,
 };
 
 mod fb_golden {
@@ -710,8 +710,7 @@ fn c_fb1_read_golden_structural() {
         let bytes: Vec<u8> = (0..hex.len() / 2)
             .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
             .collect();
-        let m = flatbuf::read_message(&bytes)
-            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let m = flatbuf::read_message(&bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let f = m.schema.fields().unwrap();
         assert!(f.len() >= 1, "{name}");
     }
@@ -723,50 +722,147 @@ fn c_fb1_read_golden_structural() {
     let f0 = m.schema.fields().unwrap().get(0).unwrap();
     assert_eq!(f0.name, "a");
     assert!(f0.nullable);
-    assert!(matches!(f0.ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        f0.ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     // Non-nullable bool.
     let b = golden("golden_bool_nn");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     assert!(!f0.nullable);
     assert!(matches!(f0.ty, Ty::Bool));
     // u64 unsigned family.
     let b = golden("golden_u64");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Int { bits: 64, signed: false }));
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert!(matches!(
+        f0.ty,
+        Ty::Int {
+            bits: 64,
+            signed: false
+        }
+    ));
     // f16 HALF; f64 DOUBLE.
     let b = golden("golden_f16");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     assert!(matches!(f0.ty, Ty::Float(Prec::Half)));
     let b = golden("golden_f64");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     assert!(matches!(f0.ty, Ty::Float(Prec::Double)));
     // Large variants.
     let b = golden("golden_large_utf8");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     assert!(matches!(f0.ty, Ty::LargeUtf8));
     let b = golden("golden_large_binary");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     assert!(matches!(f0.ty, Ty::LargeBinary));
     // Decimal 128-bit (18,3).
     let b = golden("golden_decimal128");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Decimal { precision: 18, scale: 3, bits: 128 }));
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert!(matches!(
+        f0.ty,
+        Ty::Decimal {
+            precision: 18,
+            scale: 3,
+            bits: 128
+        }
+    ));
     // Timestamp with timezone.
     let b = golden("golden_timestamp_tz");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Timestamp { unit: TimeUnit::Milli, tz: Some("UTC") }));
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert!(matches!(
+        f0.ty,
+        Ty::Timestamp {
+            unit: TimeUnit::Milli,
+            tz: Some("UTC")
+        }
+    ));
     let b = golden("golden_timestamp_notz");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Timestamp { unit: TimeUnit::Micro, tz: None }));
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert!(matches!(
+        f0.ty,
+        Ty::Timestamp {
+            unit: TimeUnit::Micro,
+            tz: None
+        }
+    ));
 
     // Dictionary: index int family + carried id.
     let b = golden("golden_dictionary");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     let d = f0.dictionary.expect("dictionary carried");
     assert!(matches!(d.index, IndexTy::I32));
     // Nested: struct with mixed nullability children.
     let b = golden("golden_struct");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
     let Ty::Struct(children) = f0.ty else {
         panic!("struct shape");
     };
@@ -774,40 +870,86 @@ fn c_fb1_read_golden_structural() {
     let c0 = children.get(0).unwrap();
     assert_eq!(c0.name, "x");
     assert!(!c0.nullable);
-    assert!(matches!(c0.ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        c0.ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     let c1 = children.get(1).unwrap();
     assert_eq!(c1.name, "y");
     assert!(c1.nullable);
     assert!(matches!(c1.ty, Ty::Utf8));
     // List with default-nullable element; FSL size 3.
     let b = golden("golden_list");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    let Ty::List(elem) = f0.ty else { panic!("list shape") };
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    let Ty::List(elem) = f0.ty else {
+        panic!("list shape")
+    };
     let e = elem.field().unwrap();
-    assert!(matches!(e.ty, Ty::Int { bits: 64, signed: true }));
+    assert!(matches!(
+        e.ty,
+        Ty::Int {
+            bits: 64,
+            signed: true
+        }
+    ));
     // Non-nullable list element (golden_list_nonnullable_elem).
     let b = golden("golden_list_nonnullable_elem");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    let Ty::List(elem) = f0.ty else { panic!("list shape") };
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    let Ty::List(elem) = f0.ty else {
+        panic!("list shape")
+    };
     let e = elem.field().unwrap();
     assert!(!e.nullable);
     // FixedSizeList(3).
     let b = golden("golden_fixed_size_list");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    let Ty::Fsl { n, elem } = f0.ty else { panic!("fsl shape") };
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    let Ty::Fsl { n, elem } = f0.ty else {
+        panic!("fsl shape")
+    };
     assert_eq!(n, 3);
     let _ = elem;
     // Map: keysSorted false, entries key/value.
     let b = golden("golden_map");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    let Ty::Map { sorted, entries } = f0.ty else { panic!("map shape") };
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    let Ty::Map { sorted, entries } = f0.ty else {
+        panic!("map shape")
+    };
     assert!(!sorted);
     // The map child list carries the entries Struct field; key/value are
     // its children (Arrow Map law).
     assert_eq!(entries.len(), 1);
     let ent = entries.get(0).unwrap();
     assert_eq!(ent.name, "entries");
-    let Ty::Struct(kv) = ent.ty else { panic!("entries struct") };
+    let Ty::Struct(kv) = ent.ty else {
+        panic!("entries struct")
+    };
     assert_eq!(kv.len(), 2);
     let k = kv.get(0).unwrap();
     assert_eq!(k.name, "key");
@@ -816,14 +958,29 @@ fn c_fb1_read_golden_structural() {
     assert!(v.nullable);
     // Interval shapes (arrow-rs leg).
     let b = golden("rr_interval_ym");
-    let f0 = flatbuf::read_message(&b).unwrap().schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::YearMonth)));
+    let f0 = flatbuf::read_message(&b)
+        .unwrap()
+        .schema
+        .fields()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert!(matches!(
+        f0.ty,
+        Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::YearMonth)
+    ));
     let b = golden("rr_interval_dt_mdn");
     let m = flatbuf::read_message(&b).unwrap();
     let f0 = m.schema.fields().unwrap().get(0).unwrap();
-    assert!(matches!(f0.ty, Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::DayTime)));
+    assert!(matches!(
+        f0.ty,
+        Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::DayTime)
+    ));
     let f1 = m.schema.fields().unwrap().get(1).unwrap();
-    assert!(matches!(f1.ty, Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::MonthDayNano)));
+    assert!(matches!(
+        f1.ty,
+        Ty::Interval(cgap_arrow::flatbuf::IntervalUnit::MonthDayNano)
+    ));
     // custom_metadata keys/values (schema-level + field-level).
     let b = golden("golden_custom_metadata");
     let m = flatbuf::read_message(&b).unwrap();
@@ -839,7 +996,10 @@ fn c_fb1_read_golden_structural() {
     // value refuses typed.
     let mut b = golden("golden_i32");
     b[4] = b'X';
-    assert!(matches!(flatbuf::read_message(&b), Err(flatbuf::FbError::BadIdentifier)));
+    assert!(matches!(
+        flatbuf::read_message(&b),
+        Err(flatbuf::FbError::BadIdentifier)
+    ));
 }
 
 /// C-FB2: emit -> read -> re-emit is byte-identical (structural identity
@@ -856,7 +1016,13 @@ fn c_fb2_emit_roundtrip_byte_identical_reemit() {
     // Structural shape read back.
     let f0 = r1.schema.fields().unwrap().get(0).unwrap();
     assert_eq!(f0.name, "a");
-    assert!(matches!(f0.ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        f0.ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     // Re-emit from the parsed view: byte-identical window.
     let (w2, n2) = fb_window(&s, &body, 64);
     assert_eq!(n1, n2);
@@ -869,11 +1035,7 @@ fn c_fb2_emit_roundtrip_byte_identical_reemit() {
     for w in [&w1, &w8] {
         let span = u32::from_le_bytes([w[4], w[5], w[6], w[7]]) as usize;
         assert_eq!(span % 8, 0, "metadata_size multiple of 8");
-        assert_eq!(
-            (8 + span) % 8,
-            0,
-            "body 8-aligned in every window"
-        );
+        assert_eq!((8 + span) % 8, 0, "body 8-aligned in every window");
     }
 }
 
@@ -973,28 +1135,51 @@ fn c_fb2b_nested_roundtrip_structural_identity() {
     assert_eq!(fs.len(), 5);
     // st: Struct[2]
     let st = fs.get(0).unwrap();
-    let Ty::Struct(ch) = st.ty else { panic!("st struct") };
+    let Ty::Struct(ch) = st.ty else {
+        panic!("st struct")
+    };
     assert_eq!(ch.len(), 2);
     assert_eq!(ch.get(0).unwrap().name, "x");
     assert!(!ch.get(0).unwrap().nullable);
     assert_eq!(ch.get(1).unwrap().name, "y");
     // l: List(elem)
-    let Ty::List(le) = fs.get(1).unwrap().ty else { panic!("l list") };
+    let Ty::List(le) = fs.get(1).unwrap().ty else {
+        panic!("l list")
+    };
     assert_eq!(le.field().unwrap().name, "item");
     // m: Map{utf8->i32}
-    let Ty::Map { sorted, entries } = fs.get(2).unwrap().ty else { panic!("m map") };
+    let Ty::Map { sorted, entries } = fs.get(2).unwrap().ty else {
+        panic!("m map")
+    };
     assert!(!sorted);
     let ent = entries.get(0).unwrap();
-    let Ty::Struct(kv) = ent.ty else { panic!("entries") };
+    let Ty::Struct(kv) = ent.ty else {
+        panic!("entries")
+    };
     assert!(matches!(kv.get(0).unwrap().ty, Ty::Utf8));
-    assert!(matches!(kv.get(1).unwrap().ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        kv.get(1).unwrap().ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     // ts: Timestamp{nano, Some("UTC")}
     let fs3 = fs.get(3).unwrap();
-    assert!(matches!(fs3.ty, Ty::Timestamp { unit: TimeUnit::Nano, tz: Some("UTC") }));
+    assert!(matches!(
+        fs3.ty,
+        Ty::Timestamp {
+            unit: TimeUnit::Nano,
+            tz: Some("UTC")
+        }
+    ));
     // withmeta: field metadata carried.
     let wm = fs.get(4).unwrap();
     assert_eq!(wm.meta.get(0).unwrap(), ("cgap:kind", "probe"));
-    assert_eq!(r.schema.meta().unwrap().get(0).unwrap(), ("cgap:schema_key", "v"));
+    assert_eq!(
+        r.schema.meta().unwrap().get(0).unwrap(),
+        ("cgap:schema_key", "v")
+    );
     // Deterministic re-emit: byte-identical window.
     let (w2, n2) = fb_window(&enc, &body, 64);
     assert_eq!(n, n2);
@@ -1023,7 +1208,10 @@ fn c_fb3_tamper_tier() {
         Err(e) => e,
         Ok(_) => panic!("VACUOUS: tampered body accepted by read_verified_fb"),
     };
-    assert!(matches!(e, cgap_arrow::ipc::IpcError::BodyDigestMismatch { .. }));
+    assert!(matches!(
+        e,
+        cgap_arrow::ipc::IpcError::BodyDigestMismatch { .. }
+    ));
     // Plain window -> BodyDigestMissing.
     let (pw, pn) = fb_window(&s, &body, 64);
     let e = match read_verified_fb(&pw[..pn], None, &mut out) {
@@ -1099,18 +1287,21 @@ fn c_fb4_foreign_meta_and_fences() {
         let mut m = w.clone();
         m[off] = m[off].saturating_add(1);
         let r = read_fb(&m[..n], None, &mut [0u8; 4096]);
-        assert!(r.is_ok() || matches!(
-            r,
-            Err(
-                cgap_arrow::ipc::IpcError::Fb(_)
-                    | cgap_arrow::ipc::IpcError::FbBodyLenInvalid { .. }
-                    | cgap_arrow::ipc::IpcError::BodyTooLarge { .. }
-                    | cgap_arrow::ipc::IpcError::MissingEos { .. }
-                    | cgap_arrow::ipc::IpcError::Truncated { .. }
-                    | cgap_arrow::ipc::IpcError::BadBodyLen { .. }
-                    | cgap_arrow::ipc::IpcError::PadNonZero { .. }
-            )
-        ), "offset {off}: {:?} untyped", r.err());
+        assert!(
+            r.is_ok()
+                || matches!(
+                    r,
+                    Err(cgap_arrow::ipc::IpcError::Fb(_)
+                        | cgap_arrow::ipc::IpcError::FbBodyLenInvalid { .. }
+                        | cgap_arrow::ipc::IpcError::BodyTooLarge { .. }
+                        | cgap_arrow::ipc::IpcError::MissingEos { .. }
+                        | cgap_arrow::ipc::IpcError::Truncated { .. }
+                        | cgap_arrow::ipc::IpcError::BadBodyLen { .. }
+                        | cgap_arrow::ipc::IpcError::PadNonZero { .. })
+                ),
+            "offset {off}: {:?} untyped",
+            r.err()
+        );
     }
 }
 
@@ -1146,12 +1337,15 @@ fn c_fb5_golden_flip_sweep_typed() {
 fn c_fb5b_pyarrow_oracle_leg() {
     let manifest = env!("CARGO_MANIFEST_DIR");
     let script = std::path::Path::new(manifest).join("tests/data/fb_pyarrow_regen.py");
-    let out = std::process::Command::new("python3")
-        .arg(&script)
-        .output();
+    let out = std::process::Command::new("python3").arg(&script).output();
     let out = match out {
         Ok(o) => o,
-        Err(_) => {
+        Err(e) => {
+            if std::env::var("CGAP_REQUIRE_PYTHON").as_deref() == Ok("1") {
+                panic!("BLOCKED:PYTHON3_ABSENT: {e}");
+            }
+            // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+            eprintln!("LOUD_SKIP[3]: python3 on PATH (pyarrow oracle leg): {e}");
             println!("[SKIP rc=3] python3 absent; pyarrow oracle leg skipped");
             return;
         }
@@ -1159,6 +1353,11 @@ fn c_fb5b_pyarrow_oracle_leg() {
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         if stderr.contains("ModuleNotFoundError") || stderr.contains("No module named") {
+            if std::env::var("CGAP_REQUIRE_PYTHON").as_deref() == Ok("1") {
+                panic!("BLOCKED:PYARROW_ABSENT: {stderr}");
+            }
+            // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+            eprintln!("LOUD_SKIP[3]: pyarrow importable in python3 (pyarrow oracle leg)");
             println!("[SKIP rc=3] pyarrow absent; oracle leg skipped");
             return;
         }
@@ -1166,8 +1365,10 @@ fn c_fb5b_pyarrow_oracle_leg() {
     }
     let stdout = String::from_utf8_lossy(&out.stdout);
     // Diff against pinned comments: name len sha256.
-    let golden_rs = std::fs::read_to_string(std::path::Path::new(manifest).join("tests/data/golden_vectors.rs"))
-        .unwrap();
+    let golden_rs = std::fs::read_to_string(
+        std::path::Path::new(manifest).join("tests/data/golden_vectors.rs"),
+    )
+    .unwrap();
     let mut matched = 0usize;
     for line in stdout.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -1203,7 +1404,10 @@ fn fb_schema_v_u32() -> SchemaEnc<'static> {
         fields: &[Fe {
             name: "v",
             nullable: true,
-            ty: Te::Int { bits: 32, signed: false },
+            ty: Te::Int {
+                bits: 32,
+                signed: false,
+            },
             dict: None,
             meta: &[],
         }],
@@ -1224,7 +1428,9 @@ fn f1_legacy_rows_carrier_at_104() {
         body_len: 12,
         alignment: 64,
         seq: 0,
-        reserved0: 0, header_digest: 0, pad_tail: [0; 4],
+        reserved0: 0,
+        header_digest: 0,
+        pad_tail: [0; 4],
     });
     let body = [1u8, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
     let mut w = vec![0u8; window_len(12, 64)];
@@ -1290,7 +1496,9 @@ fn f4_ipc1_through_fb_read_refused() {
         body_len: 12,
         alignment: 64,
         seq: 0,
-        reserved0: 0, header_digest: 0, pad_tail: [0; 4],
+        reserved0: 0,
+        header_digest: 0,
+        pad_tail: [0; 4],
     });
     let body = [1u8, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
     let mut w = vec![0u8; window_len(12, 64)];
@@ -1355,7 +1563,13 @@ fn c_fb5c_elixir_encoded_bytes_decode() {
     assert_eq!(f.len(), 4);
     let f0 = f.get(0).unwrap();
     assert_eq!(f0.name, "a");
-    assert!(matches!(f0.ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        f0.ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     assert!(f0.nullable);
     let f1 = f.get(1).unwrap();
     assert_eq!(f1.name, "b");
@@ -1363,16 +1577,32 @@ fn c_fb5c_elixir_encoded_bytes_decode() {
     assert!(!f1.nullable);
     let f2 = f.get(2).unwrap();
     assert_eq!(f2.name, "m");
-    let Ty::Map { sorted, entries } = f2.ty else { panic!("map") };
+    let Ty::Map { sorted, entries } = f2.ty else {
+        panic!("map")
+    };
     assert!(!sorted);
     let ent = entries.get(0).unwrap();
-    let Ty::Struct(kv) = ent.ty else { panic!("entries") };
+    let Ty::Struct(kv) = ent.ty else {
+        panic!("entries")
+    };
     assert!(matches!(kv.get(0).unwrap().ty, Ty::Utf8));
-    assert!(matches!(kv.get(1).unwrap().ty, Ty::Int { bits: 32, signed: true }));
+    assert!(matches!(
+        kv.get(1).unwrap().ty,
+        Ty::Int {
+            bits: 32,
+            signed: true
+        }
+    ));
     // field metadata (cgap:kind=probe) rides the KeyValue metadata.
     assert_eq!(f2.meta.len(), 1);
     assert_eq!(f2.meta.get(0).unwrap(), ("cgap:kind", "probe"));
     let f3 = f.get(3).unwrap();
     assert_eq!(f3.name, "ts");
-    assert!(matches!(f3.ty, Ty::Timestamp { unit: TimeUnit::Nano, tz: Some("UTC") }));
+    assert!(matches!(
+        f3.ty,
+        Ty::Timestamp {
+            unit: TimeUnit::Nano,
+            tz: Some("UTC")
+        }
+    ));
 }

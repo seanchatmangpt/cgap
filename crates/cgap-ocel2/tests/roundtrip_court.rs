@@ -9,9 +9,7 @@
 //! come from the live blocks the chain was minted over.)
 use cgap_blake3::hash;
 use cgap_ocel2::{FileIdentity, LeaseWitness, Ocel2Projector};
-use cgap_p28::attestation::{
-    P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC,
-};
+use cgap_p28::attestation::{P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC};
 use cgap_parquet::footer::SealedBlock;
 use cgap_parquet::mmap_writer::{SlabView, StaticPageBuffer};
 
@@ -39,16 +37,24 @@ fn fixture(
         let buf: &'static mut StaticPageBuffer<65_536> =
             Box::leak(Box::new(StaticPageBuffer::<65_536>::new()));
         let lane_data: [u32; 4] = [
-            i as u32, ((i + 1) % 256) as u32, ((i + 2) % 256) as u32,
+            i as u32,
+            ((i + 1) % 256) as u32,
+            ((i + 2) % 256) as u32,
             ((i + 3) % 256) as u32,
         ];
         let mut writer = buf.writer();
         writer
-            .write_slab(&SlabView { lanes: &[&lane_data[..]], rows: 4, bits: 8 })
+            .write_slab(&SlabView {
+                lanes: &[&lane_data[..]],
+                rows: 4,
+                bits: 8,
+            })
             .expect("fixture slab writes");
         let sealed: &'static SealedBlock<'static> =
             Box::leak(Box::new(writer.seal(None).expect("fixture seal")));
-        chain.append(sealed, &root_license()).expect("fixture append");
+        chain
+            .append(sealed, &root_license())
+            .expect("fixture append");
         blocks.push(sealed);
     }
     (chain, blocks)
@@ -57,11 +63,8 @@ fn fixture(
 fn unhex(s: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
     for i in 0..32 {
-        out[i] = u8::from_str_radix(
-            core::str::from_utf8(&s[i * 2..i * 2 + 2]).unwrap(),
-            16,
-        )
-        .unwrap();
+        out[i] =
+            u8::from_str_radix(core::str::from_utf8(&s[i * 2..i * 2 + 2]).unwrap(), 16).unwrap();
     }
     out
 }
@@ -82,8 +85,8 @@ fn projected_columns_rederive_chain() {
             },
         })
         .collect();
-    let t = Ocel2Projector::project(&chain, &blocks, &root_license(), &ws)
-        .expect("pristine projects");
+    let t =
+        Ocel2Projector::project(&chain, &blocks, &root_license(), &ws).expect("pristine projects");
 
     let ids = match t.events.get("event_id") {
         Some(cgap_arrow::batch::Column::UInt64(c)) => c.values().to_vec(),
@@ -122,8 +125,7 @@ fn projected_columns_rederive_chain() {
     let mut running = genesis;
     for i in 0..n {
         let block_bytes = blocks[i].bytes();
-        let mut input =
-            Vec::with_capacity(32 + block_bytes.len() + 80);
+        let mut input = Vec::with_capacity(32 + block_bytes.len() + 80);
         input.extend_from_slice(&running);
         input.extend_from_slice(block_bytes);
         input.extend_from_slice(&license_bytes);

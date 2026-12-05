@@ -158,7 +158,7 @@ fn fixture_lease() -> Lease {
 fn seal_then_verify_roundtrip() {
     let mut lease = fixture_lease();
     let receipt = seal_unsealed(fixture_delta([0u8; 32]), &mut lease);
-    assert_eq!(verify_unsealed(&receipt), Ok(()));
+    assert_eq!(verify_unsealed(&receipt, &[0x5Au8; 32]), Ok(()));
     assert_eq!(receipt.magic, *b"CGRU");
     assert_eq!(receipt.version, 0x00);
     assert_eq!(
@@ -220,7 +220,7 @@ fn full_receipt_bytes_are_pinned_end_to_end() {
         "end-to-end receipt bytes drifted (fixture: lease [7;32]/8/[9;32], \
          delta roots [1;32]->[2;32] op_count 1 admissions [3;32], first seal)"
     );
-    assert_eq!(verify_unsealed(&receipt), Ok(()));
+    assert_eq!(verify_unsealed(&receipt, &[9u8; 32]), Ok(()));
 }
 
 /// §8.1 (phi side): N seals -> strictly increasing phi ticks, pairwise-distinct
@@ -245,7 +245,7 @@ fn monotonicity_court_phi_sequence_strictly_increasing_and_distinct() {
             "§8.1 each Phi_lease byte string differs"
         );
         phis.push(phi_bytes);
-        assert_eq!(verify_unsealed(&receipt), Ok(()));
+        assert_eq!(verify_unsealed(&receipt, &[0x5Au8; 32]), Ok(()));
     }
     assert_eq!(lease.current_tick(), 8);
 }
@@ -376,6 +376,9 @@ fn expected_error_for_flip(
                 tick,
                 tick_ceiling: ceiling,
             })
+        } else if (165..197).contains(&offset) {
+            // issued_root flip: no longer the verifier's trusted root.
+            Err(VerifyError::UntrustedRoot)
         } else {
             Err(VerifyError::DigestMismatch)
         }
@@ -384,7 +387,7 @@ fn expected_error_for_flip(
 
 /// Wire-level verify: decode + verify as one gate (what the sweep targets).
 fn verify_bytes(bytes: &[u8; UNSEALED_RECEIPT_LEN]) -> Result<(), VerifyError> {
-    UnsealedReceipt::from_bytes(bytes).and_then(|r| verify_unsealed(&r))
+    UnsealedReceipt::from_bytes(bytes).and_then(|r| verify_unsealed(&r, &[9u8; 32]))
 }
 
 /// Forged receipts that no live lease could produce are refused: a hand-built
@@ -411,7 +414,7 @@ fn forged_exhausted_lease_receipt_rejected() {
         blake3_digest: digest,
     };
     assert_eq!(
-        verify_unsealed(&receipt),
+        verify_unsealed(&receipt, &[9u8; 32]),
         Err(VerifyError::ExhaustedLease {
             tick: 8,
             tick_ceiling: 8
@@ -434,7 +437,7 @@ fn forged_exhausted_lease_receipt_rejected() {
         blake3_digest: digest0,
     };
     assert_eq!(
-        verify_unsealed(&receipt0),
+        verify_unsealed(&receipt0, &[9u8; 32]),
         Err(VerifyError::ExhaustedLease {
             tick: 0,
             tick_ceiling: 0
@@ -458,7 +461,7 @@ fn chaining_court_receipts_chain_and_epoch_swap_fails() {
     // each seal consumes one tick of its own lease).
     let mut lease1 = Lease::new([0xA1u8; 32], 64, [0xB1u8; 32]);
     let r1 = seal_unsealed(fixture_delta([0u8; 32]), &mut lease1);
-    assert_eq!(verify_unsealed(&r1), Ok(()));
+    assert_eq!(verify_unsealed(&r1, &[0xB1u8; 32]), Ok(()));
 
     // Receipt 2 folds r1's encoding into admissions and seals under the SAME
     // epoch — the chain verifies.
@@ -467,7 +470,7 @@ fn chaining_court_receipts_chain_and_epoch_swap_fails() {
     let mut lease1b = Lease::new([0xA1u8; 32], 64, [0xB1u8; 32]);
     let delta2 = fixture_delta(admissions);
     let r2 = seal_unsealed(delta2, &mut lease1b);
-    assert_eq!(verify_unsealed(&r2), Ok(()));
+    assert_eq!(verify_unsealed(&r2, &[0xB1u8; 32]), Ok(()));
     assert_eq!(r2.delta.admissions, admissions);
 
     // Epoch swap: the SAME receipt with a FOREIGN issued_root cannot verify —
@@ -482,8 +485,8 @@ fn chaining_court_receipts_chain_and_epoch_swap_fails() {
         blake3_digest: r2.blake3_digest,
     };
     assert_eq!(
-        verify_unsealed(&swapped),
-        Err(VerifyError::DigestMismatch),
+        verify_unsealed(&swapped, &[0xB1u8; 32]),
+        Err(VerifyError::UntrustedRoot),
         "§8.4: a receipt cannot verify under a different lease's issued_root"
     );
 
@@ -731,7 +734,7 @@ fn hostile_receipt_bytes_refused_typed_no_panic() {
         blake3_digest: digest_max,
     };
     assert_eq!(
-        verify_unsealed(&receipt_max),
+        verify_unsealed(&receipt_max, &[0xDDu8; 32]),
         Err(VerifyError::ExhaustedLease {
             tick: u64::MAX,
             tick_ceiling: 0
@@ -753,7 +756,7 @@ fn hostile_receipt_bytes_refused_typed_no_panic() {
         blake3_digest: [0u8; DIGEST_LEN],
     };
     assert_eq!(
-        verify_unsealed(&receipt_huge),
+        verify_unsealed(&receipt_huge, &[0xDDu8; 32]),
         Err(VerifyError::DigestMismatch)
     );
 
@@ -852,4 +855,36 @@ fn keyed_digest_parts_length_boundary_is_the_concatenated_total() {
         }
         other => panic!("1025 B total must refuse loudly, got {other:?}"),
     }
+}
+
+/// Finding 81: a receipt self-keyed under an attacker-chosen `issued_root`
+/// (internally consistent digest) must be refused against the verifier's
+/// trusted root. Anti-vacuity: dropping the root compare in `verify_unsealed`
+/// flips this to Ok.
+#[test]
+fn forged_self_keyed_receipt_refused_under_trusted_root() {
+    let attacker_root = [0xEEu8; 32];
+    let phi = PhiLease {
+        lease_id: [1u8; 32],
+        tick: 0,
+        tick_ceiling: 8,
+        issued_root: attacker_root,
+    };
+    let delta = fixture_delta([0u8; 32]);
+    let mut covered = [0u8; DELTA_LEN + PHI_LEASE_LEN];
+    covered[0..DELTA_LEN].copy_from_slice(&delta.to_bytes());
+    covered[DELTA_LEN..].copy_from_slice(&phi.to_bytes());
+    let digest = keyed_digest(&attacker_root, &covered).expect("192 B");
+    let forged = UnsealedReceipt {
+        magic: *b"CGRU",
+        version: 0x00,
+        delta,
+        phi,
+        blake3_digest: digest,
+    };
+    assert_eq!(verify_unsealed(&forged, &attacker_root), Ok(()));
+    assert_eq!(
+        verify_unsealed(&forged, &[9u8; 32]),
+        Err(VerifyError::UntrustedRoot)
+    );
 }

@@ -24,13 +24,7 @@ pub const OCEL_FLAT_VIEW_DDL: &str = "CREATE VIEW ocel_flat AS\nSELECT e.event_i
 /// All four statements, in dependency order, newline-joined.
 #[cfg(test)]
 fn full_ddl() -> String {
-    [
-        EVENTS_DDL,
-        OBJECTS_DDL,
-        E2O_DDL,
-        OCEL_FLAT_VIEW_DDL,
-    ]
-    .join("\n")
+    [EVENTS_DDL, OBJECTS_DDL, E2O_DDL, OCEL_FLAT_VIEW_DDL].join("\n")
 }
 
 #[cfg(test)]

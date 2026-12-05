@@ -377,9 +377,7 @@ fn flip_kills_are_mismatch() {
 /// (the bypass path is separately killed by the count-law scan below).
 #[test]
 fn epoch_exhausted_boundary() {
-    assert!(
-        Nonce96::new(0xFFFF_FFFE, 0x1111_2222_3333_4444).is_ok()
-    );
+    assert!(Nonce96::new(0xFFFF_FFFE, 0x1111_2222_3333_4444).is_ok());
     assert_eq!(Nonce96::new(0xFFFF_FFFF, 0), Err(EpochExhausted));
     // 0xFFFF_FFFE seals and opens end-to-end.
     let key = [0xA5u8; KEY_LEN];

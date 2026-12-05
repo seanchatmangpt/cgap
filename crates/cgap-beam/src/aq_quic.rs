@@ -32,10 +32,10 @@
 //! Deviations from a full transport (scaffolding scale, per dispatch):
 //! client role only in the engine (the court's echo server is pure-Rust
 //! tokio in `tests/aq_quic_contract.rs`); uni-stream echo; ALPN fixed
-//! `aq/1`.
+//! `aoq/1`.
 //!
 //! SHIM-COURT anti-vacuity mutation: `AQ_MUTATE_ALPN_DROP=1` makes
-//! `aq_quic_connect` offer NO ALPN. The court's server requires `aq/1`, so
+//! `aq_quic_connect` offer NO ALPN. The court's server requires `aoq/1`, so
 //! the handshake must refuse (rustls `no_application_protocol` alert). The
 //! BEAM court MUST flip: connect fails under the mutation and succeeds
 //! without it — a court that cannot flip is FAIL. The flag is read per
@@ -44,25 +44,82 @@
 
 #![allow(non_camel_case_types)]
 
-use crate::{ErlNifEnv, ErlNifTerm, make_atom};
+use crate::{make_atom, ErlNifEnv, ErlNifTerm};
 use std::os::raw::{c_int, c_void};
 
 #[cfg(feature = "quic")]
 mod imp {
     use crate::alloc_spy::record_alloc;
     use crate::resources::{ErlNifResourceType, ErlNifResourceTypeInit};
-    use crate::{ErlNifBinary, ErlNifEnv, ErlNifTerm, enif_get_long, make_atom};
+    use crate::{enif_get_long, make_atom, ErlNifBinary, ErlNifEnv, ErlNifTerm};
     use bytes::Bytes;
     use std::collections::HashMap;
     use std::net::SocketAddr;
     use std::os::raw::{c_char, c_int, c_void};
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicPtr, Ordering};
     use std::sync::mpsc::channel;
+    use std::sync::Arc;
     use std::time::Duration;
 
-    /// The ALPN law: one protocol, `aq/1`.
-    pub(crate) const AQ_ALPN: &[u8] = b"aq/1";
+    /// The ALPN law: one protocol, `aoq/1`.
+    pub(crate) const AQ_ALPN: &[u8] = b"aoq/1";
+
+    /// Configurable ALPN offer list (QUIC-3). `AQ_QUIC_ALPN` is a
+    /// comma-separated token list read PER CALL (fresh-process court law);
+    /// unset/empty keeps the default `[aoq/1]`. Operator gate: whether `h2`
+    /// is ever set outside tests is not decided here.
+    fn alpn_list() -> Vec<Vec<u8>> {
+        let list: Vec<Vec<u8>> = std::env::var("AQ_QUIC_ALPN")
+            .unwrap_or_default()
+            .split(',')
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty())
+            .map(|t| t.as_bytes().to_vec())
+            .collect();
+        if list.is_empty() {
+            vec![AQ_ALPN.to_vec()]
+        } else {
+            list
+        }
+    }
+
+    /// Default bound on concurrently blocked DirtyIo callers.
+    const DIRTY_IO_BOUND_DEFAULT: usize = 64;
+    /// Typed refusal atom returned (instead of `error`) when the bound is hit.
+    const DIRTY_IO_REFUSAL: &str = "dirty_io_bound_refused";
+    static BLOCKED_CALLERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// `AQ_QUIC_DIRTY_IO_BOUND=K` (read per call; 0/unparsable -> default).
+    fn dirty_io_bound() -> usize {
+        std::env::var("AQ_QUIC_DIRTY_IO_BOUND")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|k| *k > 0)
+            .unwrap_or(DIRTY_IO_BOUND_DEFAULT)
+    }
+
+    /// RAII slot for one caller blocked on an engine reply.
+    struct BlockGuard;
+    impl BlockGuard {
+        fn try_acquire() -> Option<BlockGuard> {
+            let bound = dirty_io_bound();
+            BLOCKED_CALLERS
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
+                    if cur >= bound {
+                        None
+                    } else {
+                        Some(cur + 1)
+                    }
+                })
+                .ok()
+                .map(|_| BlockGuard)
+        }
+    }
+    impl Drop for BlockGuard {
+        fn drop(&mut self) {
+            BLOCKED_CALLERS.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
 
     /// Bounded handshake/send/open budget (tokio timeout; never a sleep).
     const OP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -80,10 +137,8 @@ mod imp {
     static QUIC_ENGINE_TYPE: AtomicPtr<ErlNifResourceType> = AtomicPtr::new(std::ptr::null_mut());
     static QUIC_CONN_TYPE: AtomicPtr<ErlNifResourceType> = AtomicPtr::new(std::ptr::null_mut());
     static QUIC_BUF_TYPE: AtomicPtr<ErlNifResourceType> = AtomicPtr::new(std::ptr::null_mut());
-    static QUIC_LISTENER_TYPE: AtomicPtr<ErlNifResourceType> =
-        AtomicPtr::new(std::ptr::null_mut());
-    static QUIC_STREAM_TYPE: AtomicPtr<ErlNifResourceType> =
-        AtomicPtr::new(std::ptr::null_mut());
+    static QUIC_LISTENER_TYPE: AtomicPtr<ErlNifResourceType> = AtomicPtr::new(std::ptr::null_mut());
+    static QUIC_STREAM_TYPE: AtomicPtr<ErlNifResourceType> = AtomicPtr::new(std::ptr::null_mut());
 
     /// The engine resource: a cloneable sender into the engine thread.
     struct QuicEngineRes {
@@ -175,18 +230,20 @@ mod imp {
     /// returning false fails the whole load_nif — resources.rs:217-225 law;
     /// this OTP refuses resource-type opens outside load/upgrade).
     pub(crate) fn open_quic_types(env: *mut ErlNifEnv) -> bool {
-        static ENGINE_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> = std::sync::OnceLock::new();
+        static ENGINE_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> =
+            std::sync::OnceLock::new();
         static CONN_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> = std::sync::OnceLock::new();
         static BUF_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> = std::sync::OnceLock::new();
         static LISTENER_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> =
             std::sync::OnceLock::new();
         static STREAM_INIT: std::sync::OnceLock<ErlNifResourceTypeInit> =
             std::sync::OnceLock::new();
-        let engine_init = ENGINE_INIT
-            .get_or_init(|| crate::resources::resource_type_init_dtor(quic_engine_dtor));
+        let engine_init =
+            ENGINE_INIT.get_or_init(|| crate::resources::resource_type_init_dtor(quic_engine_dtor));
         let conn_init =
             CONN_INIT.get_or_init(|| crate::resources::resource_type_init_dtor(quic_conn_dtor));
-        let buf_init = BUF_INIT.get_or_init(|| crate::resources::resource_type_init_dtor(quic_buf_dtor));
+        let buf_init =
+            BUF_INIT.get_or_init(|| crate::resources::resource_type_init_dtor(quic_buf_dtor));
         let listener_init = LISTENER_INIT
             .get_or_init(|| crate::resources::resource_type_init_dtor(quic_listener_dtor));
         let stream_init =
@@ -321,7 +378,7 @@ mod imp {
             id: u64,
         },
         // --- server role (same engine thread, same Job mpsc) ----------------
-        /// Bind the SERVER endpoint (rustls ServerConfig, ALPN aq/1
+        /// Bind the SERVER endpoint (rustls ServerConfig, ALPN aoq/1
         /// REQUIRED server-side — the SHIM-COURT mutation strips it).
         Serve {
             port: u16,
@@ -395,7 +452,7 @@ mod imp {
 
     /// SHIM-COURT mutation flag (read PER CALL — each court run is a fresh
     /// escript process; no OnceLock, no cross-court shared state).
-    /// AQ_MUTATE_ALPN_DROP=1: offer no ALPN -> the aq/1-requiring peer must
+    /// AQ_MUTATE_ALPN_DROP=1: offer no ALPN -> the aoq/1-requiring peer must
     /// refuse the handshake.
     fn mutate_alpn_drop() -> bool {
         std::env::var("AQ_MUTATE_ALPN_DROP").as_deref() == Ok("1")
@@ -435,20 +492,22 @@ mod imp {
             .with_root_certificates(roots)
             .with_no_client_auth();
         if offer_alpn {
-            crypto.alpn_protocols = vec![AQ_ALPN.to_vec()];
+            crypto.alpn_protocols = alpn_list();
         }
         // quinn 0.11.12 wraps a rustls ClientConfig via TryFrom (the
         // `QuicClientConfig::new` ctor is private in this version; TryFrom
         // derives the initial cipher suite from the provider).
         let quic_crypto: quinn::crypto::rustls::QuicClientConfig =
-            crypto.try_into().map_err(|e: quinn::crypto::rustls::NoInitialCipherSuite| {
-                format!("quic tls wrap: {e}")
-            })?;
+            crypto
+                .try_into()
+                .map_err(|e: quinn::crypto::rustls::NoInitialCipherSuite| {
+                    format!("quic tls wrap: {e}")
+                })?;
         Ok(quinn::ClientConfig::new(Arc::new(quic_crypto)))
     }
 
     /// Server TLS config: self-PEM-free DER cert+key, `alpn_protocols`
-    /// REQUIRED to contain `aq/1` server-side (the QUIC-TLS law: a server
+    /// REQUIRED to contain `aoq/1` server-side (the QUIC-TLS law: a server
     /// with no ALPN refuses every client offering one; the SHIM-COURT
     /// mutation strips the list and the handshake must answer
     /// `no_application_protocol`).
@@ -464,7 +523,7 @@ mod imp {
             .with_single_cert(vec![cert], rustls::pki_types::PrivateKeyDer::Pkcs8(key))
             .map_err(|e| format!("server cert: {e}"))?;
         if offer_alpn {
-            crypto.alpn_protocols = vec![AQ_ALPN.to_vec()];
+            crypto.alpn_protocols = alpn_list();
         }
         let quic_crypto: quinn::crypto::rustls::QuicServerConfig =
             crypto
@@ -661,7 +720,10 @@ mod imp {
                 };
                 let fut = async {
                     eprintln!("AQ-DIAG server accept waiting for incoming...");
-                    let incoming = ep.accept().await.ok_or_else(|| "listener closed".to_string())?;
+                    let incoming = ep
+                        .accept()
+                        .await
+                        .ok_or_else(|| "listener closed".to_string())?;
                     eprintln!("AQ-DIAG server incoming connection received, awaiting handshake...");
                     let conn = incoming.await.map_err(|e| e.to_string())?;
                     eprintln!("AQ-DIAG server connection established!");
@@ -722,9 +784,7 @@ mod imp {
                 };
                 // write_all WITHOUT finish: bi streams persist (a finished
                 // send side would signal end-of-stream to the peer).
-                let fut = async {
-                    send.write_all(&data).await.map_err(|e| e.to_string())
-                };
+                let fut = async { send.write_all(&data).await.map_err(|e| e.to_string()) };
                 match tokio::time::timeout(OP_TIMEOUT, fut).await {
                     Ok(r) => {
                         let _ = reply.send(r);
@@ -774,7 +834,10 @@ mod imp {
                 let fut = async {
                     // quinn 0.11's accept_bi yields (SendStream, RecvStream)
                     // — the map value type is (RecvStream, SendStream).
-                    conn.accept_bi().await.map(|(send, recv)| (send, recv)).map_err(|e| e.to_string())
+                    conn.accept_bi()
+                        .await
+                        .map(|(send, recv)| (send, recv))
+                        .map_err(|e| e.to_string())
                 };
                 match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
                     Ok(Ok((send, recv))) => {
@@ -791,10 +854,7 @@ mod imp {
                     }
                 }
             }
-            Job::CloseStream {
-                conn_id,
-                stream_id,
-            } => {
+            Job::CloseStream { conn_id, stream_id } => {
                 st.streams.remove(&(conn_id, stream_id));
             }
             Job::CloseListener => {
@@ -924,7 +984,7 @@ mod imp {
         }
         // SAFETY: enif_inspect_binary handed us bin.size readable bytes,
         // valid for the NIF call (the caller's term pins the binary).
-        Some(unsafe { std::slice::from_raw_parts(bin.data, bin.size) })
+        Some(unsafe { crate::bin_bytes(bin.data, bin.size) })
     }
 
     /// Allocate + fully initialize + term a QUIC resource (the aq_slab
@@ -960,7 +1020,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut port = 0i64;
         if argc != 2
             || unsafe { enif_get_long(env, args[0], &mut port) } == 0
@@ -988,14 +1048,14 @@ mod imp {
     /// error`. DirtyIo: real TLS 1.3 QUIC handshake on the engine thread
     /// (bounded 5 s tokio timeout). Addr is "ip:port" text; ServerName is
     /// the SNI. `AQ_MUTATE_ALPN_DROP=1` is the SHIM-COURT mutation: no ALPN
-    /// offered, an aq/1-requiring peer must refuse.
+    /// offered, an aoq/1-requiring peer must refuse.
     #[no_mangle]
     pub(crate) extern "C" fn aq_quic_connect(
         env: *mut ErlNifEnv,
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         if argc != 3 {
             return make_atom(env, "error");
         }
@@ -1035,8 +1095,7 @@ mod imp {
         match reply_rx.recv() {
             Ok(Ok(id)) => unsafe {
                 alloc_quic_res::<QuicConnRes>(env, QUIC_CONN_TYPE.load(Ordering::Relaxed), |obj| {
-                    obj.cast::<QuicConnRes>()
-                        .write(QuicConnRes { inner, id });
+                    obj.cast::<QuicConnRes>().write(QuicConnRes { inner, id });
                 })
                 .unwrap_or_else(|| make_atom(env, "error"))
             },
@@ -1052,7 +1111,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         if argc != 2 {
             return make_atom(env, "error");
         }
@@ -1095,7 +1154,10 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let Some(_blocked) = BlockGuard::try_acquire() else {
+            return make_atom(env, DIRTY_IO_REFUSAL);
+        };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut timeout_ms = 0i64;
         if argc != 2
             || unsafe { enif_get_long(env, args[1], &mut timeout_ms) } == 0
@@ -1148,8 +1210,7 @@ mod imp {
             }
             record_alloc(std::mem::size_of::<QuicBufRes>());
             obj.cast::<QuicBufRes>().write(QuicBufRes { bytes });
-            let term =
-                quic_extern::enif_make_resource_binary(env, obj, ptr as *const c_void, len);
+            let term = quic_extern::enif_make_resource_binary(env, obj, ptr as *const c_void, len);
             quic_extern::enif_release_resource(obj);
             term
         }
@@ -1193,13 +1254,12 @@ mod imp {
         };
         unsafe {
             if quic_extern::enif_inspect_iolist_as_binary(env, term, &mut bin) != 0 {
-                let bytes =
-                    std::slice::from_raw_parts(bin.data, bin.size).to_vec();
+                let bytes = crate::bin_bytes(bin.data, bin.size).to_vec();
                 quic_extern::enif_release_binary(&mut bin);
                 return Some(bytes);
             }
             if quic_extern::enif_inspect_binary(env, term, &mut bin) != 0 {
-                return Some(std::slice::from_raw_parts(bin.data, bin.size).to_vec());
+                return Some(crate::bin_bytes(bin.data, bin.size).to_vec());
             }
         }
         None
@@ -1207,7 +1267,7 @@ mod imp {
 
     /// `aq_quic_serve(Engine, Port, CertDer, KeyDer) -> Listener ::
     /// reference() | error`. DirtyIo: rustls ServerConfig build + real
-    /// UDP bind on the engine thread. ALPN `aq/1` is REQUIRED server-side
+    /// UDP bind on the engine thread. ALPN `aoq/1` is REQUIRED server-side
     /// (SHIM-COURT mutation `AQ_MUTATE_ALPN_DROP=1` strips it — the
     /// handshake must then refuse).
     #[no_mangle]
@@ -1216,7 +1276,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut port = 0i64;
         if argc != 4
             || unsafe { enif_get_long(env, args[1], &mut port) } == 0
@@ -1254,8 +1314,9 @@ mod imp {
                     env,
                     QUIC_LISTENER_TYPE.load(Ordering::Relaxed),
                     |obj| {
-                        obj.cast::<QuicListenerRes>()
-                            .write(QuicListenerRes { inner: inner.clone() })
+                        obj.cast::<QuicListenerRes>().write(QuicListenerRes {
+                            inner: inner.clone(),
+                        })
                     },
                 )
                 .unwrap_or_else(|| make_atom(env, "error"))
@@ -1273,7 +1334,10 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let Some(_blocked) = BlockGuard::try_acquire() else {
+            return make_atom(env, DIRTY_IO_REFUSAL);
+        };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut timeout_ms = 0i64;
         if argc != 2
             || unsafe { enif_get_long(env, args[1], &mut timeout_ms) } == 0
@@ -1316,7 +1380,10 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let Some(_blocked) = BlockGuard::try_acquire() else {
+            return make_atom(env, DIRTY_IO_REFUSAL);
+        };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut timeout_ms = 0i64;
         if argc != 2
             || unsafe { enif_get_long(env, args[1], &mut timeout_ms) } == 0
@@ -1352,7 +1419,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         if argc != 1 {
             return make_atom(env, "error");
         }
@@ -1362,7 +1429,14 @@ mod imp {
         let inner = unsafe { Arc::clone(&*std::ptr::addr_of!((*conn).inner)) };
         let id = unsafe { std::ptr::addr_of!((*conn).id).read() };
         let (reply_tx, reply_rx) = channel();
-        if inner.tx.send(Job::OpenBi { conn_id: id, reply: reply_tx }).is_err() {
+        if inner
+            .tx
+            .send(Job::OpenBi {
+                conn_id: id,
+                reply: reply_tx,
+            })
+            .is_err()
+        {
             return make_atom(env, "error");
         }
         stream_reply(env, inner, id, reply_rx)
@@ -1378,7 +1452,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         if argc != 2 {
             return make_atom(env, "error");
         }
@@ -1419,7 +1493,10 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let Some(_blocked) = BlockGuard::try_acquire() else {
+            return make_atom(env, DIRTY_IO_REFUSAL);
+        };
+        let args = unsafe { crate::nif_args(argv, argc) };
         let mut timeout_ms = 0i64;
         if argc != 2
             || unsafe { enif_get_long(env, args[1], &mut timeout_ms) } == 0
@@ -1460,7 +1537,7 @@ mod imp {
         argc: c_int,
         argv: *const ErlNifTerm,
     ) -> ErlNifTerm {
-        let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+        let args = unsafe { crate::nif_args(argv, argc) };
         if argc != 1 {
             return make_atom(env, "error");
         }
@@ -1475,10 +1552,7 @@ mod imp {
         // work). Send failure (dead engine) is the atom `error`.
         if inner
             .tx
-            .send(Job::CloseStream {
-                conn_id,
-                stream_id,
-            })
+            .send(Job::CloseStream { conn_id, stream_id })
             .is_err()
         {
             return make_atom(env, "error");
@@ -1515,7 +1589,7 @@ mod imp {
 
 #[cfg(not(feature = "quic"))]
 mod imp {
-    use crate::{ErlNifEnv, ErlNifTerm, make_atom};
+    use crate::{make_atom, ErlNifEnv, ErlNifTerm};
     use std::os::raw::c_int;
 
     /// Loud skip (gate exit-code law): without the `quic` feature the NIF

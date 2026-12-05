@@ -9,8 +9,9 @@ pub mod json;
 pub mod wire;
 
 use json::{parse, to_string, Json};
+use std::io::{BufRead, Read};
 use std::path::Path;
-use wire_shm::{WireError, WireRing};
+use wire_shm::{WireError, WireRing, MAX_PAYLOAD};
 
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 pub const SERVER_NAME: &str = "cgap-mcpd";
@@ -31,8 +32,67 @@ pub fn open_ring(path: &Path) -> Result<WireRing, WireError> {
 /// JSON-RPC error codes.
 pub const PARSE_ERROR: f64 = -32700.0;
 pub const METHOD_NOT_FOUND: f64 = -32601.0;
+pub const INVALID_REQUEST: f64 = -32600.0;
 pub const INVALID_PARAMS: f64 = -32602.0;
 pub const INTERNAL_ERROR: f64 = -32603.0;
+
+/// Maximum accepted request line length in bytes (1 MiB).
+pub const MAX_LINE_BYTES: usize = 1 << 20;
+
+/// Result of one bounded line read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineRead {
+    /// End of input, nothing read.
+    Eof,
+    /// A complete line (newline stripped).
+    Text(String),
+    /// The line exceeded the cap; the remainder was discarded.
+    Oversize,
+}
+
+/// Read one `\n`-terminated line holding at most `cap` content bytes.
+/// An oversize line is drained through its newline and reported as `Oversize`.
+pub fn read_line_bounded<R: BufRead>(r: &mut R, cap: usize) -> std::io::Result<LineRead> {
+    let mut buf = Vec::new();
+    // cap content bytes + `\r` + `\n`: a trailing CR does not count against the cap.
+    let limit = (cap as u64).saturating_add(2);
+    let n = r.by_ref().take(limit).read_until(b'\n', &mut buf)?;
+    if n == 0 {
+        return Ok(LineRead::Eof);
+    }
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
+        }
+        if buf.len() > cap {
+            return Ok(LineRead::Oversize);
+        }
+        return Ok(LineRead::Text(String::from_utf8_lossy(&buf).into_owned()));
+    }
+    if buf.len() > cap {
+        let mut scratch = Vec::new();
+        loop {
+            scratch.clear();
+            let m = r.by_ref().take(64 * 1024).read_until(b'\n', &mut scratch)?;
+            if m == 0 || scratch.last() == Some(&b'\n') {
+                break;
+            }
+        }
+        return Ok(LineRead::Oversize);
+    }
+    Ok(LineRead::Text(String::from_utf8_lossy(&buf).into_owned()))
+}
+
+/// JSON-RPC -32600 response for a request line over `MAX_LINE_BYTES`.
+pub fn oversize_response() -> String {
+    to_string(&error_response(
+        Json::Null,
+        INVALID_REQUEST,
+        &format!("request line exceeds {} bytes", MAX_LINE_BYTES),
+        None,
+    ))
+}
 
 /// Handle one JSON-RPC line; None = notification (no id), no response.
 pub fn handle_line(line: &str, ring: &mut WireRing) -> Option<String> {
@@ -142,6 +202,17 @@ fn tools_call(params: &Json, ring: &mut WireRing) -> Result<Json, (f64, String, 
                 None,
             )
         })?;
+    if message.len() > MAX_PAYLOAD {
+        return Err((
+            INVALID_PARAMS,
+            format!(
+                "echo message is {} bytes; wire MAX_PAYLOAD is {}",
+                message.len(),
+                MAX_PAYLOAD
+            ),
+            None,
+        ));
+    }
     let (ordinal, read_back) = echo(ring, message.as_bytes()).map_err(|e| {
         (
             INTERNAL_ERROR,
@@ -219,4 +290,111 @@ fn error_response(id: Json, code: f64, msg: &str, data: Option<Json>) -> Json {
         ("id", id),
         ("error", Json::obj(err)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn oversize_line_refused_and_stream_resyncs() {
+        let mut data = vec![b'x'; 100];
+        data.push(b'\n');
+        data.extend_from_slice(b"ok\n");
+        let mut r = Cursor::new(data);
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Oversize));
+        assert_eq!(
+            read_line_bounded(&mut r, 10).ok(),
+            Some(LineRead::Text("ok".into()))
+        );
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Eof));
+    }
+
+    #[test]
+    fn line_at_cap_accepted_cap_plus_one_refused() {
+        let mut at = vec![b'a'; 10];
+        at.push(b'\n');
+        let mut r = Cursor::new(at);
+        assert_eq!(
+            read_line_bounded(&mut r, 10).ok(),
+            Some(LineRead::Text("a".repeat(10)))
+        );
+        let mut over = vec![b'a'; 11];
+        over.push(b'\n');
+        let mut r = Cursor::new(over);
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Oversize));
+    }
+
+    #[test]
+    fn crlf_line_at_cap_accepted_cap_plus_one_refused_and_resyncs() {
+        let mut data = vec![b'a'; 10];
+        data.extend_from_slice(b"\r\n");
+        data.extend_from_slice(&[b'b'; 11]);
+        data.extend_from_slice(b"\r\nok\n");
+        let mut r = Cursor::new(data);
+        assert_eq!(
+            read_line_bounded(&mut r, 10).ok(),
+            Some(LineRead::Text("a".repeat(10)))
+        );
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Oversize));
+        assert_eq!(
+            read_line_bounded(&mut r, 10).ok(),
+            Some(LineRead::Text("ok".into()))
+        );
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Eof));
+    }
+
+    #[test]
+    fn oversize_without_newline_at_eof_is_refused() {
+        let mut r = Cursor::new(vec![b'z'; 50]);
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Oversize));
+        assert_eq!(read_line_bounded(&mut r, 10).ok(), Some(LineRead::Eof));
+    }
+
+    #[test]
+    fn oversize_response_is_minus_32600() {
+        let v = parse(&oversize_response()).ok();
+        let code = v
+            .as_ref()
+            .and_then(|v| v.get("error"))
+            .and_then(|e| e.get("code"));
+        assert_eq!(code, Some(&Json::Num(-32600.0)));
+    }
+
+    #[test]
+    fn deeply_nested_line_is_parse_error() {
+        let path = std::env::temp_dir().join(format!("cgap-mcp-depth-{}.ring", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        if let Ok(mut ring) = open_ring(&path) {
+            let resp = handle_line(&"[".repeat(100_000), &mut ring).unwrap_or_default();
+            let code = parse(&resp)
+                .ok()
+                .and_then(|v| v.get("error").and_then(|e| e.get("code")).cloned());
+            assert_eq!(code, Some(Json::Num(-32700.0)));
+        } else {
+            panic!("ring open failed");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn echo_over_max_payload_is_invalid_params() {
+        let path = std::env::temp_dir().join(format!("cgap-mcp-big-{}.ring", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        if let Ok(mut ring) = open_ring(&path) {
+            let params = Json::obj(vec![
+                ("name", Json::s("echo")),
+                (
+                    "arguments",
+                    Json::obj(vec![("message", Json::Str("y".repeat(MAX_PAYLOAD + 1)))]),
+                ),
+            ]);
+            let r = tools_call(&params, &mut ring);
+            assert!(matches!(r, Err((c, _, _)) if c == INVALID_PARAMS));
+        } else {
+            panic!("ring open failed");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 }

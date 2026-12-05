@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
-# nightly_perf.sh — advisory nightly perf-log runner (cgap v26.10.31).
+# nightly_perf.sh — nightly perf-log runner (cgap v26.10.31).
 #
-# Lane provenance: wave-10 lane 14 (DX/QoL). Advisory only — never gate-wired,
-# never fails on noise:
-#   * gage CV > 2%            -> SKIP-NOISY log, exit 0
-#   * gage unrunnable         -> SKIP-GAGE-FAILED log, exit 0
+# Lane provenance: wave-10 lane 14 (DX/QoL). Never gate-wired; noise and
+# precondition failures are exit 3 LOUD_SKIP with a consecutive-skip streak
+# counter (docs/jira/v26.10.31/perf/.skip-streak), never a fake pass:
+#   * gage CV > 2%            -> SKIP-NOISY log, exit 3 (LOUD_SKIP; streak counted)
+#   * gage unrunnable         -> SKIP-GAGE-FAILED log, exit 3 (LOUD_SKIP; streak counted)
+#   * binaries missing        -> SKIP-BINARIES-MISSING log, exit 3 (streak counted)
 #   * any bench step fails    -> recorded in the log, run continues, exit 0
 #   * log dir not creatable   -> exit 1 (the only fatal case)
 #
@@ -57,8 +59,26 @@ BINS="gage_rr ctq_report blake3_throughput parquet_throughput"
 
 log() { printf '%s\n' "$*" >&2; }
 
+# Consecutive-SKIP counter (V2611-769): a SKIP is exit 3 (LOUD_SKIP), and the
+# streak persists in $LOG_DIR/.skip-streak so repeated skips escalate visibly.
+STREAK_FILE="$LOG_DIR/.skip-streak"
+bump_skip_streak() {
+	local n
+	n="$(cat "$STREAK_FILE" 2>/dev/null || echo 0)"
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	n=$((n + 1))
+	printf '%s\n' "$n" >"$STREAK_FILE"
+	log "nightly_perf: consecutive SKIPs = $n"
+	[ "$n" -ge 3 ] && log "nightly_perf: WARNING $n consecutive SKIPs — perf is going UNMEASURED"
+	return 0
+}
+
 # Newest prior perf log (before this run writes its own).
-PRIOR="$(ls -t "$LOG_DIR"/perf-*.md 2>/dev/null | head -1 || true)"
+# Skip-logs carry no `## Metrics` heading and are not valid baselines.
+PRIOR=""
+for _f in $(ls -t "$LOG_DIR"/perf-*.md 2>/dev/null || true); do
+	if grep -q '^## Metrics' "$_f" 2>/dev/null; then PRIOR="$_f"; break; fi
+done
 PRIOR_NAME="none"
 [ -n "$PRIOR" ] && PRIOR_NAME="$(basename "$PRIOR")"
 
@@ -94,7 +114,7 @@ if [ -n "$still_missing" ]; then
 	{
 		echo "# perf-$TS"
 		echo
-		echo "Advisory nightly perf log — **SKIP-BINARIES-MISSING** (advisory, exit 0)."
+		echo "Advisory nightly perf log — **SKIP-BINARIES-MISSING** (exit 3 LOUD_SKIP; streak counted)."
 		echo
 		echo "- Run: $STAMP"
 		echo "- Missing after build attempt:$still_missing"
@@ -103,7 +123,8 @@ if [ -n "$still_missing" ]; then
 		echo "- Load at start: $uptime_start"
 	} >"$OUT"
 	log "nightly_perf: SKIP-BINARIES-MISSING ($still_missing) -> $OUT"
-	exit 0
+	bump_skip_streak
+	exit 3
 fi
 
 # --- step 1: gage precondition ---------------------------------------------
@@ -113,7 +134,7 @@ cv="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_trimmed_pct":\([0-9.]*\).*/\1
 cv_raw="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_raw_pct":\([0-9.]*\).*/\1/p' | tail -1)"
 gage_mean="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"mean_trimmed_us":\([0-9.]*\).*/\1/p')"
 
-# Skip-log writer shared by both precondition failures (advisory: exit 0).
+# Skip-log writer shared by both precondition failures (exit 3 LOUD_SKIP; streak counted).
 write_skip_log() { # $1 = reason token (SKIP-NOISY | SKIP-GAGE-FAILED)
 	local reason="$1"
 	local verdict
@@ -122,7 +143,7 @@ write_skip_log() { # $1 = reason token (SKIP-NOISY | SKIP-GAGE-FAILED)
 	{
 		echo "# perf-$TS"
 		echo
-		echo "Advisory nightly perf log — **$reason** (advisory, exit 0). No bench numbers collected."
+		echo "Advisory nightly perf log — **$reason** (exit 3 LOUD_SKIP; streak counted). No bench numbers collected."
 		echo
 		echo "## Run context"
 		echo
@@ -145,7 +166,8 @@ write_skip_log() { # $1 = reason token (SKIP-NOISY | SKIP-GAGE-FAILED)
 		echo '```'
 	} >"$OUT"
 	log "nightly_perf: $reason (cv_trimmed=${cv:-unparsed}%) -> $OUT"
-	exit 0
+	bump_skip_streak
+	exit 3
 }
 
 [ -z "$cv" ] && write_skip_log SKIP-GAGE-FAILED
@@ -347,5 +369,6 @@ fi
 	[ $PERF_RC -ne 0 ] && echo "(rc=$PERF_RC; stderr tail: $(tail -c 300 "$SCRATCH/perf.err" 2>/dev/null))"
 } >"$OUT"
 
+printf '0\n' >"$STREAK_FILE"
 log "nightly_perf: wrote $OUT (gage cv_trimmed=${cv:-unparsed}%, prior=$PRIOR_NAME)"
 exit 0

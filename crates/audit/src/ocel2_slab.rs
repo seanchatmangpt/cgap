@@ -1041,13 +1041,37 @@ fn budget_vec<T: Clone>(what: &'static str, n: usize, fill: T) -> Result<Vec<T>,
     Ok(v)
 }
 
+/// Cap on a slab file read by [`open_slab`]: 1 GiB.
+pub const MAX_SLAB_BYTES: u64 = 1 << 30;
+
 /// Opens and fully validates a slab written by [`seal_to_slab`]:
 /// magic, schema version, BLAKE3 payload checksum, frame-vs-header row
 /// cross-pins, bounded reads throughout, and [`validate_log`] on the
 /// decoded columns. Any mismatch is a typed error — never a panic, never a
 /// silent pass.
 pub fn open_slab(path: &Path) -> Result<Ocel2ColumnarLog, Ocel2Error> {
-    let bytes = std::fs::read(path).map_err(Ocel2Error::Io)?;
+    let bytes = {
+        use std::io::Read;
+        let f = std::fs::File::open(path).map_err(Ocel2Error::Io)?;
+        let meta = f.metadata().map_err(Ocel2Error::Io)?;
+        if !meta.is_file() || meta.len() > MAX_SLAB_BYTES {
+            return Err(Ocel2Error::CapacityExceeded {
+                what: "slab file bytes",
+                requested: usize::try_from(meta.len()).unwrap_or(usize::MAX),
+            });
+        }
+        let mut buf = Vec::new();
+        f.take(MAX_SLAB_BYTES + 1)
+            .read_to_end(&mut buf)
+            .map_err(Ocel2Error::Io)?;
+        if buf.len() as u64 > MAX_SLAB_BYTES {
+            return Err(Ocel2Error::CapacityExceeded {
+                what: "slab file bytes",
+                requested: buf.len(),
+            });
+        }
+        buf
+    };
     if bytes.len() < OCEL2_HEADER_BYTES {
         return Err(Ocel2Error::Truncated {
             need: OCEL2_HEADER_BYTES,

@@ -23,12 +23,13 @@ on:
   push:
     tags: ['v**']
 
+# id-token: write is granted per publish job only (V2611-357); the ci gate
+# job runs with contents: read.
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish-tag-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:
@@ -36,11 +37,21 @@ defaults:
     shell: bash
 
 jobs:
+  # CI gate: every root publish job `needs: [ci]`; later tiers inherit it
+  # transitively through their `needs` edges.
+  ci:
+    name: ci gate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   # ---------------------------------------------------------------------
   # Tier 0 — kernels. Actual [dependencies] verified empty of cgap crates:
   # cgap-arrow, cgap-blake3, cgap-git, cgap-parquet.
   # ---------------------------------------------------------------------
   arrow:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-arrow
     runs-on: ubuntu-latest
     environment: publish-tier0
@@ -54,6 +65,8 @@ jobs:
         run: cargo publish --locked -p cgap-arrow
 
   blake3:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-blake3
     runs-on: ubuntu-latest
     environment: publish-tier0
@@ -67,6 +80,8 @@ jobs:
         run: cargo publish --locked -p cgap-blake3
 
   git:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-git
     runs-on: ubuntu-latest
     environment: publish-tier0
@@ -80,6 +95,8 @@ jobs:
         run: cargo publish --locked -p cgap-git
 
   parquet:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-parquet
     runs-on: ubuntu-latest
     environment: publish-tier0
@@ -99,6 +116,8 @@ jobs:
   # so no branchless/gate/core needs edge exists to encode).
   # ---------------------------------------------------------------------
   branchless:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-branchless
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -112,6 +131,8 @@ jobs:
         run: cargo publish --locked -p cgap-branchless
 
   gate:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-gate
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -125,6 +146,8 @@ jobs:
         run: cargo publish --locked -p cgap-gate
 
   core:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-core
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -138,6 +161,8 @@ jobs:
         run: cargo publish --locked -p cgap-core
 
   aoq:
+    needs: [ci]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-aoq
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -152,6 +177,7 @@ jobs:
 
   crypto:
     needs: [blake3]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-crypto
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -166,6 +192,7 @@ jobs:
 
   bont:
     needs: [blake3]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-bont
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -180,6 +207,7 @@ jobs:
 
   bn3:
     needs: [blake3]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-bn3
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -194,6 +222,7 @@ jobs:
 
   storage:
     needs: [blake3]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-storage
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -208,6 +237,7 @@ jobs:
 
   p28:
     needs: [blake3, crypto]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-p28
     runs-on: ubuntu-latest
     environment: publish-tier1
@@ -230,6 +260,7 @@ jobs:
   # ---------------------------------------------------------------------
   ffi:
     needs: [arrow, blake3, parquet, gate, core, crypto, p28, bn3, aoq]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-ffi
     runs-on: ubuntu-latest
     environment: publish-tier2
@@ -244,6 +275,7 @@ jobs:
 
   gpu:
     needs: [arrow]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-gpu
     runs-on: ubuntu-latest
     environment: publish-tier2
@@ -258,6 +290,7 @@ jobs:
 
   audit:
     needs: [arrow, parquet]
+    permissions: {contents: read, id-token: write}
     name: publish cgap-audit
     runs-on: ubuntu-latest
     environment: publish-tier2
@@ -272,6 +305,7 @@ jobs:
 
   umbrella:
     needs: [arrow, blake3, git, parquet, branchless, gate, core, storage, p28, bn3]
+    permissions: {contents: read, id-token: write}
     name: publish cgap (umbrella)
     runs-on: ubuntu-latest
     environment: publish-tier2
@@ -286,6 +320,7 @@ jobs:
 
   wasm-footprint:
     needs: [arrow, parquet]
+    permissions: {contents: read, id-token: write}
     name: publish wasm-footprint
     runs-on: ubuntu-latest
     environment: publish-tier2

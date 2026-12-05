@@ -99,8 +99,12 @@ unsafe fn release_schema(schema: *mut ArrowSchema) {
     if prev.is_null() {
         return;
     }
-    // SAFETY: first-release winner; the box was created in `export`.
-    unsafe { drop(Box::from_raw(schema)) };
+    // SAFETY: first-release winner; private_data aliases the Box<ArrowSchema> created in `export`,
+    // whereas `schema` may point to a by-value copy moved into a standard C Data Interface importer.
+    let private = unsafe { (*schema).private_data };
+    if !private.is_null() {
+        unsafe { drop(Box::from_raw(private as *mut ArrowSchema)) };
+    }
 }
 
 /// Owned batch: the release callback drops exactly this.
@@ -282,6 +286,50 @@ mod tests {
         // Const-evaluated: the tier predicate is compile-time known.
         const {
             assert!(RELEASE_SLOT_CAS);
+        }
+    }
+
+    #[test]
+    fn export_schema_release_by_value_and_double_release() {
+        let mut b = PrimitiveBuilder::<i32>::new();
+        b.push(Some(7));
+        let (mut array, mut schema) = export(b.finish(), c"i".as_ptr());
+        assert!(!schema.private_data.is_null());
+        // SAFETY: standard C Data Interface importer drops ArrowSchema by value
+        // on its stack (`release(&mut schema)`). `release_schema` must free
+        // `private_data` rather than `Box::from_raw(schema)`, and swap
+        // `schema.release` to NULL so a second call is a no-op.
+        unsafe {
+            let rel_s = schema.release.unwrap();
+            rel_s(&mut schema);
+            assert!(schema.release.is_none());
+            rel_s(&mut schema); // double release: typed no-op, no double free
+            let rel_a = array.release.unwrap();
+            rel_a(&mut array);
+            assert!(array.release.is_none());
+        }
+    }
+
+    #[test]
+    fn release_schema_null_private_data_is_safe_noop() {
+        let mut schema = ArrowSchema {
+            format: c"i".as_ptr(),
+            name: core::ptr::null(),
+            metadata: core::ptr::null(),
+            flags: CGAP_FLAG_NULLABLE,
+            n_children: 0,
+            children: core::ptr::null_mut(),
+            dictionary: core::ptr::null_mut(),
+            release: Some(release_schema),
+            private_data: core::ptr::null_mut(),
+        };
+        // SAFETY: `schema` is a valid stack ArrowSchema with null private_data;
+        // release_schema swaps `release` to NULL and skips Box::from_raw.
+        unsafe {
+            let rel = schema.release.unwrap();
+            rel(&mut schema);
+            assert!(schema.release.is_none());
+            rel(&mut schema);
         }
     }
 }

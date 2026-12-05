@@ -372,6 +372,9 @@ pub unsafe extern "C" fn cgap_stats_snapshot(
     if out.is_null() {
         return crate::sovereign::CGAP_ERR_INVALID_MAGIC;
     }
+    if !crate::aligned(out) {
+        return crate::sovereign::CGAP_ERR_SHACL_VIOLATION;
+    }
     unsafe {
         core::ptr::write(out, global().snapshot());
     }

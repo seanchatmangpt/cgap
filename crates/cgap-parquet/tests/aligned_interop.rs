@@ -190,14 +190,30 @@ sys.exit(0 if ok else 4)
 "#;
 
 fn run_pyarrow(path: &std::path::Path) -> Result<String, String> {
-    let out = Command::new("python3")
+    let require = std::env::var("CGAP_REQUIRE_PYTHON").as_deref() == Ok("1");
+    let out = match Command::new("python3")
         .arg("-c")
         .arg(PY_SCRIPT)
         .arg(path)
         .output()
-        .map_err(|e| format!("spawn python3 failed: {e}"))?;
+    {
+        Ok(o) => o,
+        Err(e) => {
+            if require {
+                panic!("BLOCKED:PYTHON3_ABSENT: spawn python3 failed: {e}");
+            }
+            // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+            eprintln!("LOUD_SKIP[3]: python3 on PATH (pyarrow reader leg): {e}");
+            return Err(format!("spawn python3 failed: {e}"));
+        }
+    };
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if stdout.starts_with("PYARROW-UNAVAILABLE") {
+        if require {
+            panic!("BLOCKED:PYARROW_ABSENT: pyarrow not importable in python3");
+        }
+        // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+        eprintln!("LOUD_SKIP[3]: pyarrow importable in python3 (pyarrow reader leg)");
         return Err("pyarrow not importable in python3".to_string());
     }
     if !out.status.success() && !stdout.contains("PYARROW-RECEIPT") {

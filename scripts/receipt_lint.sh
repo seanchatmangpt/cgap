@@ -91,6 +91,11 @@ except OSError as e:
 
 for i, line in enumerate(text.splitlines(), 1):
     full_spans = [(m.start(), m.end()) for m in FULL.finditer(line)]
+    for fm in FULL.finditer(line):
+        p = fm.group(0)
+        if not os.path.isfile(p):
+            print("FAIL-NOT-FOUND\t%s:%d\tfull-path citation does not exist: %s"
+                  % (path, i, p))
 
     def in_full(pos):
         return any(a <= pos < b for a, b in full_spans)
@@ -147,7 +152,7 @@ collect_files() {
 
 main() {
     if [ "${1:-}" = "--self-check" ]; then
-        local rc good=0 sh=0 miss=0
+        local rc good=0 sh=0 miss=0 mfp=0
         [ -f "$FIXTURE_DIR/known-good-fullpath.md" ] || { echo "VACUOUS: missing fixture known-good-fullpath.md"; exit 3; }
         [ -f "$FIXTURE_DIR/known-shorthand.md" ] || { echo "VACUOUS: missing fixture known-shorthand.md"; exit 3; }
         [ -f "$FIXTURE_DIR/missing-cite.md" ] || { echo "VACUOUS: missing fixture missing-cite.md"; exit 3; }
@@ -157,11 +162,14 @@ main() {
         [ "$rc" -eq 1 ] && sh=1
         bash "$0" "$FIXTURE_DIR/missing-cite.md"; rc=$?
         [ "$rc" -eq 1 ] && miss=1
-        if [ "$good" -eq 1 ] && [ "$sh" -eq 1 ] && [ "$miss" -eq 1 ]; then
-            echo "SELF-CHECK PASS: known-good->0, known-shorthand->1, missing-cite->1"
+        [ -f "$FIXTURE_DIR/missing-fullpath.md" ] || { echo "VACUOUS: missing fixture missing-fullpath.md"; exit 3; }
+        bash "$0" "$FIXTURE_DIR/missing-fullpath.md"; rc=$?
+        [ "$rc" -eq 1 ] && mfp=1
+        if [ "$good" -eq 1 ] && [ "$sh" -eq 1 ] && [ "$miss" -eq 1 ] && [ "$mfp" -eq 1 ]; then
+            echo "SELF-CHECK PASS: known-good->0, known-shorthand->1, missing-cite->1, missing-fullpath->1"
             exit 0
         fi
-        echo "VACUOUS GATE: good=$good shorthand=$sh missing=$miss (want 1/1/1)"
+        echo "VACUOUS GATE: good=$good shorthand=$sh missing=$miss fullpath=$mfp (want 1/1/1/1)"
         exit 3
     fi
 

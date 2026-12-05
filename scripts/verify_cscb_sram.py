@@ -68,13 +68,36 @@ BN3_PIN_MATCHES_BYTES = 2162696   # size_of::<NaMatches>()
 BN3_PIN_ENGINE_BYTES = 4358288    # size_of::<NaEngine>()
 
 TARGET = "riscv32imc-unknown-none-elf"
-CALLER_ROOT = "/tmp/cscb-sram-caller"
-TARGET_ROOT = "/tmp/cscb-sram-target"
-
 EXIT_PASS = 0
 EXIT_OVERFLOW = 1
 EXIT_MISSING = 2
 EXIT_SKIP = 3
+
+
+def private_dir(path):
+    """Create/validate a 0700 dir owned by the current uid; refuse (exit 1)
+    on a symlink, non-dir, or foreign-owned path (pre-planted /tmp dir)."""
+    parent = os.path.dirname(path)
+    if parent and parent != "/tmp":
+        private_dir(parent)
+    if os.path.islink(path):
+        print("refusing symlinked work dir %s" % path, file=sys.stderr)
+        sys.exit(EXIT_OVERFLOW)
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not os.path.isdir(path) or st.st_uid != os.getuid():
+        print("work dir %s not a dir owned by uid %d" % (path, os.getuid()),
+              file=sys.stderr)
+        sys.exit(EXIT_OVERFLOW)
+    os.chmod(path, 0o700)
+    return path
+
+
+# Stable per-user 0700 root: caller/target trees are reused across runs
+# (cargo cache; variant isolation inside).
+_USER_TMP = "/tmp/cgap-cscb-%d" % os.getuid()
+CALLER_ROOT = os.path.join(_USER_TMP, "cscb-sram-caller")
+TARGET_ROOT = os.path.join(_USER_TMP, "cscb-sram-target")
 
 
 LLVM_SIZE_SEARCH = [
@@ -308,8 +331,10 @@ def build_caller(variant, extra_statics, touch=""):
     """Generate + build the no_std caller crate in /tmp (isolated variant
     names so mutant builds never overwrite the baseline ELF — H13).
     Returns (elf_path, None) or (None, blocked_reason)."""
-    root = os.path.join(CALLER_ROOT, variant)
-    os.makedirs(os.path.join(root, "src"), exist_ok=True)
+    private_dir(CALLER_ROOT)
+    private_dir(TARGET_ROOT)
+    root = private_dir(os.path.join(CALLER_ROOT, variant))
+    os.makedirs(os.path.join(root, "src"), mode=0o700, exist_ok=True)
     ctx = {
         "variant": variant,
         "blake3_path": DEPENDENCY_CRATES["cgap-blake3"],
@@ -423,8 +448,7 @@ def main():
         # Anti-vacuity for the TABLE: a sandboxed capacity drift must
         # trip the red-12 size_of pin cross-check (exit 1, DIVERGED).
         # Run against a /tmp copy with NA_MAX_MATCHES halved.
-        root = "/tmp/cscb-sram-bn3-pin"
-        os.makedirs(root, exist_ok=True)
+        root = private_dir(os.path.join(_USER_TMP, "cscb-sram-bn3-pin"))
         mutated = os.path.join(root, "noalloc.rs")
         src = open(BN3_SOURCE, encoding="utf-8").read()
         mutated_src, n = re.subn(r"pub const NA_MAX_MATCHES: usize = 2048;",

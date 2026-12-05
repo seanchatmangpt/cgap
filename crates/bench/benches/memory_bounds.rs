@@ -41,14 +41,15 @@ fn throughput_sequential_fact_reads(b: Bencher) {
         chunk[16..24].copy_from_slice(&(val ^ 0x55).to_le_bytes());
     }
 
-    b.counter(ItemsCount::new(FACTS_COUNT as u64)).bench_local(|| {
-        let mut acc: u64 = 0;
-        for fact in buffer.chunks_exact(FACT_STRIDE) {
-            let b: [u8; 8] = fact[0..8].try_into().expect("24B slice");
-            acc = acc.wrapping_add(u64::from_le_bytes(b));
-        }
-        black_box(acc);
-    });
+    b.counter(ItemsCount::new(FACTS_COUNT as u64))
+        .bench_local(|| {
+            let mut acc: u64 = 0;
+            for fact in buffer.chunks_exact(FACT_STRIDE) {
+                let b: [u8; 8] = fact[0..8].try_into().expect("24B slice");
+                acc = acc.wrapping_add(u64::from_le_bytes(b));
+            }
+            black_box(acc);
+        });
 }
 
 // -----------------------------------------------------------------------------
@@ -62,7 +63,10 @@ const EXPECTED_REMAINDER: usize = 0;
 
 fn build_chase_cycle(size: usize, stride: usize) -> Vec<usize> {
     assert!(size.is_power_of_two());
-    assert!(stride % STRIDE_DIVISOR != EXPECTED_REMAINDER, "stride must be coprime to power-of-two size");
+    assert!(
+        stride % STRIDE_DIVISOR != EXPECTED_REMAINDER,
+        "stride must be coprime to power-of-two size"
+    );
     let mut cycle = vec![0usize; size];
     let mut current = 0;
     for _ in 0..size {
@@ -71,7 +75,10 @@ fn build_chase_cycle(size: usize, stride: usize) -> Vec<usize> {
         current = next;
     }
     const CLOSED_CYCLE_ORIGIN: usize = 0;
-    assert_eq!(current, CLOSED_CYCLE_ORIGIN, "must form a single closed Hamiltonian cycle");
+    assert_eq!(
+        current, CLOSED_CYCLE_ORIGIN,
+        "must form a single closed Hamiltonian cycle"
+    );
     cycle
 }
 
@@ -80,11 +87,12 @@ fn latency_dependent_pointer_chase_64k(b: Bencher) {
     // Stride 17 ensures pseudo-random hopping across cache lines without linear prefetcher assistance
     let cycle = build_chase_cycle(CHASE_ENTRIES, 17);
 
-    b.counter(ItemsCount::new(CHASE_ENTRIES as u64)).bench_local(|| {
-        let mut idx = 0usize;
-        for _ in 0..CHASE_ENTRIES {
-            idx = unsafe { *cycle.get_unchecked(idx) };
-        }
-        black_box(idx);
-    });
+    b.counter(ItemsCount::new(CHASE_ENTRIES as u64))
+        .bench_local(|| {
+            let mut idx = 0usize;
+            for _ in 0..CHASE_ENTRIES {
+                idx = unsafe { *cycle.get_unchecked(idx) };
+            }
+            black_box(idx);
+        });
 }

@@ -88,6 +88,9 @@ pub enum RefusalKind {
     TornWrite,
     /// Seal-register counter ceiling reached.
     CounterExhausted,
+    /// Directory/file conflict with an existing ref name
+    /// (`refs/heads/a` vs `refs/heads/a/b`).
+    NameConflict,
 }
 
 impl RefusalKind {
@@ -100,6 +103,7 @@ impl RefusalKind {
             RefusalKind::TableFull => "TABLE_FULL",
             RefusalKind::TornWrite => "TORN_WRITE",
             RefusalKind::CounterExhausted => "COUNTER_EXHAUSTED",
+            RefusalKind::NameConflict => "NAME_CONFLICT",
         }
     }
 }
@@ -348,12 +352,15 @@ impl SealRegister {
     /// CounterExhausted when the ceiling is already reached, and
     /// TableFull-class range refusal when tag would run past the slot.
     pub fn stamp(&mut self, offset: usize, tag: &[u8; 8]) -> Result<u64, Refusal> {
-        if offset + 8 > SEAL_SLOT_LEN {
-            return Err(Refusal::new(
-                RefusalKind::TableFull,
-                "seal stamp runs past the 128-byte slot",
-            ));
-        }
+        let end = match offset.checked_add(8) {
+            Some(e) if e <= SEAL_SLOT_LEN => e,
+            _ => {
+                return Err(Refusal::new(
+                    RefusalKind::TableFull,
+                    "seal stamp runs past the 128-byte slot",
+                ))
+            }
+        };
         // RED-11 fix: ceiling enforcement is INSIDE the RMW (see
         // [`SealRegister::reserve`], which computes the effective bound
         // itself). A single
@@ -365,7 +372,7 @@ impl SealRegister {
         // Slot copy + chain fold happen AFTER the indivisible lease
         // reservation: a reentrant observer sees a reserved lease even if
         // it inspects mid-stamp, never a duplicated one.
-        self.slot[offset..offset + 8].copy_from_slice(tag);
+        self.slot[offset..end].copy_from_slice(tag);
         let _ = self.chain.fetch_update(|c| {
             Some(c.wrapping_mul(0x01000193).wrapping_add(0x811C_9DC5) ^ u64::from_be_bytes(*tag))
         });
@@ -514,9 +521,47 @@ impl RefStore {
             .position(|e| matches!(e, Some(en) if en.name_bytes() == name))
     }
 
-    /// Validates the namespace: `refs/heads/*` or `refs/agents/*`.
+    /// Validates the namespace and name syntax: `refs/heads/<suffix>` or
+    /// `refs/agents/<suffix>` with a non-empty suffix; rejects `..`, `//`,
+    /// trailing `/`, `.lock`-suffixed or `.`-only segments, NUL/control
+    /// bytes, space, backslash, `~^:?*[` and `@{`.
     pub fn namespace_ok(name: &[u8]) -> bool {
-        name.starts_with(HEADS) || name.starts_with(AGENTS)
+        let prefix = if name.starts_with(HEADS) {
+            HEADS
+        } else if name.starts_with(AGENTS) {
+            AGENTS
+        } else {
+            return false;
+        };
+        let suffix = &name[prefix.len()..];
+        if suffix.is_empty() || name.ends_with(b"/") {
+            return false;
+        }
+        if name.iter().any(|&b| {
+            b < 0x20
+                || b == 0x7f
+                || matches!(b, b' ' | b'\\' | b'~' | b'^' | b':' | b'?' | b'*' | b'[')
+        }) {
+            return false;
+        }
+        if name
+            .windows(2)
+            .any(|w| w == b".." || w == b"//" || w == b"@{")
+        {
+            return false;
+        }
+        suffix
+            .split(|&b| b == b'/')
+            .all(|seg| !seg.is_empty() && seg != b"." && !seg.ends_with(b".lock"))
+    }
+
+    /// Directory/file conflict: `name` is a path-prefix of an existing ref
+    /// or an existing ref is a path-prefix of `name`.
+    fn df_conflict(&self, name: &[u8]) -> bool {
+        self.entries
+            .iter()
+            .flatten()
+            .any(|e| names_df_conflict(e.name_bytes(), name))
     }
 
     /// Pads a name into the fixed-width form; refuses names over
@@ -542,26 +587,27 @@ impl RefStore {
     /// Creates a ref at lease 0. Refuses TableFull when the table is at
     /// capacity, BadNamespace on a bad name, UnknownRef on a duplicate.
     pub fn create(&mut self, name: &[u8], oid: [u8; 20]) -> Result<(), Refusal> {
-        if Self::pad_name(name).is_err() {
-            return Err(Refusal::new(
+        let (namep, n) = Self::pad_name(name).map_err(|_| {
+            Refusal::new(
                 RefusalKind::BadNamespace,
                 "create: bad ref name or namespace",
-            ));
-        }
+            )
+        })?;
         if self.find_slot(name).is_some() {
             return Err(Refusal::new(
                 RefusalKind::UnknownRef,
                 "create: ref already exists",
             ));
         }
-        if self.len == REF_TABLE_CAP {
+        if self.df_conflict(name) {
             return Err(Refusal::new(
-                RefusalKind::TableFull,
-                "ref table at fixed capacity",
+                RefusalKind::NameConflict,
+                "create: directory/file conflict with an existing ref",
             ));
         }
-        let (namep, n) = Self::pad_name(name).expect("checked above");
-        self.entries[self.len] = Some(RefEntry {
+        let full = Refusal::new(RefusalKind::TableFull, "ref table at fixed capacity");
+        let slot = self.entries.get_mut(self.len).ok_or(full)?;
+        *slot = Some(RefEntry {
             name: namep,
             name_len: n,
             oid,
@@ -593,7 +639,8 @@ impl RefStore {
                 ))
             }
         };
-        let cur = self.entries[idx].expect("idx from live entries");
+        let missing = Refusal::new(RefusalKind::UnknownRef, "cas: ref slot vanished");
+        let cur = self.entries[idx].ok_or(missing)?;
         if cur.lease != expected_lease {
             return Err(Refusal::new(
                 RefusalKind::StaleLease,
@@ -602,11 +649,22 @@ impl RefStore {
         }
         let tag = lease_tag(expected_lease, &new_oid);
         let stamped = seal.stamp(0, &tag)?;
-        let e = self.entries[idx].as_mut().expect("idx from live entries");
+        let e = self.entries[idx].as_mut().ok_or(missing)?;
         e.oid = new_oid;
         e.lease = stamped;
         Ok(stamped)
     }
+}
+
+/// Directory/file conflict between two ref names: one is a strict
+/// path-prefix (at a `/` boundary) of the other. Equal names do not conflict.
+fn names_df_conflict(a: &[u8], b: &[u8]) -> bool {
+    fn is_dir_prefix(shorter: &[u8], longer: &[u8]) -> bool {
+        longer.len() > shorter.len()
+            && longer.starts_with(shorter)
+            && longer.get(shorter.len()) == Some(&b'/')
+    }
+    is_dir_prefix(a, b) || is_dir_prefix(b, a)
 }
 
 /// 8-byte seal tag derived from the parent lease and the new oid.
@@ -644,10 +702,23 @@ impl Journal {
         lease: u64,
     ) -> Result<(), Refusal> {
         let (namep, n) = RefStore::pad_name(name)?;
-        if self.len == JOURNAL_CAP {
-            return Err(Refusal::new(RefusalKind::TableFull, "journal full"));
+        // The journal is append-only: it has no delete/tombstone/retract
+        // semantics, so a name once journaled (committed or not) permanently
+        // reserves its path prefix for the life of this journal.
+        if self
+            .records
+            .iter()
+            .flatten()
+            .any(|r| names_df_conflict(&r.name[..r.name_len.min(REF_NAME_LEN)], name))
+        {
+            return Err(Refusal::new(
+                RefusalKind::NameConflict,
+                "journal write: directory/file conflict with a journaled ref",
+            ));
         }
-        self.records[self.len] = Some(JournalRecord {
+        let full = Refusal::new(RefusalKind::TableFull, "journal full");
+        let slot = self.records.get_mut(self.len).ok_or(full)?;
+        *slot = Some(JournalRecord {
             seq,
             name: namep,
             name_len: n,
@@ -715,7 +786,10 @@ impl Journal {
                         "replay: journal lease does not match table lease",
                     ));
                 }
-                e.lease = rec.lease + 1;
+                e.lease = rec.lease.checked_add(1).ok_or(Refusal::new(
+                    RefusalKind::CounterExhausted,
+                    "replay: lease counter overflow",
+                ))?;
                 e.oid = rec.new_oid;
             }
             applied += 1;

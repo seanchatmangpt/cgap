@@ -161,13 +161,18 @@ fn persistence_court() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// Internal-error court: oversized echo payload surfaces -32603 with typed
-/// wireError data (kind=FrameTooLarge).
+/// Oversize-echo court. Premise moved: src/lib.rs `tools_call` (lines 201-211)
+/// now rejects `message.len() > MAX_PAYLOAD` with INVALID_PARAMS (-32602)
+/// BEFORE the ring is touched, so FrameTooLarge/-32603 is no longer reachable
+/// through any request (the only FrameTooLarge sources are that pre-checked
+/// echo path and wire.rs `encode_frame_into`, which is not on the request
+/// path). Re-pinned: -32602, no typed wire data, and the ring is untouched.
 #[test]
 fn internal_error_typed_wire_data() {
     let path = temp_ring("wireerr");
     let _ = std::fs::remove_file(&path);
     let mut ring = open_ring(&path).expect("open ring");
+    let before = ring.next_ordinal().expect("next ordinal before");
     let big = "y".repeat(5000); // > MAX_PAYLOAD (4080)
     let line = format!(
         "{{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{{\"name\":\"echo\",\"arguments\":{{\"message\":\"{}\"}}}}}}",
@@ -175,9 +180,10 @@ fn internal_error_typed_wire_data() {
     );
     let resp = handle_line(&line, &mut ring).expect("response");
     let v = parse(&resp).expect("parse");
-    let err = v.get("error").expect("-32603 error");
-    assert_eq!(err.get("code"), Some(&Json::Num(-32603.0)));
-    let data = err.get("data").expect("typed data");
-    assert_eq!(data.get("kind").and_then(Json::as_str), Some("FrameTooLarge"));
+    let err = v.get("error").expect("-32602 error");
+    assert_eq!(err.get("code"), Some(&Json::Num(-32602.0)));
+    assert!(err.get("data").is_none(), "no wireError data: ring never reached");
+    let after = ring.next_ordinal().expect("next ordinal after");
+    assert_eq!(before, after, "rejected echo must not stamp a frame");
     let _ = std::fs::remove_file(&path);
 }

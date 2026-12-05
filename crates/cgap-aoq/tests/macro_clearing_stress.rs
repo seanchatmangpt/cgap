@@ -452,11 +452,13 @@ fn scaled_1m_flash_crash_soak() {
 
 /// Full mode: 10M frames (#[ignore]; run with `-- --ignored`).
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn full_10m_flash_crash_soak() {
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP full_10m_flash_crash_soak: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED full_10m_flash_crash_soak: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     let r = run_soak(10_000_000);
     report("FULL 10M frames", &r);

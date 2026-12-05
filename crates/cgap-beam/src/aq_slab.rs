@@ -531,7 +531,7 @@ pub(crate) extern "C" fn aq_slab_open(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut bin = ErlNifBinary {
         size: 0,
         data: std::ptr::null_mut(),
@@ -541,7 +541,7 @@ pub(crate) extern "C" fn aq_slab_open(
     if argc != 1 || unsafe { bin_extern::enif_inspect_binary(env, args[0], &mut bin) } == 0 {
         return make_atom(env, "error");
     }
-    let path = unsafe { std::slice::from_raw_parts(bin.data, bin.size) };
+    let path = unsafe { crate::bin_bytes(bin.data, bin.size) };
     match open_slab(path) {
         Ok(state) => unsafe {
             match alloc_slab(state) {
@@ -564,7 +564,7 @@ pub(crate) extern "C" fn aq_slab_frame(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut ord = 0i64;
     if argc != 2 || unsafe { enif_get_long(env, args[1], &mut ord) } == 0 || ord < 0 {
         return make_atom(env, "error");
@@ -625,7 +625,7 @@ pub(crate) extern "C" fn aq_slab_window(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut ord = 0i64;
     let mut off = 0i64;
     let mut len = 0i64;
@@ -687,7 +687,7 @@ pub(crate) extern "C" fn aq_slab_stamp(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut bin = ErlNifBinary {
         size: 0,
         data: std::ptr::null_mut(),
@@ -706,7 +706,7 @@ pub(crate) extern "C" fn aq_slab_stamp(
         if next > u32::MAX as u64 {
             return make_atom(env, "error"); // StaleWrite
         }
-        let payload = std::slice::from_raw_parts(bin.data, bin.size);
+        let payload = crate::bin_bytes(bin.data, bin.size);
         if let Err(_) = stamp_into(
             st.map,
             st.map_len,
@@ -731,7 +731,7 @@ pub(crate) extern "C" fn aq_slab_lease(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut ord = 0i64;
     if argc != 2 || unsafe { enif_get_long(env, args[1], &mut ord) } == 0 || ord < 0 {
         return make_atom(env, "error");
@@ -791,7 +791,7 @@ pub(crate) extern "C" fn aq_slab_sync(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     if argc != 1 {
         return make_atom(env, "error");
     }
@@ -1224,11 +1224,7 @@ mod tests {
                     f[6],
                 ),
                 "seg" => golden_seg(f[1], f[2].parse::<u32>().unwrap(), hex_bytes(f[3])),
-                "segbad64" => golden_segbad64(
-                    f[1],
-                    f[2].parse::<u32>().unwrap(),
-                    hex_bytes(f[3]),
-                ),
+                "segbad64" => golden_segbad64(f[1], f[2].parse::<u32>().unwrap(), hex_bytes(f[3])),
                 other => panic!("unknown case kind {other}"),
             }
         }

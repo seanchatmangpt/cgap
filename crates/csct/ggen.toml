@@ -1,0 +1,118 @@
+# Consumer generation manifest (lane CS2, ALEPH-OMNIBUS-27.1) — csct is the
+# executable projection plane of the CSCT TCO fact packs; the packs and the
+# family pack remain the semantic source (marketplace ontology law).
+# Modelled on crates/cli/ggen.toml: cross-repo [ontology] path binding is the
+# established precedent (that manifest binds packs by relative path the same
+# way). `ggen sync run` renders three self-refusing u64-cents binaries into
+# src/bin/ (a domain-meaningful location, never a "generated" folder); every
+# emitted file carries the ggen header and is regenerated, never hand-edited.
+# NOTE (coordinator seam applied 2026-11-30): the csct_sap_ecc_tco (lane CS3) and
+# csct_ai_agent_tco (lane CS4) ledgers are imported below, four rules each.
+
+[project]
+name = "csct"
+version = "26.11.17" # the crate's CALVER-01 version (crates/csct/Cargo.toml); required so ggen reads the declarative-rules schema unambiguously (FM-CONFIG-101 without it)
+
+[ontology]
+source  = "../../../fmam/packs/csct_bi_tco.ttl"
+imports = ["../../../fmam/packs/csct_sap_ecc_tco.ttl",
+           "../../../fmam/packs/csct_ai_agent_tco.ttl"]
+base_iri = "urn:fmam:pack:csct-bi-tco:v26.11.30:"
+
+[generation]
+output_dir = "src"
+
+[[generation.rules]]
+name = "csct-bi-tco-bin"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_bi.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_main.rs.tmpl" }
+output_file = "bin/csct_bi_tco.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-bi-tco-facts"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_bi.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_facts.rs.tmpl" }
+output_file = "tco_facts_csct_bi.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-bi-tco-unsupported"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_unsupported_bi.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_unsupported.rs.tmpl" }
+output_file = "tco_unsupported_csct_bi.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-bi-tco-ledger-manifest"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_ledgers.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_ledger_manifest.rs.tmpl" }
+output_file = "tco_ledgers_csct_bi.rs"
+skip_empty = false
+mode = "Overwrite"
+[[generation.rules]]
+name = "csct-sap-ecc-tco-bin"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_erp.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_main.rs.tmpl" }
+output_file = "bin/csct_sap_ecc_tco.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-sap-ecc-tco-facts"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_erp.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_facts.rs.tmpl" }
+output_file = "tco_facts_csct_sap_ecc.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-sap-ecc-tco-unsupported"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_unsupported_erp.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_unsupported.rs.tmpl" }
+output_file = "tco_unsupported_csct_sap_ecc.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-sap-ecc-tco-ledger-manifest"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_ledgers_erp.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_ledger_manifest.rs.tmpl" }
+output_file = "tco_ledgers_csct_sap_ecc.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-ai-agent-tco-bin"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_ai.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_main.rs.tmpl" }
+output_file = "bin/csct_ai_agent_tco.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-ai-agent-tco-facts"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_lines_ai.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_facts.rs.tmpl" }
+output_file = "tco_facts_csct_ai_agent.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-ai-agent-tco-unsupported"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_unsupported_ai.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_unsupported.rs.tmpl" }
+output_file = "tco_unsupported_csct_ai_agent.rs"
+skip_empty = false
+mode = "Overwrite"
+
+[[generation.rules]]
+name = "csct-ai-agent-tco-ledger-manifest"
+query = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/queries/tco_ledgers_ai.rq" }
+template = { file = "../../../ggen-marketplace/packs/challenger-sales-cscb/templates/rust/csct_tco_ledger_manifest.rs.tmpl" }
+output_file = "tco_ledgers_csct_ai_agent.rs"
+skip_empty = false
+mode = "Overwrite"

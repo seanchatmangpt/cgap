@@ -5,7 +5,8 @@
 #
 # Runs <command>, captures command line, exit code, stdout tail, timestamp,
 # git HEAD sha (read-only `git rev-parse HEAD`), dirty-tree flag, and the
-# BLAKE3 (or SHA-256 fallback) of the captured stdout. Renders
+# BLAKE3 of the captured stdout (b3sum required; exit 3 if absent unless
+# CGAP_RECEIPT_ALLOW_SHA256=1 opts in to a loud SHA-256 fallback). Renders
 # docs/jira/v26.10.31/receipts/<name>.md from template.md.
 #
 # Fail-closed: the script exits nonzero when the minted command exits nonzero.
@@ -39,6 +40,21 @@ if [[ -e "$OUT" ]]; then
   exit 73
 fi
 
+# Hash prerequisite resolved BEFORE the command runs (no side effects on refusal).
+# b3sum absent is a loud refusal (exit 3) unless CGAP_RECEIPT_ALLOW_SHA256=1.
+HASH_ALG="blake3"
+if ! command -v b3sum >/dev/null 2>&1; then
+  if [[ "${CGAP_RECEIPT_ALLOW_SHA256:-}" == "1" ]]; then
+    HASH_ALG="sha256"
+    echo "WARNING: b3sum not found; CGAP_RECEIPT_ALLOW_SHA256=1 set -> HASH_ALG=sha256 (NOT blake3)" >&2
+  else
+    echo "REFUSED: prerequisite 'b3sum' (BLAKE3 CLI) not found on PATH." >&2
+    echo "  install: cargo install b3sum   (or: brew install b3sum)" >&2
+    echo "  or explicitly opt in to SHA-256 with: CGAP_RECEIPT_ALLOW_SHA256=1" >&2
+    exit 3
+  fi
+fi
+
 TMP_OUT="$(mktemp)"
 trap 'rm -f "$TMP_OUT"' EXIT
 
@@ -54,11 +70,14 @@ if [[ "$DIRTY_LINES" -gt 0 ]]; then CLEAN_DIRTY="dirty ($DIRTY_LINES entries)"; 
 MACHINE="$(sw_vers 2>/dev/null | tr '\n' ' '; sysctl -n hw.model 2>/dev/null)"
 MACHINE="${MACHINE%% }"
 
-DIGEST="$(b3sum "$TMP_OUT" 2>/dev/null | awk '{print $1}')"
-HASH_ALG="blake3"
-if [[ -z "$DIGEST" ]]; then
+if [[ "$HASH_ALG" == "blake3" ]]; then
+  DIGEST="$(b3sum "$TMP_OUT" | awk '{print $1}')"
+else
   DIGEST="$(shasum -a 256 "$TMP_OUT" | awk '{print $1}')"
-  HASH_ALG="sha256"
+fi
+if [[ -z "$DIGEST" ]]; then
+  echo "FATAL: $HASH_ALG digest computation produced no output" >&2
+  exit 3
 fi
 
 EVIDENCE="$(tail -n 40 "$TMP_OUT")"

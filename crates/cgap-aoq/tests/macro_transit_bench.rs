@@ -548,11 +548,13 @@ fn composed_transit_1m() {
 
 /// Full mode: 10M frames via `--ignored`.
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn composed_transit_10m() {
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP composed_transit_10m: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED composed_transit_10m: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     let r = run_transit(10_000_000, false);
     let timer_floor_ns = measure_timer_floor(200_000);

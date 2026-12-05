@@ -6,9 +6,9 @@
 //! (graphlaw `Cargo.toml` repo law: DuckDB is not a cargo feature). Browser and
 //! edge hosts must not ship that artifact for a 736-byte envelope check.
 //!
-//! Server admission (`admit_pccf`, stratified SRL `NOT { }` via
-//! `purrdf_datalog::schedule::stratify_rules`) stays in
-//! `/Users/sac/graphlaw/src/pccf.rs`. This crate is the thin client twin.
+//! Server-side admission is not implemented in graphlaw: `/Users/sac/graphlaw/src/pccf.rs`
+//! holds only the 736-byte layout/length check (`parse_pccf`); the `admit_pccf` stub
+//! was removed. This crate is the thin client twin of that length/layout check.
 //!
 //! # Decision: standalone crate, not inside `cgap-ocel2`
 //!
@@ -27,7 +27,8 @@ use wasm_bindgen::prelude::wasm_bindgen;
 pub mod envelope;
 
 pub use envelope::{
-    PccfVerifyRefusal, PccfView, PCCF_BULLETPROOF_LEN, PCCF_HEADER_LEN, PCCF_LEN,
+    compute_envelope_digest, seal_envelope, PccfVerifyRefusal, PccfView, PCCF_BULLETPROOF_LEN,
+    PCCF_DIGEST_DOMAIN, PCCF_HEADER_LEN, PCCF_LEN, PCCF_MAGIC,
 };
 
 /// JS/wasm-bindgen entry: `Ok(())` or a stable refusal string.
@@ -37,7 +38,24 @@ pub fn verify_pccf_envelope(bytes: &[u8]) -> Result<(), String> {
         PccfVerifyRefusal::BadLength { got } => {
             format!("PCCF-R01 BadLength got={got} want={PCCF_LEN}")
         }
+        PccfVerifyRefusal::BadMagic => "PCCF-R02 BadMagic".to_string(),
+        PccfVerifyRefusal::BadDigest => "PCCF-R03 BadDigest".to_string(),
     })
+}
+
+/// Seal a 736-byte PCCf envelope (writes magic header + BLAKE3 digest) and return it.
+#[wasm_bindgen(js_name = sealPccfEnvelope)]
+pub fn seal_pccf_envelope(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    if bytes.len() != PCCF_LEN {
+        return Err(format!(
+            "PCCF-R01 BadLength got={} want={PCCF_LEN}",
+            bytes.len()
+        ));
+    }
+    let mut frame = [0u8; PCCF_LEN];
+    frame.copy_from_slice(bytes);
+    envelope::seal_envelope(&mut frame);
+    Ok(frame.to_vec())
 }
 
 /// Constant for hosts that want the pinned length without parsing.

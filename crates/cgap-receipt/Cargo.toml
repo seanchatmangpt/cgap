@@ -19,6 +19,7 @@
 name = "cgap-receipt"
 version = "26.11.17"
 edition = "2021"
+publish = false
 license-file = "../../LICENSE.md"
 description = "Forensic receipt header engine: byte-faithful bench/court receipt headers, fail-closed on non-release profiles"
 

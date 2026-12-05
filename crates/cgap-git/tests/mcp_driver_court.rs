@@ -70,6 +70,23 @@ fn court_valid_read_returns_resource_bytes() {
     assert_eq!(out.latency.op, "READ");
 }
 
+/// V2611-1415: `..` traversal and absolute paths are refused; the sibling
+/// secret outside root is never returned. Flip twin: in-root read still works.
+#[test]
+fn court_read_rejects_traversal_and_absolute() {
+    let base = std::env::temp_dir().join("cgap-git14-court-escape");
+    let root = base.join("root");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(base.join("secret.txt"), b"OUTSIDE").unwrap();
+    std::fs::write(root.join("ok.bin"), b"INSIDE").unwrap();
+    let mut d = Driver::new(root.to_str().unwrap());
+    assert!(d.dispatch(b"READ ../secret.txt\n").is_err());
+    let abs = format!("READ {}\n", base.join("secret.txt").display());
+    assert!(d.dispatch(abs.as_bytes()).is_err());
+    let ok = d.dispatch(b"READ ok.bin\n").expect("in-root read");
+    assert_eq!(ok.read.as_deref(), Some(&b"INSIDE"[..]));
+}
+
 /// Court 3 (valid TOOL): a valid push frame enqueues exactly one typed
 /// proposal — final queue state asserted.
 #[test]

@@ -81,7 +81,8 @@ fn mutation_through_view_visible_through_ffi_view() {
         assert_eq!(*v, i as i32, "view must alias the built memory, not a copy");
     }
 
-    let d1 = cgap_ffi::cgap_digest_of(addr);
+    // SAFETY: addr is the live export slot of this test's own batch.
+    let d1 = unsafe { cgap_ffi::cgap_digest_of(addr) };
 
     // Mutate ONE lane in place through the same view. Volatile: the write
     // must actually hit the memory the digest folds.
@@ -89,7 +90,7 @@ fn mutation_through_view_visible_through_ffi_view() {
     unsafe {
         core::ptr::write_volatile(values_ptr(ptr).add(4 * 17) as *mut i32, -12345);
     }
-    let d2 = cgap_ffi::cgap_digest_of(addr);
+    let d2 = unsafe { cgap_ffi::cgap_digest_of(addr) };
     assert_ne!(
         d2, d1,
         "in-place mutation through the FFI view must be visible through the digest fold — proves pointer/same-memory zero-copy"
@@ -100,7 +101,7 @@ fn mutation_through_view_visible_through_ffi_view() {
         core::ptr::write_volatile(values_ptr(ptr).add(4 * 17) as *mut i32, 17);
     }
     assert_eq!(
-        cgap_ffi::cgap_digest_of(addr),
+        unsafe { cgap_ffi::cgap_digest_of(addr) },
         d1,
         "restored memory must fold back to the original digest"
     );

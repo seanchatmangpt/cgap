@@ -228,6 +228,35 @@ pub(crate) fn make_atom(env: *mut ErlNifEnv, name: &str) -> ErlNifTerm {
     unsafe { enif_make_atom_len(env, name.as_ptr() as *const c_char, name.len()) }
 }
 
+/// Borrow a NIF's `argv` as a slice; empty when `argv` is null or `argc <= 0`.
+///
+/// # Safety
+/// `argv` must, when non-null and `argc > 0`, point to `argc` initialized
+/// `ErlNifTerm`s that stay valid for the returned lifetime (the NIF call).
+#[inline]
+pub(crate) unsafe fn nif_args<'a>(argv: *const ErlNifTerm, argc: c_int) -> &'a [ErlNifTerm] {
+    if argv.is_null() || argc <= 0 {
+        return &[];
+    }
+    // SAFETY: BEAM NIF contract: argv points to argc entries valid for the
+    // duration of the call; null/non-positive handled above.
+    std::slice::from_raw_parts(argv, argc as usize)
+}
+
+/// Borrow binary bytes; empty when `size == 0` or `data` is null.
+///
+/// # Safety
+/// When `data` is non-null and `size > 0`, it must point to `size` readable
+/// bytes valid for the returned lifetime (an `ErlNifBinary` of a live term).
+#[inline]
+pub(crate) unsafe fn bin_bytes<'a>(data: *const u8, size: usize) -> &'a [u8] {
+    if size == 0 || data.is_null() {
+        return &[];
+    }
+    // SAFETY: caller guarantees `data` addresses `size` readable bytes.
+    std::slice::from_raw_parts(data, size)
+}
+
 // ---------------------------------------------------------------------------
 // NIFs
 // ---------------------------------------------------------------------------
@@ -240,7 +269,7 @@ pub(crate) fn make_atom(env: *mut ErlNifEnv, name: &str) -> ErlNifTerm {
 /// allocation, which must not block a normal scheduler.
 #[no_mangle]
 extern "C" fn cgap_new(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let (mut n, mut fill) = (0i64, 0i64);
     if argc != 2
         || unsafe { enif_get_long(env, args[0], &mut n) } == 0
@@ -282,7 +311,7 @@ extern "C" fn cgap_new_fast(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let (mut n, mut fill) = (0i64, 0i64);
     if argc != 2
         || unsafe { enif_get_long(env, args[0], &mut n) } == 0
@@ -323,7 +352,7 @@ extern "C" fn cgap_new_i64(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let (mut n, mut fill) = (0i64, 0i64);
     if argc != 2
         || unsafe { enif_get_long(env, args[0], &mut n) } == 0
@@ -353,7 +382,7 @@ extern "C" fn cgap_new_i64(
 /// `cgap_len(id) -> Len :: non_neg_integer() | error`
 #[no_mangle]
 extern "C" fn cgap_len(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let mut id = 0i64;
     if argc != 1 || unsafe { enif_get_long(env, args[0], &mut id) } == 0 || id < 0 {
         return make_atom(env, "error");
@@ -371,7 +400,7 @@ extern "C" fn cgap_len(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm
 /// integer-based and the type tag is the element width, not an atom.
 #[no_mangle]
 extern "C" fn cgap_stats(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let mut id = 0i64;
     if argc != 1 || unsafe { enif_get_long(env, args[0], &mut id) } == 0 || id < 0 {
         return make_atom(env, "error");
@@ -397,7 +426,7 @@ extern "C" fn cgap_stats(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTe
 /// use `cgap_get_i64/2` for those).
 #[no_mangle]
 extern "C" fn cgap_get(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let (mut id, mut idx) = (0i64, 0i64);
     if argc != 2
         || unsafe { enif_get_long(env, args[0], &mut id) } == 0
@@ -425,7 +454,7 @@ extern "C" fn cgap_get_i64(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let (mut id, mut idx) = (0i64, 0i64);
     if argc != 2
         || unsafe { enif_get_long(env, args[0], &mut id) } == 0
@@ -445,7 +474,7 @@ extern "C" fn cgap_get_i64(
 /// `cgap_free(id) -> ok | error` — second free of the same handle: `error`.
 #[no_mangle]
 extern "C" fn cgap_free(env: *mut ErlNifEnv, argc: c_int, argv: *const ErlNifTerm) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { nif_args(argv, argc) };
     let mut id = 0i64;
     if argc != 1 || unsafe { enif_get_long(env, args[0], &mut id) } == 0 || id < 0 {
         return make_atom(env, "error");

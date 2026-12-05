@@ -91,6 +91,14 @@ pub struct WorkStealingDeque<T: Copy> {
     buffer: [UnsafeCell<MaybeUninit<T>>; DEQUE_CAP],
 }
 
+// SAFETY: Sync is sound only under the Chase-Lev role contract: exactly ONE
+// owner thread calls `push`/`pop`; any number of thieves call `steal`. Cursors
+// are atomics; slots are plain cells whose hand-off is ordered by the
+// Release store of `bottom` (push) and the Acquire loads / SeqCst turnstile
+// in `steal`/`pop`. A thief may read a slot the owner is concurrently
+// overwriting only when the subsequent CAS on `top` then fails and the value
+// is discarded; `T: Copy` (no drop, any bit pattern read is discarded
+// unseen) is what keeps that benign. Two owners is a data race (UB).
 unsafe impl<T: Copy + Send> Sync for WorkStealingDeque<T> {}
 
 impl<T: Copy> Default for WorkStealingDeque<T> {
@@ -116,6 +124,11 @@ impl<T: Copy> WorkStealingDeque<T> {
     }
 
     /// Owner pushes locally: single-threaded fast path
+    ///
+    /// # Contract
+    ///
+    /// Owner-only: `push` and `pop` must be called from one thread at a time
+    /// (the owner). Thieves use only `steal`. Violating this is a data race.
     #[inline(always)]
     pub fn push(&self, item: T) -> bool {
         let b = self.bottom.load(Ordering::Relaxed);
@@ -125,6 +138,8 @@ impl<T: Copy> WorkStealingDeque<T> {
             return false; // Full
         }
 
+        // SAFETY: index masked in-bounds; the fullness check guarantees the
+        // slot is outside [top, bottom), and the owner is the only writer.
         unsafe {
             (*self.buffer[(b & MASK) as usize].get()).write(item);
         }
@@ -133,6 +148,10 @@ impl<T: Copy> WorkStealingDeque<T> {
     }
 
     /// Owner pops locally: single-threaded fast path
+    ///
+    /// # Contract
+    ///
+    /// Owner-only, same thread as `push` (see [`WorkStealingDeque::push`]).
     #[inline(always)]
     pub fn pop(&self) -> Option<T> {
         let b = self.bottom.load(Ordering::Relaxed).wrapping_sub(1);
@@ -142,6 +161,10 @@ impl<T: Copy> WorkStealingDeque<T> {
         let t = self.top.load(Ordering::Relaxed);
         if t <= b {
             // Straight-line extraction: slot index masked without modulo
+            // SAFETY: t <= b and b was decremented from a pushed bottom, so
+            // slot b was written by the owner (this thread); `T: Copy`. On the
+            // t == b race the CAS below decides ownership and the copy is
+            // discarded if a thief won.
             let item = unsafe { (*self.buffer[(b & MASK) as usize].get()).assume_init() };
             if t == b {
                 // Contention resolution turnstile against a concurrent
@@ -178,6 +201,11 @@ impl<T: Copy> WorkStealingDeque<T> {
     /// turnstile cannot claim a slot; the capability boundary is typed via
     /// [`WorkStealingDeque::SUPPORTS_STEAL`] and this returns `None` — never
     /// a claim without CAS.
+    ///
+    /// # Contract
+    ///
+    /// May be called from any number of threads concurrently with the single
+    /// owner's `push`/`pop`.
     #[inline(always)]
     pub fn steal(&self) -> Option<T> {
         #[cfg(not(any(target_has_atomic = "64", target_has_atomic = "32")))]
@@ -192,6 +220,12 @@ impl<T: Copy> WorkStealingDeque<T> {
             let b = self.bottom.load(Ordering::Acquire);
 
             if t < b {
+                // SAFETY: t < b, so slot t was published by the owner's
+                // Release store of `bottom`. The owner may overwrite it
+                // concurrently (wrap-around); the CAS on `top` below fails in
+                // that case and `item` is discarded unseen. `T: Copy`.
+                // Recorded: this read is not atomic, so under the Rust memory
+                // model it is a formally racy read on that discarded path.
                 let item = unsafe { (*self.buffer[(t & MASK) as usize].get()).assume_init() };
                 if self
                     .top

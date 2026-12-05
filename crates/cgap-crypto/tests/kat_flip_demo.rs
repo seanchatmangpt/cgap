@@ -453,14 +453,14 @@ fn run_all() -> Report {
     );
 
     // ---- Build the flip cases.
-type FlipCase<'a> = (
-    &'static str,
-    String,
-    Vec<(&'static str, String)>,
-    &'static str,
-    &'a str,
-    bool,
-);
+    type FlipCase<'a> = (
+        &'static str,
+        String,
+        Vec<(&'static str, String)>,
+        &'static str,
+        &'a str,
+        bool,
+    );
     let mut cases: Vec<FlipCase<'_>> = Vec::new();
     for word in 0..4usize {
         for bit in 0..32u32 {

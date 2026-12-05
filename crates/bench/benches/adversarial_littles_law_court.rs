@@ -171,22 +171,23 @@ fn regime3_destructive_saturation_refusal(b: Bencher) {
     }
 
     const SATURATION_PROBES: u64 = 10_000;
-    b.counter(ItemsCount::new(SATURATION_PROBES)).bench_local(|| {
-        let mut pushed_ok = 0u64;
-        let mut refusals = 0u64;
-        for i in 0..SATURATION_PROBES {
-            if ring.try_push(black_box(i)).is_err() {
-                refusals += 1;
-            } else {
-                pushed_ok += 1;
+    b.counter(ItemsCount::new(SATURATION_PROBES))
+        .bench_local(|| {
+            let mut pushed_ok = 0u64;
+            let mut refusals = 0u64;
+            for i in 0..SATURATION_PROBES {
+                if ring.try_push(black_box(i)).is_err() {
+                    refusals += 1;
+                } else {
+                    pushed_ok += 1;
+                }
             }
-        }
-        // Conservation identity (arcus E10 parity): injected = admitted + refused.
-        assert_eq!(
-            pushed_ok + refusals,
-            SATURATION_PROBES,
-            "regime3 conservation violated: pushed_ok={pushed_ok} refusals={refusals}"
-        );
-        black_box((pushed_ok, refusals));
-    });
+            // Conservation identity (arcus E10 parity): injected = admitted + refused.
+            assert_eq!(
+                pushed_ok + refusals,
+                SATURATION_PROBES,
+                "regime3 conservation violated: pushed_ok={pushed_ok} refusals={refusals}"
+            );
+            black_box((pushed_ok, refusals));
+        });
 }

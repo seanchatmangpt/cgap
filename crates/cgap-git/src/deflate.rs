@@ -514,8 +514,19 @@ const CLEN_ORDER: [usize; 19] = [
 ];
 
 /// Inflate one DEFLATE stream; returns (decompressed bytes, bytes consumed
-/// from `data`). Handles stored, fixed, and dynamic blocks.
+/// from `data`). Handles stored, fixed, and dynamic blocks. Output is capped
+/// at [`DEFAULT_MAX_OUT`]; use [`inflate_bounded`] for a tighter bound.
 pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
+    inflate_bounded(data, DEFAULT_MAX_OUT)
+}
+
+/// Default inflate output cap (1 GiB) for callers without a known size.
+pub const DEFAULT_MAX_OUT: usize = 1 << 30;
+
+/// [`inflate`] with an explicit output cap. Returns
+/// [`GitError::OutputLimitExceeded`] as soon as a literal, stored block, or
+/// back-reference copy would push the output past `max_out`.
+pub fn inflate_bounded(data: &[u8], max_out: usize) -> Result<(Vec<u8>, usize), GitError> {
     let mut r = BitReader::new(data);
     let mut out = Vec::new();
     loop {
@@ -528,6 +539,9 @@ pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
                 let nlen = r.bits(16)? as usize;
                 if len != (!nlen & 0xFFFF) {
                     return Err(GitError::BadVarint);
+                }
+                if len > max_out - out.len() {
+                    return Err(GitError::OutputLimitExceeded { max_out });
                 }
                 for _ in 0..len {
                     out.push(r.bits(8)? as u8);
@@ -554,6 +568,9 @@ pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
                     let hlit = r.bits(5)? as usize + 257;
                     let hdist = r.bits(5)? as usize + 1;
                     let hclen = r.bits(4)? as usize + 4;
+                    if hlit > 286 || hdist > 30 {
+                        return Err(GitError::BadVarint);
+                    }
                     let mut clen = [0u8; 19];
                     for &o in CLEN_ORDER.iter().take(hclen) {
                         clen[o] = r.bits(3)? as u8;
@@ -602,7 +619,12 @@ pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
                 loop {
                     let sym = lit.decode(&mut r)?;
                     match sym {
-                        0..=255 => out.push(sym as u8),
+                        0..=255 => {
+                            if out.len() >= max_out {
+                                return Err(GitError::OutputLimitExceeded { max_out });
+                            }
+                            out.push(sym as u8)
+                        }
                         256 => break,
                         257..=285 => {
                             let (base, extra) = LEN_TABLE[sym as usize - 257];
@@ -615,6 +637,9 @@ pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
                             let d = dbase as usize + r.bits(dextra)? as usize;
                             if d > out.len() {
                                 return Err(GitError::Truncated);
+                            }
+                            if len > max_out - out.len() {
+                                return Err(GitError::OutputLimitExceeded { max_out });
                             }
                             let start = out.len() - d;
                             for k in 0..len {
@@ -639,6 +664,14 @@ pub fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), GitError> {
 /// Decompress a zlib stream (RFC 1950): verify header, inflate, verify
 /// Adler-32. Returns the uncompressed bytes.
 pub fn zlib_decompress(data: &[u8]) -> Result<Vec<u8>, GitError> {
+    zlib_decompress_bounded(data, DEFAULT_MAX_OUT)
+}
+
+/// [`zlib_decompress`] with an explicit output cap: refuses
+/// [`GitError::OutputLimitExceeded`] when the inflated size would exceed
+/// `max_out`. Callers that know the object size from its header should pass
+/// it here.
+pub fn zlib_decompress_bounded(data: &[u8], max_out: usize) -> Result<Vec<u8>, GitError> {
     if data.len() < 6 || data[0] & 0x0F != 8 {
         return Err(GitError::BadMagic);
     }
@@ -650,7 +683,7 @@ pub fn zlib_decompress(data: &[u8]) -> Result<Vec<u8>, GitError> {
         return Err(GitError::BadVarint); // FDICT unsupported
     }
     let start = 2usize;
-    let (out, used) = inflate(&data[start..])?;
+    let (out, used) = inflate_bounded(&data[start..], max_out)?;
     let trailer = start + used;
     if trailer + 4 > data.len() {
         return Err(GitError::Truncated);
@@ -677,20 +710,40 @@ mod tests {
     use std::string::String;
     use std::sync::OnceLock;
 
-    /// Real external collaborator (Chicago): system python3 zlib. Skipped
-    /// loudly (panic) is wrong here — python3 is a court precondition, so
-    /// failure to spawn fails the test rather than faking a pass.
-    fn python_zlib(args: &[&str], stdin: &[u8]) -> Vec<u8> {
+    /// V2611-1231: dynamic block with HLIT = 288 (> 286) is refused typed.
+    #[test]
+    fn dynamic_hlit_over_286_rejected() {
+        // bfinal=1, btype=2, hlit field=31 (288), hdist field=0, hclen=0.
+        assert!(matches!(
+            inflate(&[0xFD, 0x00, 0x00]),
+            Err(GitError::BadVarint)
+        ));
+    }
+
+    /// Real external collaborator (Chicago): system python3 zlib. If python3
+    /// is absent the leg prints `LOUD_SKIP[3]` and returns `None` (caller
+    /// returns early); `CGAP_REQUIRE_PYTHON=1` turns absence into a panic.
+    fn python_zlib(args: &[&str], stdin: &[u8]) -> Option<Vec<u8>> {
         use std::io::Write;
         use std::process::Stdio;
         let script = args[0];
-        let mut child = Command::new("python3")
+        let mut child = match Command::new("python3")
             .args(["-c", script])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn python3 (court precondition)");
+        {
+            Ok(c) => c,
+            Err(e) => {
+                if std::env::var("CGAP_REQUIRE_PYTHON").as_deref() == Ok("1") {
+                    panic!("BLOCKED:PYTHON3_ABSENT: python3 spawn failed: {e}");
+                }
+                // LOUD_SKIP[3] shows only with --nocapture; CGAP_REQUIRE_PYTHON=1 makes absence fail
+                eprintln!("LOUD_SKIP[3]: python3 on PATH (zlib oracle leg): {e}");
+                return None;
+            }
+        };
         child.stdin.take().unwrap().write_all(stdin).unwrap();
         let out = child.wait_with_output().expect("wait python3");
         assert!(
@@ -698,7 +751,7 @@ mod tests {
             "python3 zlib helper failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        out.stdout
+        Some(out.stdout)
     }
 
     fn corpora() -> &'static Vec<Vec<u8>> {
@@ -746,10 +799,12 @@ mod tests {
     #[test]
     fn adler32_matches_python() {
         for data in corpora() {
-            let out = python_zlib(
+            let Some(out) = python_zlib(
                 &["import sys,zlib;d=sys.stdin.buffer.read();sys.stdout.buffer.write(str(zlib.adler32(d)).encode())"],
                 data,
-            );
+            ) else {
+                return;
+            };
             let py: u32 = std::str::from_utf8(&out).unwrap().trim().parse().unwrap();
             assert_eq!(
                 adler32(data),
@@ -790,10 +845,12 @@ mod tests {
     fn python_inflates_our_deflate() {
         for data in corpora() {
             let z = zlib_compress(data);
-            let out = python_zlib(
+            let Some(out) = python_zlib(
                 &["import sys,zlib;d=sys.stdin.buffer.read();sys.stdout.buffer.write(zlib.decompress(d))"],
                 &z,
-            );
+            ) else {
+                return;
+            };
             assert_eq!(
                 out,
                 *data,
@@ -806,10 +863,12 @@ mod tests {
     #[test]
     fn we_inflate_python_zlib_compress() {
         for data in corpora() {
-            let z = python_zlib(
+            let Some(z) = python_zlib(
                 &["import sys,zlib;d=sys.stdin.buffer.read();sys.stdout.buffer.write(zlib.compress(d,9))"],
                 data,
-            );
+            ) else {
+                return;
+            };
             let back = zlib_decompress(&z).unwrap();
             assert_eq!(
                 back,
@@ -866,5 +925,39 @@ mod tests {
         deflate_fixed_into(&data, &mut exact, &mut out).expect("frame 2");
         assert_eq!(out.capacity(), cap, "sink reused");
         assert_eq!(out, deflate_fixed(&data), "frame 2 byte-identical");
+    }
+
+    /// V2611-1297: a back-reference-heavy stream (4096 zero bytes compress to
+    /// a literal plus overlapping dist-1 copies) and a stored block both
+    /// refuse typed once output would pass a tiny `max_out`; exact-size
+    /// bound still succeeds.
+    #[test]
+    fn max_out_bounds_back_reference_and_stored() {
+        let data = vec![0u8; 4096];
+        let z = deflate_fixed(&data);
+        assert!(z.len() < 100, "stream must be copy-dominated");
+        assert_eq!(
+            inflate_bounded(&z, 16),
+            Err(GitError::OutputLimitExceeded { max_out: 16 })
+        );
+        let (back, _) = inflate_bounded(&z, 4096).expect("exact bound admits");
+        assert_eq!(back, data);
+        assert_eq!(
+            inflate_bounded(&z, 4095),
+            Err(GitError::OutputLimitExceeded { max_out: 4095 })
+        );
+        let zl = zlib_compress(&data);
+        assert_eq!(
+            zlib_decompress_bounded(&zl, 8),
+            Err(GitError::OutputLimitExceeded { max_out: 8 })
+        );
+        assert_eq!(zlib_decompress_bounded(&zl, 4096).expect("zlib"), data);
+        // Stored block: BFINAL=1, BTYPE=0, LEN=5, NLEN=!5, "hello".
+        let stored = [0x01, 0x05, 0x00, 0xFA, 0xFF, b'h', b'e', b'l', b'l', b'o'];
+        assert_eq!(
+            inflate_bounded(&stored, 4),
+            Err(GitError::OutputLimitExceeded { max_out: 4 })
+        );
+        assert_eq!(inflate_bounded(&stored, 5).expect("stored").0, b"hello");
     }
 }

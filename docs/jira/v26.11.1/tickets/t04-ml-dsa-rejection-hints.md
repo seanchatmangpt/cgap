@@ -35,6 +35,13 @@ with every dispatch-prompt guess corrected inline where the arithmetic contradic
 | sk bytes | 2560 | 4032 | 4896 | derived below |
 | sig bytes | 2420 | 3309 | 4627 | derived below |
 
+Implementation standing (as of 2026-12-03): the ML-DSA-87 column above is a parameter
+derivation only. `crates/cgap-crypto/src/mldsa87.rs` does not exist; the only ML-DSA
+kernel in `cgap-crypto` is `src/mldsa.rs` (ML-DSA-65). No ML-DSA-87 implementation and
+no ML-DSA-87 KAT exist in the repo (the ML-DSA-65 KATs are in
+`tests/mldsa65_kat_courts.rs`). `no_std` and `forbid(unsafe_code)` are crate-level
+attributes in `src/lib.rs` and apply to whatever modules the crate contains.
+
 Corrections to the dispatch prompt, with receipts:
 
 1. **Lambda is 128/192/256, not "112/192/192".** The 112 guess is the AES-128-class

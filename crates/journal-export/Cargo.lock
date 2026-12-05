@@ -4,15 +4,15 @@ version = 4
 
 [[package]]
 name = "cgap-arrow"
-version = "26.11.5"
+version = "26.11.17"
 
 [[package]]
 name = "cgap-parquet"
-version = "26.11.5"
+version = "26.11.17"
 
 [[package]]
 name = "journal-export"
-version = "26.11.5"
+version = "26.11.17"
 dependencies = [
  "cgap-arrow",
  "cgap-parquet",

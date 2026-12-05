@@ -144,14 +144,34 @@ impl fmt::Display for TreeSynthError {
 impl std::error::Error for TreeSynthError {}
 
 /// Encode `path = <dir><s>-<p>-<o>` into fixed stack scratch.
-/// Returns the filled prefix length (always <= 64).
-pub fn encode_path(ns: Namespace, c: Coord, buf: &mut [u8; 64]) -> usize {
+/// Returns the filled prefix length (always <= 72 <= [`PATH_BUF`]).
+/// Worst case: `/receipts/` (10) + 3 x 20 digits + 2 dashes = 72 bytes.
+/// Infallible by bound; on the (unreachable) overflow returns 0.
+pub fn encode_path(ns: Namespace, c: Coord, buf: &mut [u8; PATH_BUF]) -> usize {
+    try_encode_path(ns, c, buf).unwrap_or(0)
+}
+
+/// Path scratch width: strictly larger than the 72-byte worst case.
+pub const PATH_BUF: usize = 96;
+
+/// Checked-write form of [`encode_path`]: typed error instead of an index panic.
+pub fn try_encode_path(
+    ns: Namespace,
+    c: Coord,
+    buf: &mut [u8; PATH_BUF],
+) -> Result<usize, TreeSynthError> {
     let dir = ns.dir();
-    buf[..dir.len()].copy_from_slice(dir);
+    let overflow = TreeSynthError::BufferOverflow {
+        needed: PATH_BUF + 1,
+        capacity: PATH_BUF,
+    };
+    buf.get_mut(..dir.len())
+        .ok_or(overflow.clone())?
+        .copy_from_slice(dir);
     let mut n = dir.len();
     for v in [c.s, c.p, c.o] {
         if n > dir.len() {
-            buf[n] = b'-';
+            *buf.get_mut(n).ok_or(overflow.clone())? = b'-';
             n += 1;
         }
         // u64 decimal is at most 20 digits.
@@ -168,11 +188,11 @@ pub fn encode_path(ns: Namespace, c: Coord, buf: &mut [u8; 64]) -> usize {
             m += 1;
         }
         for i in 0..m {
-            buf[n + i] = tmp[m - 1 - i];
+            *buf.get_mut(n + i).ok_or(overflow.clone())? = tmp[m - 1 - i];
         }
         n += m;
     }
-    n
+    Ok(n)
 }
 
 /// Lowercase hex of a 32-byte digest (64 ASCII chars, no heap).
@@ -195,8 +215,8 @@ fn digest_input(c: Coord) -> [u8; 24] {
 
 /// Path-only byte comparison via fixed stack scratch (canonical comparator).
 fn path_cmp(a: (Namespace, Coord), b: (Namespace, Coord)) -> core::cmp::Ordering {
-    let mut ba = [0u8; 64];
-    let mut bb = [0u8; 64];
+    let mut ba = [0u8; PATH_BUF];
+    let mut bb = [0u8; PATH_BUF];
     let na = encode_path(a.0, a.1, &mut ba);
     let nb = encode_path(b.0, b.1, &mut bb);
     ba[..na].cmp(&bb[..nb])
@@ -236,15 +256,16 @@ where
         let digest = hasher(&digest_input(c));
         let mut hex = [0u8; 64];
         hex32(&digest, &mut hex);
-        let mut path = [0u8; 64];
-        let np = encode_path(ns, c, &mut path);
+        let mut path = [0u8; PATH_BUF];
+        let np = try_encode_path(ns, c, &mut path)?;
         let need = 12 + 64 + 1 + np + 1;
-        if off + need > out.len() {
-            return Err(TreeSynthError::BufferOverflow {
-                needed: off + need,
+        let end = off.checked_add(need).filter(|e| *e <= out.len()).ok_or(
+            TreeSynthError::BufferOverflow {
+                needed: off.saturating_add(need),
                 capacity: out.len(),
-            });
-        }
+            },
+        )?;
+        debug_assert!(end == off + need);
         out[off..off + 12].copy_from_slice(b"100644 blob ");
         out[off + 12..off + 76].copy_from_slice(&hex);
         out[off + 76] = b'\t';
@@ -262,8 +283,14 @@ pub fn frame_len(coords: &[(Namespace, Coord)]) -> Result<usize, TreeSynthError>
     }
     let mut total = 0usize;
     for &(ns, c) in coords {
-        let mut path = [0u8; 64];
-        total += 12 + 64 + 1 + encode_path(ns, c, &mut path) + 1;
+        let mut path = [0u8; PATH_BUF];
+        let need = 12 + 64 + 1 + try_encode_path(ns, c, &mut path)? + 1;
+        total = total
+            .checked_add(need)
+            .ok_or(TreeSynthError::BufferOverflow {
+                needed: usize::MAX,
+                capacity: usize::MAX,
+            })?;
     }
     Ok(total)
 }

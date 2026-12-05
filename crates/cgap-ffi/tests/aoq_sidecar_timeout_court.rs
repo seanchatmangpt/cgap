@@ -343,9 +343,7 @@ fn sha256(data: &str) -> String {
                     .map(str::to_string)
                     .unwrap_or_default())
             } else {
-                Err(std::io::Error::other(
-                    "shasum failed",
-                ))
+                Err(std::io::Error::other("shasum failed"))
             }
         })
         .expect("shasum -a 256 on PATH");

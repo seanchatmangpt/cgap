@@ -187,7 +187,7 @@ fn encode(r: Option<(u32, u64)>, out: &mut Vec<u8>) {
 }
 
 #[test]
-#[ignore]
+#[ignore = "release-only stress; run with --ignored in release"]
 fn ladder_result_constancy_under_cpu_noise() {
     // ZP-18 timing fence: the sweep wall-time table is a release-profile
     // measurement; under dev the court loud-SKIPs (the RESULT-constancy
@@ -195,8 +195,10 @@ fn ladder_result_constancy_under_cpu_noise() {
     // 30-sweep CPU-saturation window on debug code is not a lawful
     // measurement).
     if let Err(v) = cgap_aoq::profile_guard::assert_release() {
-        eprintln!("LOUD-SKIP ladder_result_constancy_under_cpu_noise: {v}");
-        return;
+        panic!(
+            "PROFILE_GUARD_REFUSED ladder_result_constancy_under_cpu_noise: {v} \
+             (explicitly requested via --ignored; rerun with --release)"
+        );
     }
     println!(
         "\n=== ladder timing-stress court: {} sweeps x {} lookups, {}-object idx ===",

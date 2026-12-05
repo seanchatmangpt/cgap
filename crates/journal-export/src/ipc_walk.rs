@@ -22,6 +22,14 @@ use cgap_arrow::ipc::{self, IpcError};
 /// sink, not in the BEAM mount.
 pub const COLUMN_NAME: &str = "v";
 
+/// Body byte length implied by a carried row count (`rows * 4`), or
+/// `None` when the product does not fit `usize` (forged carrier such as
+/// 2^62+k). Callers map `None` to [`ExportError::BodyLayout`].
+#[must_use]
+pub fn expected_body_len(rows: u64) -> Option<usize> {
+    usize::try_from(rows).ok()?.checked_mul(4)
+}
+
 /// Walk one window: cgap's full framing + blake3 tamper tier, then the
 /// era's rows carrier (absent/unparseable => typed refusal, never a
 /// guess).
@@ -38,7 +46,7 @@ pub fn walk_verified(buf: &[u8]) -> Result<Window, ExportError> {
             let mut meta_out = vec![0u8; buf.len()];
             let (_, meta) = ipc::read_with_meta(buf, None, &mut meta_out)
                 .map_err(ExportError::Ipc)?;
-            if body.len() != rows as usize * 4 {
+            if expected_body_len(rows) != Some(body.len()) {
                 return Err(ExportError::BodyLayout {
                     body_len: n as u32,
                     rows,
@@ -58,7 +66,7 @@ pub fn walk_verified(buf: &[u8]) -> Result<Window, ExportError> {
                 .map_err(ExportError::Ipc)?;
             body.truncate(r.body_len);
             let rows = r.rows.ok_or(ExportError::RowsCarrierMissing)?;
-            if body.len() != rows as usize * 4 {
+            if expected_body_len(rows) != Some(body.len()) {
                 return Err(ExportError::BodyLayout {
                     body_len: r.body_len as u32,
                     rows,

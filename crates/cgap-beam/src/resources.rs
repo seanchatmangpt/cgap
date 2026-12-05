@@ -339,7 +339,7 @@ pub(crate) extern "C" fn cgap_envelope_new(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     let mut id = 0i64;
     if argc != 1 || unsafe { enif_get_long(env, args[0], &mut id) } == 0 || id < 0 {
         return make_atom(env, "error");
@@ -385,7 +385,7 @@ pub(crate) extern "C" fn cgap_envelope_len(
     argc: c_int,
     argv: *const ErlNifTerm,
 ) -> ErlNifTerm {
-    let args = unsafe { std::slice::from_raw_parts(argv, argc.max(0) as usize) };
+    let args = unsafe { crate::nif_args(argv, argc) };
     if argc != 1 {
         return make_atom(env, "error");
     }

@@ -238,11 +238,7 @@ fn golden_fixture_court() {
                 f[6],
             ),
             "seg" => golden_seg(f[1], f[2].parse::<u32>().unwrap(), &hex_bytes(f[3])),
-            "segbad64" => golden_segbad64(
-                f[1],
-                f[2].parse::<u32>().unwrap(),
-                &hex_bytes(f[3]),
-            ),
+            "segbad64" => golden_segbad64(f[1], f[2].parse::<u32>().unwrap(), &hex_bytes(f[3])),
             other => panic!("unknown case kind {other}"),
         }
     }

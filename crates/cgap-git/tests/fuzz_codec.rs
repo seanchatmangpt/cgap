@@ -199,6 +199,7 @@ fn git_bucket(e: &GitError) -> &'static str {
         GitError::SizeOverflow => "SizeOverflow",
         GitError::OffsetTooLarge => "OffsetTooLarge",
         GitError::UnsupportedDeltaEncoding => "UnsupportedDeltaEncoding",
+        GitError::OutputLimitExceeded { .. } => "OutputLimitExceeded",
     }
 }
 

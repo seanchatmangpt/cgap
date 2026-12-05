@@ -6,12 +6,8 @@
 //! verify gate in `Ocel2Projector::project` makes `tamper_refusal`
 //! FAIL (projection accepts corrupted input) — see the lane receipt.
 use cgap_blake3::hash;
-use cgap_ocel2::{
-    FileIdentity, LeaseWitness, Ocel2Projector, Ocel2Refusal,
-};
-use cgap_p28::attestation::{
-    P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC,
-};
+use cgap_ocel2::{FileIdentity, LeaseWitness, Ocel2Projector, Ocel2Refusal};
+use cgap_p28::attestation::{P28LicenseAttestation, ATTESTATION_VERSION, FLAG_ROOT, LICENSE_MAGIC};
 use cgap_parquet::footer::SealedBlock;
 use cgap_parquet::mmap_writer::{SlabView, StaticPageBuffer};
 
@@ -40,16 +36,24 @@ fn fixture(
         let buf: &'static mut StaticPageBuffer<65_536> =
             Box::leak(Box::new(StaticPageBuffer::<65_536>::new()));
         let lane_data: [u32; 4] = [
-            i as u32, ((i + 1) % 256) as u32, ((i + 2) % 256) as u32,
+            i as u32,
+            ((i + 1) % 256) as u32,
+            ((i + 2) % 256) as u32,
             ((i + 3) % 256) as u32,
         ];
         let mut writer = buf.writer();
         writer
-            .write_slab(&SlabView { lanes: &[&lane_data[..]], rows: 4, bits: 8 })
+            .write_slab(&SlabView {
+                lanes: &[&lane_data[..]],
+                rows: 4,
+                bits: 8,
+            })
             .expect("fixture slab writes");
         let sealed: &'static SealedBlock<'static> =
             Box::leak(Box::new(writer.seal(None).expect("fixture seal")));
-        chain.append(sealed, &root_license()).expect("fixture append");
+        chain
+            .append(sealed, &root_license())
+            .expect("fixture append");
         blocks.push(sealed);
     }
     (chain, blocks)
@@ -60,7 +64,10 @@ fn witnesses(n: usize) -> Vec<LeaseWitness> {
         .map(|i| LeaseWitness {
             lease_id: 1000 + i as u64,
             file: if i == 0 {
-                Some(FileIdentity { dev: 0x1000_0002, ino: 42 })
+                Some(FileIdentity {
+                    dev: 0x1000_0002,
+                    ino: 42,
+                })
             } else {
                 None
             },
@@ -80,10 +87,8 @@ fn pristine_projection_baseline() {
     assert_eq!(t.events.row_count(), 3);
     assert_eq!(t.objects.row_count(), 4); // 3 block objects + 1 file object
     assert_eq!(t.e2o.row_count(), 4); // 3 committed_block + 1 witness edge
-    // Ordinal law visible in the events table: 0,1,2 zero-gap.
-    if let Some(cgap_arrow::batch::Column::UInt64(ids)) =
-        t.events.get("event_id")
-    {
+                                      // Ordinal law visible in the events table: 0,1,2 zero-gap.
+    if let Some(cgap_arrow::batch::Column::UInt64(ids)) = t.events.get("event_id") {
         assert_eq!(
             ids.values(),
             &[0u64, 1, 2],
@@ -172,8 +177,8 @@ fn license_tamper_refuses_projection() {
 fn projected_block_digests_match_live_bytes() {
     let (chain, blocks) = fixture(4);
     let ws = witnesses(4);
-    let t = Ocel2Projector::project(&chain, &blocks, &root_license(), &ws)
-        .expect("pristine projects");
+    let t =
+        Ocel2Projector::project(&chain, &blocks, &root_license(), &ws).expect("pristine projects");
     let Some(cgap_arrow::batch::Column::Utf8(dig)) = t.events.get("block_digest") else {
         panic!("block_digest column missing");
     };

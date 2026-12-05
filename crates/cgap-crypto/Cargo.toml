@@ -22,6 +22,9 @@ license-file = "../../LICENSE.md"
 # + chunk/parent/root flags. cgap-blake3 itself exposes NO keyed API (its
 # external-vector test says so loudly); the keyed mode lives here.
 cgap-blake3 = { path = "../cgap-blake3", version = "26.11.5" }
+# R3-02: wipe secret key material on drop. no_std/wasm-friendly (no default
+# features); Cargo.lock already resolves zeroize 1.9.1.
+zeroize = { version = "1", default-features = false }
 
 [features]
 # decaps-only: soft gate (keygen/encaps dead_code-allowed) for the

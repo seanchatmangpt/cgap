@@ -2667,15 +2667,25 @@ mod a19_seal {
         //        receipt round-trips its 229-B wire and a flipped digest
         //        byte flips verify to DigestMismatch. -------------------------
         let admissions = admissions_root(&[&attest_bytes[..]]);
-        let mut lease = Lease::new([7u8; 32], 4, blake3_hash(b"cgap seal lease epoch v1"));
+        let issued_root = blake3_hash(b"cgap seal lease epoch v1");
+        let mut lease = Lease::new([7u8; 32], 4, issued_root);
         let delta = DeltaS::new([0u8; 32], digest, CORPUS_ROWS, admissions);
         let receipt = seal_unsealed(delta, &mut lease);
         assert_eq!(lease.current_tick(), 1, "seal consumes exactly one tick");
-        verify_unsealed(&receipt).expect("sealed receipt must verify");
+        verify_unsealed(&receipt, &issued_root).expect("sealed receipt must verify");
+        let mut wrong_root = issued_root;
+        wrong_root[0] ^= 0x01;
+        assert!(
+            matches!(
+                verify_unsealed(&receipt, &wrong_root),
+                Err(VerifyError::UntrustedRoot)
+            ),
+            "a verifier holding a different epoch root must refuse UntrustedRoot"
+        );
         let receipt_bytes = receipt.to_bytes();
         let round_tripped =
             UnsealedReceipt::from_bytes(&receipt_bytes).expect("receipt wire round trip");
-        verify_unsealed(&round_tripped).expect("round-tripped receipt must verify");
+        verify_unsealed(&round_tripped, &issued_root).expect("round-tripped receipt must verify");
         let flipped = {
             let mut d = digest;
             d[0] ^= 0x01;
@@ -2694,7 +2704,7 @@ mod a19_seal {
             .expect("tampered wire still parses (domain tag intact)");
         assert!(
             matches!(
-                verify_unsealed(&bad_receipt),
+                verify_unsealed(&bad_receipt, &issued_root),
                 Err(VerifyError::DigestMismatch)
             ),
             "one flipped covered byte must flip the receipt verify"
@@ -3296,11 +3306,12 @@ mod a19_seal {
         //       digest binds into a keyed delta under a REAL lease; a flipped
         //       covered byte on the sealed wire flips verify. ----------------
         let admissions = admissions_root(&[&attest_bytes[..]]);
-        let mut lease = Lease::new([7u8; 32], 4, blake3_hash(b"cgap seal lease epoch v1"));
+        let issued_root = blake3_hash(b"cgap seal lease epoch v1");
+        let mut lease = Lease::new([7u8; 32], 4, issued_root);
         let delta = DeltaS::new([0u8; 32], digest, CORPUS_ROWS, admissions);
         let receipt = seal_unsealed(delta, &mut lease);
         assert_eq!(lease.current_tick(), 1, "seal consumes exactly one tick");
-        verify_unsealed(&receipt).expect("sealed receipt must verify");
+        verify_unsealed(&receipt, &issued_root).expect("sealed receipt must verify");
         let receipt_bytes = receipt.to_bytes();
         let mut tampered = receipt_bytes;
         tampered[45] ^= 0x01;
@@ -3308,7 +3319,7 @@ mod a19_seal {
             .expect("tampered wire still parses (domain tag intact)");
         assert!(
             matches!(
-                verify_unsealed(&bad_receipt),
+                verify_unsealed(&bad_receipt, &issued_root),
                 Err(VerifyError::DigestMismatch)
             ),
             "one flipped covered byte must flip the receipt verify"

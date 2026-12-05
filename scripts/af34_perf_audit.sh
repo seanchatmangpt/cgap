@@ -14,9 +14,13 @@
 set -u
 REPO="${AF34_REPO:-/Users/sac/cgap}"
 OUT="${AF34_OUT:-/tmp/af34_perf_audit.out}"
-REPORT=0   # 0 = counters measured, 1 = typed blocker
+REPORT=0   # computed once at the verdict from per-leg flags; 0 = no leg blocked, 1 = typed blocker
 BLOCKER=""
+L1_BLOCKED=0; L2_BLOCKED=0; BENCH_FAILED=0   # latched: a later leg never clears an earlier block
 : > "$OUT"
+TRACE_DIRS=()
+LEG1_MEASURED=0
+trap 'for _d in "${TRACE_DIRS[@]:-}"; do [ -n "$_d" ] && rm -rf "$_d"; done' EXIT
 
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
 
@@ -62,17 +66,23 @@ log ""
 # ---------- leg 1: Linux perf ----------
 if perf_available; then
   log "-- leg 1: perf stat (Linux PMU) --"
+  LEG1_MEASURED=1
   for e in "${BENCHES[@]}"; do
     name="${e%%|*}"; cmd="${e#*|}"
     log "bench: $name"
-    eval "perf stat -e L1-dcache-load-misses,L1-dcache-loads,branch-misses,branch-instructions,instructions,cycles $cmd" 2>&1 \
-      | tee -a "$OUT" | tail -12
+    pout="$(mktemp /tmp/af34_perf.XXXX)"
+    ( cd "$REPO" && eval "perf stat -e L1-dcache-load-misses,L1-dcache-loads,branch-misses,branch-instructions,instructions,cycles $cmd" ) >"$pout" 2>&1
+    prc=$?
+    tee -a "$OUT" <"$pout" | tail -12
+    rm -f "$pout"
+    if [ "$prc" -ne 0 ]; then
+      log "bench $name perf stat FAILED (rc=$prc)"; BENCH_FAILED=1; BLOCKER="${BLOCKER}perf-bench-failed: $name; "
+    fi
   done
-  REPORT=0
 else
-  log "-- leg 1: perf UNAVAILABLE — $(command -v perf >/dev/null 2>&1 && echo 'perf present but no PMU (/sys/devices/cpu/events absent)' || echo 'perf binary absent on macOS host') --"
+  log "-- leg 1: perf UNAVAILABLE — $(command -v perf >/dev/null 2>&1 && echo 'perf present but no PMU (/sys/devices/cpu/events absent)' || echo "perf binary absent on $(uname -s) host") --"
   BLOCKER="perf: $(command -v perf >/dev/null 2>&1 && echo present-no-PMU || echo absent); "
-  REPORT=1
+  L1_BLOCKED=1
 fi
 
 # ---------- leg 2: macOS xctrace CPU Counters ----------
@@ -83,19 +93,26 @@ if [ -n "$CTRACE_BIN" ] && canary "CPU Counters"; then
   for e in "${BENCHES[@]}"; do
     name="${e%%|*}"; cmd="${e#*|}"
     d="$(mktemp -d /tmp/af34_trace.XXXX)"
+    TRACE_DIRS+=("$d")
     log "bench: $name"
     # cargo under xctrace; run name recorded to $d
-    xctrace record --template 'CPU Counters' --time-limit 300s --output "$d/b.trace" \
-      --launch -- ${cmd} >> "$OUT" 2>&1
+    ( cd "$REPO" && xctrace record --template 'CPU Counters' --time-limit 300s --output "$d/b.trace" \
+      --launch -- ${cmd} ) >> "$OUT" 2>&1
+    xrc=$?
+    if [ "$xrc" -ne 0 ]; then
+      log "bench $name xctrace record FAILED (rc=$xrc)"; BENCH_FAILED=1; BLOCKER="${BLOCKER}xctrace-record-failed: $name; "
+    fi
     # counters extracted via xctrace export by the auditor; summary line:
     log "trace: $d/b.trace (export: xctrace export --input $d/b.trace --toc)"
     done
-  REPORT=0
+elif [ -z "$CTRACE_BIN" ] && [ "$(uname -s)" != "Darwin" ]; then
+  log ""
+  log "-- leg 2: xctrace NOT APPLICABLE on $(uname -s) (no xcrun; macOS-only leg) — not a blocker --"
 else
   log ""
   log "-- leg 2: xctrace CPU Counters UNAVAILABLE — canary /usr/bin/true recording FAILS on this host ('Data stream: Fatal logging system error: log archive is corrupt or incomplete'), reproduces for Time Profiler too, inside and outside sandbox --"
   BLOCKER="${BLOCKER}xctrace-CPU-Counters: canary-fails(host-level); "
-  REPORT=1
+  L2_BLOCKED=1
 fi
 
 # ---------- leg 3: colima VM probe (perf in a Linux guest) ----------
@@ -105,7 +122,6 @@ if [ -n "$COLIMA" ] && colima list 2>/dev/null | grep -q "Running"; then
   if [ -n "$PMU" ]; then
     log ""
     log "-- leg 3: colima guest PMU present; run leg-1 commands inside: colima ssh -- <cmd> --"
-    REPORT=0
   else
     log ""
     log "-- leg 3: colima guest has NO PMU (/sys/devices/cpu/events absent, perf_event_paranoid=4) — counters structurally invisible to the guest --"
@@ -125,16 +141,28 @@ for e in "${BENCHES[@]}"; do
   name="${e%%|*}"; cmd="${e#*|}"
   log "bench: $name"
   ( cd "$REPO" && eval "/usr/bin/time -l $cmd" ) >> "$OUT" 2>&1 || {
-    log "bench $name FAILED (rc=$?)"; REPORT=1; }
+    log "bench $name FAILED (rc=$?)"; BENCH_FAILED=1; BLOCKER="${BLOCKER}bench-failed: $name; "; }
 done
 
 # ---------- verdict ----------
 log ""
-if [ "$REPORT" -eq 0 ]; then
+REPORT=0
+if [ "$L1_BLOCKED" -eq 1 ] || [ "$L2_BLOCKED" -eq 1 ] || [ "$BENCH_FAILED" -eq 1 ]; then REPORT=1; fi
+if [ "$REPORT" -eq 0 ] && [ -n "$BLOCKER" ]; then
+  log "VERDICT: PARTIAL-UNMEASURED — a leg was blocked; MEASURED is not claimed."
+  log "BLOCKERS: $BLOCKER"
+  exit 3
+elif [ "$REPORT" -eq 0 ]; then
   log "VERDICT: MEASURED — compare printed ratios against >99.8% L1 / <0.01% misprediction; MEET/UNMET typed per bench from actual counter output (never rounded)."
   exit 0
 else
-  log "VERDICT: UNMEASURED-tool-blocker — hardware counters unavailable on this host; no PMU route (perf absent, xctrace canary fails host-level, colima guest exposes no PMU)."
+  if [ "$BENCH_FAILED" -eq 1 ]; then
+    log "VERDICT: UNMEASURED-bench-failed — at least one leg-4 release bench exited nonzero (see 'bench ... FAILED' lines above)."
+  elif [ "$LEG1_MEASURED" -eq 1 ]; then
+    log "VERDICT: PARTIAL-UNMEASURED — leg 1 (perf stat) ran; leg 2 (macOS xctrace) was blocked. See BLOCKERS."
+  else
+    log "VERDICT: UNMEASURED-tool-blocker — hardware counters unavailable on this host; no PMU route (see BLOCKERS for per-leg cause)."
+  fi
   log "BLOCKERS: $BLOCKER"
   log "The >99.8% L1 locality and <0.01% branch misprediction dossier figures remain TARGET-UNMEASURED."
   exit 3

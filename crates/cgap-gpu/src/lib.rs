@@ -22,12 +22,15 @@ extern "C" {
 
 /// Freestanding wrapper around a zero-copy Metal Unified Memory buffer (`id<MTLBuffer>`).
 #[cfg_attr(docsrs, doc(cfg(target_os = "macos")))]
-pub struct MetalSharedBuffer {
+pub struct MetalSharedBuffer<'a> {
     raw: *mut c_void,
     len: usize,
+    /// Ties the wrapper to the borrowed backing buffer when built via
+    /// `from_buf`/`from_mmu_buf` (`'static` for `from_raw_parts`).
+    _backing: core::marker::PhantomData<&'a ()>,
 }
 
-impl MetalSharedBuffer {
+impl<'a> MetalSharedBuffer<'a> {
     /// Creates a new `MTLBuffer` wrapping existing aligned memory with zero bus copies.
     ///
     /// Returns `None` if Metal device initialization fails, length is 0, or on non-macOS platforms.
@@ -46,7 +49,11 @@ impl MetalSharedBuffer {
             if raw.is_null() {
                 None
             } else {
-                Some(Self { raw, len })
+                Some(Self {
+                    raw,
+                    len,
+                    _backing: core::marker::PhantomData,
+                })
             }
         }
 
@@ -60,13 +67,13 @@ impl MetalSharedBuffer {
 
     /// Wraps an `cgap_arrow::Buf` with zero memory copies.
     #[inline]
-    pub fn from_buf(buf: &cgap_arrow::Buf) -> Option<Self> {
+    pub fn from_buf(buf: &'a cgap_arrow::Buf) -> Option<Self> {
         unsafe { Self::from_raw_parts(buf.as_ptr(), buf.len()) }
     }
 
     /// Wraps an `cgap_arrow::mmu_arena::MmuBuf` with zero memory copies.
     #[inline]
-    pub fn from_mmu_buf(buf: &cgap_arrow::mmu_arena::MmuBuf) -> Option<Self> {
+    pub fn from_mmu_buf(buf: &'a cgap_arrow::mmu_arena::MmuBuf) -> Option<Self> {
         unsafe { Self::from_raw_parts(buf.as_ptr(), buf.len()) }
     }
 
@@ -89,7 +96,7 @@ impl MetalSharedBuffer {
     }
 }
 
-impl Drop for MetalSharedBuffer {
+impl Drop for MetalSharedBuffer<'_> {
     fn drop(&mut self) {
         #[cfg(target_os = "macos")]
         if !self.raw.is_null() {
