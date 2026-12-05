@@ -41,7 +41,10 @@ pub fn format_azure_etag(
     buf: &mut [u8],
 ) -> Result<usize, EtagFmtError> {
     if buf.len() < ETAG_WIRE_LEN {
-        return Err(EtagFmtError::BufferTooSmall { needed: ETAG_WIRE_LEN, got: buf.len() });
+        return Err(EtagFmtError::BufferTooSmall {
+            needed: ETAG_WIRE_LEN,
+            got: buf.len(),
+        });
     }
     let mut canonical = Vec::with_capacity(24);
     // Deterministic canonical byte serialization of the delta (fixture-defined).
@@ -67,10 +70,10 @@ pub fn parse_etag_body(buf: &[u8]) -> Option<[u8; 32]> {
     }
     let hex = &buf[3..67];
     let mut out = [0u8; 32];
-    for i in 0..32 {
-        let hi = (hex[i * 2] as char).to_digit(16)?;
-        let lo = (hex[i * 2 + 1] as char).to_digit(16)?;
-        out[i] = ((hi << 4) | lo) as u8;
+    for (pair, byte) in hex.chunks_exact(2).zip(out.iter_mut()) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        *byte = ((hi << 4) | lo) as u8;
     }
     Some(out)
 }
@@ -83,7 +86,11 @@ fn digest_of(delta: &SampleResourceDelta) -> [u8; 32] {
 
 #[test]
 fn court1_determinism_identical_deltas_byte_identical_etags() {
-    let a = SampleResourceDelta { resource_id: 0xA20C_0FFE_E5A7_E000, revision: 7, payload_tag: [1,2,3,4,5,6,7,8] };
+    let a = SampleResourceDelta {
+        resource_id: 0xA20C_0FFE_E5A7_E000,
+        revision: 7,
+        payload_tag: [1, 2, 3, 4, 5, 6, 7, 8],
+    };
     let b = a;
     let mut ba = [0u8; ETAG_WIRE_LEN];
     let mut bb = [0u8; ETAG_WIRE_LEN];
@@ -91,7 +98,11 @@ fn court1_determinism_identical_deltas_byte_identical_etags() {
     assert_eq!(format_azure_etag(&b, &mut bb), Ok(ETAG_WIRE_LEN));
     assert_eq!(ba, bb, "identical deltas must yield byte-identical etags");
     // Cross-instance too: two distinct delta values with same fields.
-    let c = SampleResourceDelta { resource_id: a.resource_id, revision: a.revision, payload_tag: a.payload_tag };
+    let c = SampleResourceDelta {
+        resource_id: a.resource_id,
+        revision: a.revision,
+        payload_tag: a.payload_tag,
+    };
     let mut bc = [0u8; ETAG_WIRE_LEN];
     format_azure_etag(&c, &mut bc).expect("sized");
     assert_eq!(ba, bc);
@@ -99,7 +110,11 @@ fn court1_determinism_identical_deltas_byte_identical_etags() {
 
 #[test]
 fn court2_one_attribute_mutation_distinct_digest() {
-    let base = SampleResourceDelta { resource_id: 0xBF58_476D_1CE4_E5B9, revision: 1, payload_tag: [0xAA; 8] };
+    let base = SampleResourceDelta {
+        resource_id: 0xBF58_476D_1CE4_E5B9,
+        revision: 1,
+        payload_tag: [0xAA; 8],
+    };
     let mut mutated = base;
     mutated.revision = 2; // single-attribute mutation
     let da = digest_of(&base);
@@ -113,13 +128,33 @@ fn court2_one_attribute_mutation_distinct_digest() {
 
 #[test]
 fn court3_wire_format_shape_and_roundtrip() {
-    let d = SampleResourceDelta { resource_id: 42, revision: 9, payload_tag: *b"posh3tag" };
+    let d = SampleResourceDelta {
+        resource_id: 42,
+        revision: 9,
+        payload_tag: *b"posh3tag",
+    };
     let mut buf = [0u8; ETAG_WIRE_LEN];
     assert_eq!(format_azure_etag(&d, &mut buf), Ok(ETAG_WIRE_LEN));
-    assert_eq!(&buf[0..3], b"W/\"", "must start with W/\"");
-    assert_eq!(buf[67], b'"', "must end with closing quote");
+    assert!(
+        AZURE_ETAG_WIRE_FORM.starts_with("W/\"") && AZURE_ETAG_WIRE_FORM.ends_with('"'),
+        "pinned wire form {AZURE_ETAG_WIRE_FORM} must wrap body in W/\"...\""
+    );
+    let wire_bytes = AZURE_ETAG_WIRE_FORM.as_bytes();
+    assert_eq!(
+        &buf[0..3],
+        &wire_bytes[0..3],
+        "must start with {AZURE_ETAG_WIRE_FORM} prefix"
+    );
+    assert_eq!(
+        buf[67],
+        wire_bytes[wire_bytes.len() - 1],
+        "must end with {AZURE_ETAG_WIRE_FORM} closing quote"
+    );
     for &b in &buf[3..67] {
-        assert!(b.is_ascii_hexdigit() && !b.is_ascii_uppercase(), "lowercase hex body");
+        assert!(
+            b.is_ascii_hexdigit() && !b.is_ascii_uppercase(),
+            "lowercase hex body"
+        );
     }
     let body = parse_etag_body(&buf).expect("round-trip parse");
     let mut rebuf = [0u8; ETAG_WIRE_LEN];
@@ -132,18 +167,28 @@ fn court3_wire_format_shape_and_roundtrip() {
     canon.extend_from_slice(&d.payload_tag);
     assert_eq!(body, hash(&canon));
     // Malformed inputs rejected by the parser.
-    assert!(parse_etag_body(&buf[0..68]).is_none(), "wrong length rejected");
+    assert!(
+        parse_etag_body(&buf[0..68]).is_none(),
+        "wrong length rejected"
+    );
     buf[0] = b'X';
     assert!(parse_etag_body(&buf).is_none(), "wrong prefix rejected");
 }
 
 #[test]
 fn court4a_undersized_buffer_typed_err_flip() {
-    let d = SampleResourceDelta { resource_id: 1, revision: 1, payload_tag: [0; 8] };
+    let d = SampleResourceDelta {
+        resource_id: 1,
+        revision: 1,
+        payload_tag: [0; 8],
+    };
     let mut small = [0u8; ETAG_WIRE_LEN - 1];
     assert_eq!(
         format_azure_etag(&d, &mut small),
-        Err(EtagFmtError::BufferTooSmall { needed: ETAG_WIRE_LEN, got: ETAG_WIRE_LEN - 1 })
+        Err(EtagFmtError::BufferTooSmall {
+            needed: ETAG_WIRE_LEN,
+            got: ETAG_WIRE_LEN - 1
+        })
     );
     let mut tiny = [0u8; 0];
     assert!(format_azure_etag(&d, &mut tiny).is_err());
@@ -151,13 +196,20 @@ fn court4a_undersized_buffer_typed_err_flip() {
 
 #[test]
 fn court4b_stale_cached_etag_mismatch_detected_flip() {
-    let original = SampleResourceDelta { resource_id: 7, revision: 1, payload_tag: *b"v1state!" };
+    let original = SampleResourceDelta {
+        resource_id: 7,
+        revision: 1,
+        payload_tag: *b"v1state!",
+    };
     let mut cached = [0u8; ETAG_WIRE_LEN];
     format_azure_etag(&original, &mut cached).expect("sized");
     let mut changed = original;
     changed.revision = 2;
     let mut fresh = [0u8; ETAG_WIRE_LEN];
     format_azure_etag(&changed, &mut fresh).expect("sized");
-    assert_ne!(cached, fresh, "stale cached etag must NOT match mutated resource");
+    assert_ne!(
+        cached, fresh,
+        "stale cached etag must NOT match mutated resource"
+    );
     assert!(parse_etag_body(&cached) != parse_etag_body(&fresh));
 }

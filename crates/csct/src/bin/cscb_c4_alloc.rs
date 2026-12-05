@@ -24,7 +24,9 @@ mod tracking_alloc;
 use std::alloc::System;
 use std::hint::black_box;
 
-use tracking_alloc::{last_breach, start_hot_path_budget, window_counts, EnclaveTrackingAlloc};
+use tracking_alloc::{
+    last_breach, reset_breach, start_hot_path_budget, window_counts, EnclaveTrackingAlloc,
+};
 
 /// Frozen canonical splitmix64 seed (sandbox law — never vary).
 const SEED: u64 = 0xBF58_476D_1CE4_E5B9;
@@ -108,6 +110,7 @@ fn main() {
         *acc = h;
     };
 
+    reset_breach();
     let _guard = start_hot_path_budget("cscb_c4_ingress", 0, 0);
     for i in 0..FRAMES {
         let frame: &[u8] = &corpus[i % corpus.len()];

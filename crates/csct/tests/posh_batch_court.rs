@@ -74,7 +74,7 @@ impl CourtRng {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
         z = (z ^ (z >> 30)).wrapping_mul(SPLITMIX64_MULT);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_490B_BADD_03);
+        z = (z ^ (z >> 27)).wrapping_mul(0x0094_D049_0BBA_DD03);
         z ^ (z >> 31)
     }
 
@@ -156,11 +156,11 @@ fn timed_run(
             // Data-dependent conditional over fact data (unpredictable
             // parity branch + dependent rotation chain) — the flip load.
             let mut acc = 0u64;
-            for i in 0..FACT_WINDOW {
-                if black_box(s[i] ^ o[i]) & 1 == 0 {
-                    acc = acc.rotate_left(3) ^ s[i];
+            for (i, (&si, &oi)) in s.iter().zip(o.iter()).enumerate().take(FACT_WINDOW) {
+                if black_box(si ^ oi) & 1 == 0 {
+                    acc = acc.rotate_left(3) ^ si;
                 } else {
-                    acc = acc.rotate_right(5) ^ o[i].wrapping_add(i as u64);
+                    acc = acc.rotate_right(5) ^ oi.wrapping_add(i as u64);
                 }
             }
             black_box(acc);

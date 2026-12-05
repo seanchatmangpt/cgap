@@ -7,7 +7,7 @@
 //!   - receipt.rs:38     Debug render of SubjectMissing / LoudSkip / AndonRefusal
 //!   - receipt.rs:69-70  verdict "FAIL" render branch
 //!   - types.rs:63-117   report_digest over multi-stage reports, per-variant
-//!                       exit encoding, stage_index / stage_name sensitivity
+//!     exit encoding, stage_index / stage_name sensitivity
 //!
 //! Every court carries an anti-vacuity twin: the input state is mutated
 //! and the court asserts the observed outcome trips. All coverage flows
@@ -287,8 +287,7 @@ fn digest_multi_stage_deterministic_and_field_sensitive() {
     let base = three_stage_report();
     let a = report_digest(&base);
     assert_eq!(a, report_digest(&base), "digest deterministic across calls");
-    let mut m;
-    m = base.clone();
+    let mut m = base.clone();
     m.stages[1].stage_index = 9;
     assert_ne!(a, report_digest(&m), "digest must move on stage_index flip");
     m = base.clone();

@@ -183,7 +183,7 @@ fn main() {
             checksum ^= c.rotate_left((i as u32) % 64);
         }
         if i % BATCH == BATCH - 1 {
-            batch_ns[i / BATCH] = (batch_start.elapsed().subsec_nanos()) / BATCH as u32;
+            batch_ns[i / BATCH] = batch_start.elapsed().subsec_nanos() / BATCH as u32;
         }
     }
 
