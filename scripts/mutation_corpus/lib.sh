@@ -159,20 +159,18 @@ PYEOF
 mc_with_mutation() {
     local name="$1" court="$2" subject="$3" before_cmd="$4" after_cmd="$5"
     MC_NAME="$name"
-    local baseline before_rc after_rc restore_sha
+    local baseline after_rc restore_sha
     if [ ! -f "$subject" ]; then
         mc_fail BASELINE "subject file not found: $subject"
     fi
     baseline="$(mc_sha "$subject")"
     mc_log SHIM "baseline sha256($subject) = $baseline"
 
-    SHIM_PHASE="BEFORE"
     if ! bash -uc "$before_cmd"; then
         mc_fail BEFORE "before-witness failed on PRISTINE subject — corpus leg broken; refusing to shim ($before_cmd)"
     fi
     mc_log SHIM "BEFORE witness passed (gate green on pristine subject)"
 
-    SHIM_PHASE="SHIM"
     SHIM_BACKUP="$(mktemp "${TMPDIR:-/tmp}/mc.orig.XXXXXX")"
     cp "$subject" "$SHIM_BACKUP"
     if ! apply_mutation "$subject"; then
@@ -185,7 +183,6 @@ mc_with_mutation() {
     fi
     mc_log SHIM "mutation applied to $subject (SHIM-COURT marker present)"
 
-    SHIM_PHASE="AFTER"
     set +e
     bash -uc "$after_cmd"
     after_rc=$?
@@ -199,7 +196,6 @@ mc_with_mutation() {
     fi
     mc_log AFTER "AFTER witness: gate flipped (exit $after_rc, nonzero as required)"
 
-    SHIM_PHASE="RESTORE"
     cp "$SHIM_BACKUP" "$subject"
     restore_sha="$(mc_sha "$subject")"
     rm -f "$SHIM_BACKUP"; SHIM_BACKUP=""

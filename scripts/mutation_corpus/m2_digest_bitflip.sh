@@ -54,6 +54,7 @@ courtB="cgap-blake3/tests/official_vectors.rs (BLAKE3 official-vector pin)"
 cmdB="cargo test -q --manifest-path $MC_CARGO_SANDBOX/Cargo.toml -p cgap-blake3 --test official_vectors"
 
 # ---- leg A: chain pin court (vacuity expected) --------------------------------
+# shellcheck disable=SC2034
 MC_NAME="m2_chain_digest_bitflip"
 bash -uc "$cmdA" || mc_fail BEFORE "chain court not green on pristine sandbox — corpus leg broken"
 baseline="$(mc_sha "$subject")"

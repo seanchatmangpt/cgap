@@ -71,10 +71,12 @@ gate2:
 
 # Gate 3: C Data Interface wire parity. The harness CDLL-loads
 # target/debug/libcgap_ffi.dylib, so the debug cdylib must exist first.
+UV ?= $(shell command -v uv 2>/dev/null || echo "$(HOME)/.local/bin/uv")
+
 gate3:
 	@echo "== gate3: C Data Interface wire parity (pyarrow _import_from_c) =="
 	cargo build -p cgap-ffi
-	/Users/sac/.local/bin/uv run --with pyarrow python3 scripts/gate3_cdata.py
+	$(UV) run --with pyarrow python3 scripts/gate3_cdata.py
 
 gates: gate0 gate1 gate2 gate3
 
