@@ -50,6 +50,7 @@ const CHURN_CYCLES: u32 = 100_000;
 /// Court 1 — churn: 100k write/read cycles in fill→drain waves over a
 /// 1024-slot ring. Integrity per frame: crc32 match + exact payload bytes
 /// + stored ordinal match. Zero corruption tolerated.
+///
 /// Anti-vacuity: flipping any header byte in the segment file makes
 /// read_frame fail (CrcMismatch/BadMagic) — a silent-corruption pass is
 /// impossible because every frame is byte-compared.
@@ -61,7 +62,7 @@ fn churn_100k_fill_drain_integrity() {
     let mut wave: u32 = 0;
     while next < CHURN_CYCLES {
         wave += 1;
-        let wave_len = (CHURN_CAPACITY.min(CHURN_CYCLES - next)) as u32;
+        let wave_len = CHURN_CAPACITY.min(CHURN_CYCLES - next);
         // FILL: one wave's worth of frames.
         for i in 0..wave_len {
             let ord = next + i;

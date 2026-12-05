@@ -402,7 +402,7 @@ fn probe_inner(bytes: Vec<u8>) -> Outcome {
     };
     let declared_rows = pf.row_groups()[0].num_rows;
     let mut resolved = Vec::new();
-    for col in 0..3usize {
+    for (col, &expected_width) in WIDTHS.iter().enumerate() {
         let slice = match pf.column_bytes(0, col) {
             Ok(s) => s,
             Err(err) => return Outcome::ColErr { col, err },
@@ -415,7 +415,7 @@ fn probe_inner(bytes: Vec<u8>) -> Outcome {
                 pf.meta().columns.len()
             ));
         };
-        let want_len = declared_rows as usize * desc.width;
+        let want_len = declared_rows * desc.width;
         if slice.len() != want_len {
             return Outcome::Invariant(format!(
                 "column {col} resolved to {} bytes, want {want_len} (declared_rows * declared_width)",
@@ -424,7 +424,7 @@ fn probe_inner(bytes: Vec<u8>) -> Outcome {
         }
         // Typed-accessor agreement on row 0 — strict when the (possibly
         // mutated) declared schema still matches the fixture corpus.
-        let schema_matches = declared_rows == ROWS && desc.width == WIDTHS[col];
+        let schema_matches = declared_rows == ROWS && desc.width == expected_width;
         match col {
             0 if schema_matches => {
                 let want = u32::from_le_bytes(slice[0..4].try_into().expect("4"));

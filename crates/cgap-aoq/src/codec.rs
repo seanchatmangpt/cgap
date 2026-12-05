@@ -169,10 +169,7 @@ mod tests {
         let mut b = sealed(|_| {});
         b[24] = 0x7F;
         b[30] = 1;
-        assert!(matches!(
-            decode(&b),
-            Err(AoqError::DigestMismatch { .. })
-        ));
+        assert!(matches!(decode(&b), Err(AoqError::DigestMismatch { .. })));
     }
 
     #[test]

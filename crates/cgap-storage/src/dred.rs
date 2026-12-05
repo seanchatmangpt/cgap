@@ -105,10 +105,14 @@ pub fn keep_mask(
 /// Release-checked: an under-provisioned `out` or an overflowing size/
 /// coordinate appends nothing and returns `base` (never a panic).
 pub fn compact_lanes(keep: &[u64], base: u32, out: &mut [u32]) -> u32 {
-    let lanes = match keep.len().checked_mul(64) {
-        Some(l) if u32::try_from(l).is_ok() => l,
-        _ => return base,
-    };
+    if keep
+        .len()
+        .checked_mul(64)
+        .and_then(|l| u32::try_from(l).ok())
+        .is_none()
+    {
+        return base;
+    }
     // Exact need: the highest slot written is base + popcount(keep) (the
     // trailing unset lane overwrites the slot at the running count).
     let mut set_bits: usize = 0;

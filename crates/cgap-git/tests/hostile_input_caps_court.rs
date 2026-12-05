@@ -15,7 +15,7 @@ fn forge_pack(header: &[u8], pad: usize) -> Vec<u8> {
     p.extend_from_slice(&2u32.to_be_bytes());
     p.extend_from_slice(&1u32.to_be_bytes());
     p.extend_from_slice(header);
-    p.extend(core::iter::repeat(0u8).take(pad));
+    p.extend(core::iter::repeat_n(0u8, pad));
     let t = sha1(&p);
     p.extend_from_slice(&t);
     p
@@ -25,7 +25,7 @@ fn forge_pack(header: &[u8], pad: usize) -> Vec<u8> {
 fn eleven_byte_size_varint_is_bad_varint() {
     // blob (type 3), continuation on every byte but the 11th.
     let mut h = vec![0xB0u8];
-    h.extend(core::iter::repeat(0x80u8).take(9));
+    h.extend(core::iter::repeat_n(0x80u8, 9));
     h.push(0x00);
     assert_eq!(h.len(), 11);
     let pack = forge_pack(&h, 8);
@@ -36,7 +36,7 @@ fn eleven_byte_size_varint_is_bad_varint() {
 /// then the byte read at shift 60.
 fn shift60_header(last: u8) -> Vec<u8> {
     let mut h = vec![0xB0u8];
-    h.extend(core::iter::repeat(0x80u8).take(8));
+    h.extend(core::iter::repeat_n(0x80u8, 8));
     h.push(last);
     h
 }

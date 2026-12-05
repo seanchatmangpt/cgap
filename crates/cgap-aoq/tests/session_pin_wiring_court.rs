@@ -53,7 +53,11 @@ impl KemSeam for TestKem {
         Ok((ct, ss))
     }
 
-    fn decapsulate(&self, _dk: &[u8], _ct: &[u8; CT_BYTES]) -> Result<[u8; SS_BYTES], SessionError> {
+    fn decapsulate(
+        &self,
+        _dk: &[u8],
+        _ct: &[u8; CT_BYTES],
+    ) -> Result<[u8; SS_BYTES], SessionError> {
         Err(SessionError::KemRefused { op: 1 })
     }
 

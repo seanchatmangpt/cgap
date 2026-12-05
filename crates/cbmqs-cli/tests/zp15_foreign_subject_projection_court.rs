@@ -22,8 +22,7 @@
 //! rows with `projection_class` on a real subject. Gate: exit 0.
 
 use cgap_aoq::rfc0089_certificate::{
-    certificate_json, hex, issue_with_seal, verify_with, GateVerdict, Overall, SealMismatch,
-    Verdict, VerdictTable,
+    hex, issue_with_seal, verify_with, GateVerdict, Overall, SealMismatch, Verdict, VerdictTable,
 };
 
 const AB14: &str = "/Users/sac/ggen/docs/jira/v26.11.3/receipts/ab-14-chain-scale.md";
@@ -128,7 +127,7 @@ fn oracle_g7_us_per_link(path: &str) -> Result<(f64, String), String> {
 
 fn real_subject_table(run_seq: u64) -> VerdictTable {
     let g7 = match oracle_g7_us_per_link(AB14) {
-        Ok((us, ms_str)) if us <= 25.0 => Verdict::Pass,
+        Ok((us, _)) if us <= 25.0 => Verdict::Pass,
         Ok((us, ms_str)) => Verdict::Fail {
             why: format!(
                 "RFC §6 G7 MEASURED-UNMET: receipted 50k-span cost {ms_str} / 50,000 = \
@@ -381,6 +380,10 @@ fn court_projection_renders_p1_p8_on_real_subject() {
     let p1 = rows.iter().find(|r| r.id == "P1").unwrap();
     assert!(p1.measured.contains("ContractUnsupported"));
     assert!(p1.measured.contains("PROVISIONAL"));
+    assert_eq!(
+        foreign_exchange(ForeignCensusReply::Census { allocs: 1 }),
+        (ExchangeOutcome::Pass, "FULL")
+    );
 
     // Real output: the rendered register on stdout (visible with
     // --nocapture; this IS the falsifier's rendered artifact).
@@ -505,15 +508,9 @@ fn court_oracle_flips_on_mutated_copy() {
         let mut s = real.clone();
         let idx = s.find("50k span").unwrap();
         let start = idx + "50k span".len();
-        let digits: usize = s[start..]
-            .chars()
-            .skip_while(|c| !c.is_ascii_digit() && *c != '.')
-            .take_while(|c| c.is_ascii_digit() || *c == '.')
-            .count();
         let digits_start = s[start..]
             .char_indices()
-            .skip_while(|(_, c)| !c.is_ascii_digit() && *c != '.')
-            .next()
+            .find(|(_, c)| c.is_ascii_digit() || *c == '.')
             .map(|(i, _)| i)
             .unwrap_or(0);
         let byte_start = start + digits_start;

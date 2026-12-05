@@ -331,7 +331,7 @@ fn run_stage(frames: &[[u8; WIRE_BYTES]], stage: Stage) -> Duration {
     for (i, f) in frames.iter().enumerate() {
         black_box(f);
         match stage {
-            Stage::GateOnly => {
+            Stage::Gate => {
                 let d = gate.admit_raw(f, BODY_CAP);
                 if d == Decision::Admit {
                     admitted += 1;
@@ -339,19 +339,19 @@ fn run_stage(frames: &[[u8; WIRE_BYTES]], stage: Stage) -> Duration {
                     refused += 1;
                 }
             }
-            Stage::DecodeOnly => {
+            Stage::Decode => {
                 let h = codec::decode(&f[..64]).expect("bench: lawful header");
                 black_box(h);
             }
-            Stage::SlabOnly => {
+            Stage::Slab => {
                 slab[i % SLOTS] = *f;
                 black_box(&slab[i % SLOTS]);
             }
-            Stage::Blake3HashOnly => {
+            Stage::Blake3Hash => {
                 let d = cgap_blake3::hash(f);
                 black_box(d);
             }
-            Stage::ReceiptOnly => {
+            Stage::Receipt => {
                 // Landed chain append: H(payload) + H(record) = 2 BLAKE3
                 // invocations + record slab write, via the AB-7 API.
                 chain.append(1, &f[64..]).expect("bench: chain append");
@@ -368,11 +368,11 @@ fn run_stage(frames: &[[u8; WIRE_BYTES]], stage: Stage) -> Duration {
 
 #[derive(Debug, Clone, Copy)]
 enum Stage {
-    GateOnly,
-    DecodeOnly,
-    SlabOnly,
-    Blake3HashOnly,
-    ReceiptOnly,
+    Gate,
+    Decode,
+    Slab,
+    Blake3Hash,
+    Receipt,
 }
 
 // ---------------------------------------------------------------------------
@@ -485,7 +485,7 @@ fn report(name: &str, r: &TransitResult, stages: &StageNs, timer_floor_ns: f64) 
 /// Default: 1M frames, composed pass (timer-free) + timer pass + stages.
 /// Cross-test/process allocator contamination guard (AF-43, same class as
 /// macro_p99_torture): the census allocator is process-global; libtest's
-/// >60s progress reporter allocates in-process, and sibling-court setup
+/// \>60s progress reporter allocates in-process, and sibling-court setup
 /// allocations land in the census window. Re-exec this court as its own
 /// process; the parent asserts on the child's real exit status.
 fn census_isolated(child_name: &str) -> bool {
@@ -525,11 +525,11 @@ fn composed_transit_1m() {
     let frames = build_frames(n);
     let s = |st: Stage| run_stage(frames, st).as_secs_f64() * 1e9 / n as f64;
     let stages = StageNs {
-        gate: s(Stage::GateOnly),
-        decode: s(Stage::DecodeOnly),
-        slab: s(Stage::SlabOnly),
-        hash_raw: s(Stage::Blake3HashOnly),
-        receipt_chain: s(Stage::ReceiptOnly),
+        gate: s(Stage::Gate),
+        decode: s(Stage::Decode),
+        slab: s(Stage::Slab),
+        hash_raw: s(Stage::Blake3Hash),
+        receipt_chain: s(Stage::Receipt),
     };
 
     report("composed 1M frames", &r, &stages, timer_floor_ns);
@@ -561,11 +561,11 @@ fn composed_transit_10m() {
     let frames = build_frames(10_000_000);
     let s = |st: Stage| run_stage(frames, st).as_secs_f64() * 1e9 / 10_000_000_f64;
     let stages = StageNs {
-        gate: s(Stage::GateOnly),
-        decode: s(Stage::DecodeOnly),
-        slab: s(Stage::SlabOnly),
-        hash_raw: s(Stage::Blake3HashOnly),
-        receipt_chain: s(Stage::ReceiptOnly),
+        gate: s(Stage::Gate),
+        decode: s(Stage::Decode),
+        slab: s(Stage::Slab),
+        hash_raw: s(Stage::Blake3Hash),
+        receipt_chain: s(Stage::Receipt),
     };
     report("composed 10M frames", &r, &stages, timer_floor_ns);
 }

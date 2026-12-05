@@ -823,8 +823,8 @@ fn run_soak(total_requested: usize) -> f64 {
     total as f64 / dt.as_secs_f64()
 }
 
-/// (designated oversize attempts are counted by lane_loop and summed in
-/// run_soak; no external arithmetic mirror to drift.)
+// (designated oversize attempts are counted by lane_loop and summed in
+// run_soak; no external arithmetic mirror to drift.)
 // ------------------------------------------------ test entry points -
 
 /// Scaled saturation soak (default; dossier 1B scaled to CI-adjacent

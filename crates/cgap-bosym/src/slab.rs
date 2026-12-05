@@ -648,7 +648,7 @@ pub fn parse_archive(bytes: &[u8]) -> Result<Vec<BosymEntry>, BosymError> {
         pos += name_len;
         let sha = &body[pos..pos + SHA16_SIZE];
         pos += SHA16_SIZE;
-        if sha != &sha16(name_bytes) {
+        if sha != sha16(name_bytes) {
             return Err(BosymError::Sha16Mismatch { index });
         }
         let name = match std::str::from_utf8(name_bytes) {
@@ -1577,7 +1577,7 @@ mod ingress_courts {
     fn court_ingress_register_construction() {
         // Fixtures first: the measurement window covers ONLY the calls
         // under test (fixture Vec building allocates by design).
-        let short = vec![MAGIC.as_slice(), &[0u8; 2]].concat();
+        let short = [MAGIC.as_slice(), &[0u8; 2]].concat();
         let long = conforming_frame();
         let before = alloc_delta();
         let reg = ingress_register(&short);

@@ -257,7 +257,7 @@ fn wire_tier_scan_zero_blake3_with_sandbox_kill() {
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     for entry in std::fs::read_dir(&src_dir).expect("read src dir") {
         let p = entry.expect("dir entry").path();
-        if p.extension().map_or(false, |e| e == "rs") {
+        if p.extension().is_some_and(|e| e == "rs") {
             files.push(p);
         }
     }

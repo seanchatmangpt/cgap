@@ -158,14 +158,14 @@ fn digest_hex(bytes: &[u8]) -> String {
 fn decode_hex64(s: &str) -> [u8; 64] {
     assert_eq!(s.len(), 128, "golden hex must be 128 chars");
     let mut out = [0u8; 64];
-    for i in 0..64 {
+    for (i, slot) in out.iter_mut().enumerate() {
         let hi = (s.as_bytes()[2 * i] as char)
             .to_digit(16)
             .expect("hex hi nibble") as u8;
         let lo = (s.as_bytes()[2 * i + 1] as char)
             .to_digit(16)
             .expect("hex lo nibble") as u8;
-        out[i] = (hi << 4) | lo;
+        *slot = (hi << 4) | lo;
     }
     out
 }

@@ -135,8 +135,8 @@ pub fn bridge_kdf(key: &[u8; 32], parts: &[&[u8]]) -> Result<[u8; 32], KdfFault>
     /// payload. Lawful session.rs inputs (EK_BYTES = 1184, CT_BYTES = 1088):
     /// fingerprint = 10 parts, 1216 B (13-B ctx + 19 B of counters +
     /// transcript/pending_ct/send/recv = 32+1088+32+32); transcript_tag =
-    /// 1234 B (ek + ss + epoch + ctx); derive round 2 = 1230 B (ek + round1
-    /// + ctx); confirm_tag = 1170 B (ct_echo + 2x32 + ctx). Payload bound =
+    /// 1234 B (ek + ss + epoch + ctx); derive round 2 = 1230 B (ek + round1 +
+    /// ctx); confirm_tag = 1170 B (ct_echo + 2x32 + ctx). Payload bound =
     /// EK_BYTES + CT_BYTES + 8x32 + 64 = 2592 covers every one with slack.
     const KDF_BUF_MAX: usize = KDF_LABEL.len() + 16 * 8 + (EK_BYTES + CT_BYTES + 8 * 32 + 64);
     let mut buf = [0u8; KDF_BUF_MAX];

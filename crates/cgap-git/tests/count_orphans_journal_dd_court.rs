@@ -6,7 +6,9 @@ use cgap_git::retract::{count_orphans, try_count_orphans, RetractError};
 
 // Fact 0 root (alive), fact 1 derived from 0 (alive), fact 2 derived with
 // no parent edge (orphan).
-fn corpus() -> ([u64; 1], [u64; 1], [u32; 3], Vec<(u32, u32)>) {
+type OrphanCorpus = ([u64; 1], [u64; 1], [u32; 3], Vec<(u32, u32)>);
+
+fn corpus() -> OrphanCorpus {
     ([0b111], [0b110], [0, 0, 0], vec![(0, 1)])
 }
 
