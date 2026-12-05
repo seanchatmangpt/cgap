@@ -32,7 +32,23 @@ fn nif_dylib_path() -> PathBuf {
             }
         }
     }
-    panic!("build the dylib first: cargo build -p cgap-beam");
+    // Not built yet: build it (test profile) with a clean cargo environment.
+    let status = Command::new("cargo")
+        .args(["build", "-p", "cgap-beam"])
+        .current_dir(&manifest_dir)
+        .env_remove("CARGO")
+        .env_remove("CARGO_MANIFEST_DIR")
+        .env_remove("CARGO_PKG_VERSION")
+        .env_remove("CARGO_TARGET_DIR")
+        .status()
+        .expect("spawn cargo build -p cgap-beam");
+    assert!(
+        status.success(),
+        "cargo build -p cgap-beam failed: {status}"
+    );
+    let p = target_root.join("debug").join("libcgap_beam.dylib");
+    assert!(p.exists(), "dylib missing after build: {}", p.display());
+    p
 }
 
 /// Write the escript to a temp file.

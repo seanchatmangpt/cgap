@@ -405,15 +405,16 @@ await_downs([M | Rest], Reason) ->
     after 30000 -> erlang:error({down_timeout, Reason})
     end.
 
-%% Bounded convergence barrier for the dtor counter (no sleeps): the counter
-%% is re-read across synchronous garbage_collect() rounds until the delta is
-%% EXACTLY the dead count. The at-most-once ceiling (delta never exceeds the
-%% dead count) is asserted at EVERY read — a double destruction fails
-%% immediately; a genuine pin (a leak) fails loudly after the bounded rounds.
-%% Witnessed on this OTP: ~1 in ~600 process exits releases its envelope
-%% resources a few scheduler passes after its 'DOWN' is delivered, so a raw
-%% post-DOWN read lags (witnessed 196 of 200 on iteration 6) — the wave-5
-%% GC-lag caveat, surfacing on the exit path itself.
+%% Bounded convergence barrier for the dtor counter: the counter is re-read
+%% across synchronous garbage_collect() + short scheduler-yield (1 ms) rounds
+%% until the delta is EXACTLY the dead count. The at-most-once ceiling (delta
+%% never exceeds the dead count) is asserted at EVERY read — a double
+%% destruction fails immediately; a genuine pin (a leak) fails loudly after the
+%% bounded rounds. Witnessed on this OTP: ~1 in ~600 process exits releases its
+%% envelope resources a few scheduler passes after its 'DOWN' is delivered, so a
+%% raw post-DOWN read lags (witnessed 196 of 200 on iteration 6) — the wave-5
+%% GC-lag caveat, surfacing on the exit path itself; yielding 1 ms per round
+%% lets other schedulers finish deferred resource dtors under CPU load.
 settle_dtor(Before, Expected, Rounds) ->
     {D} = cgap_dtor_stats(),
     Delta = D - Before,
@@ -423,6 +424,7 @@ settle_dtor(Before, Expected, Rounds) ->
         Rounds =:= 0 -> erlang:error({dtor_lag_no_convergence, Expected, Delta});
         true ->
             garbage_collect(),
+            timer:sleep(1),
             settle_dtor(Before, Expected, Rounds - 1)
     end.
 
