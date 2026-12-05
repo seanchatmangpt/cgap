@@ -392,24 +392,24 @@ pub fn semi_join_masks(a: &[u64], b: &[u64], out: &mut [u64]) -> u64 {
 
 /// Two-hop semi-join over two vertically packed columns: range-scan column A,
 /// range-scan column B (group-aligned row domains), AND the masks. Row `r`
-/// survives iff `lo_a <= A[r] <= hi_a` AND `lo_b <= B[r] <= hi_b` — the
-/// multi-hop composition the mask emission is shaped for.
+/// survives iff `range_a.0 <= A[r] <= range_a.1` AND
+/// `range_b.0 <= B[r] <= range_b.1` — the multi-hop composition the mask
+/// emission is shaped for.
 ///
 /// Contract: both columns packed with the SAME `w` and the same logical row
 /// count (their group counts must match, loud assert); `out` receives the
 /// composed mask (see [`semi_join_masks`] for its contract). Returns the
 /// qualifying-row popcount.
-#[allow(clippy::too_many_arguments)] // flat 8-arg scan kernel; call sites pass the two (lo,hi) pairs symmetrically
 pub fn semi_join_two_hop(
     col_a: &[u64],
     col_b: &[u64],
     w: u8,
-    lo_a: u32,
-    hi_a: u32,
-    lo_b: u32,
-    hi_b: u32,
+    range_a: (u32, u32),
+    range_b: (u32, u32),
     out: &mut [u64],
 ) -> u64 {
+    let (lo_a, hi_a) = range_a;
+    let (lo_b, hi_b) = range_b;
     let groups = col_a.len() / w as usize;
     assert!(
         col_b.len() / w as usize == groups,
@@ -788,7 +788,14 @@ mod tests {
         let packed_a = pack_vertical(&col_a, w);
         let packed_b = pack_vertical(&col_b, w);
         let mut got = alloc::vec![0u64; N.div_ceil(64)];
-        let rows = semi_join_two_hop(&packed_a, &packed_b, w, lo_a, hi_a, lo_b, hi_b, &mut got);
+        let rows = semi_join_two_hop(
+            &packed_a,
+            &packed_b,
+            w,
+            (lo_a, hi_a),
+            (lo_b, hi_b),
+            &mut got,
+        );
         let mut expect_rows = 0u64;
         for i in 0..N {
             let ok =
@@ -945,7 +952,7 @@ mod tests {
             semi_join_masks(&masks_a, &masks_b, &mut out);
         });
         let two_hop = time(|| {
-            semi_join_two_hop(&packed_a, &packed_b, w, lo, hi, lo, hi, &mut out);
+            semi_join_two_hop(&packed_a, &packed_b, w, (lo, hi), (lo, hi), &mut out);
         });
         std::println!("rows=4096 w=8 seed=0xBF58476D1CE4E5B9");
         std::println!("single_hop_scan     {single} ns/4096");

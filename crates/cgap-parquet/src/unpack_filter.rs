@@ -313,24 +313,15 @@ mod bench {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn min_of_five(
-        unpack: UnpackFn,
-        fused: FusedFn,
-        src: &[u64],
-        needle: u32,
         out: &mut [u64],
         valid: &mut [u64],
-        use_fused: bool,
+        mut run: impl FnMut(&mut [u64], &mut [u64]),
     ) -> f64 {
         let mut best = f64::INFINITY;
         for _ in 0..ROUNDS {
             let t0 = Instant::now();
-            if use_fused {
-                fused(black_box(src), black_box(needle), out, valid);
-            } else {
-                two_pass(unpack, black_box(src), black_box(needle), out, valid);
-            }
+            run(out, valid);
             best = best.min(t0.elapsed().as_secs_f64());
         }
         // Consume both outputs so the timed stores cannot be elided.
@@ -367,26 +358,14 @@ mod bench {
 
             let fused_gibs = (N * 8) as f64
                 / GIB
-                / min_of_five(
-                    unpack,
-                    fused,
-                    &src,
-                    needle,
-                    &mut out_fused,
-                    &mut valid_fused,
-                    true,
-                );
+                / min_of_five(&mut out_fused, &mut valid_fused, |out, valid| {
+                    fused(black_box(&src), black_box(needle), out, valid);
+                });
             let two_gibs = (N * 8) as f64
                 / GIB
-                / min_of_five(
-                    unpack,
-                    fused,
-                    &src,
-                    needle,
-                    &mut out_two,
-                    &mut valid_two,
-                    false,
-                );
+                / min_of_five(&mut out_two, &mut valid_two, |out, valid| {
+                    two_pass(unpack, black_box(&src), black_box(needle), out, valid);
+                });
             println!(
                 "[bench-unpack-filter] unpack+filter w={w} fused vs two-pass: {fused_gibs:.3} vs {two_gibs:.3} GiB/s logical (n={N}, needle=0x{needle:X}, min-of-{ROUNDS})"
             );

@@ -303,9 +303,7 @@ mod tests {
 
     const SENTINEL: u8 = 0xA5;
 
-    /// Test-only header writer with shape knobs (same real-IDL layout).
-    #[allow(clippy::too_many_arguments)] // one knob per Thrift header field; order mirrors the wire
-    fn header_with(
+    struct HeaderSpec {
         ptype: i32,
         enc: i32,
         compressed: bool,
@@ -314,30 +312,33 @@ mod tests {
         nvals: i32,
         nrows: i32,
         body_len: i32,
-    ) -> Vec<u8> {
+    }
+
+    /// Test-only header writer with shape knobs (same real-IDL layout).
+    fn header_with(spec: HeaderSpec) -> Vec<u8> {
         let mut b = Vec::new();
         let mut prev: i16 = 0;
-        write_i32_field(&mut b, 1, prev, ptype);
+        write_i32_field(&mut b, 1, prev, spec.ptype);
         prev = 1;
-        write_i32_field(&mut b, 2, prev, body_len);
+        write_i32_field(&mut b, 2, prev, spec.body_len);
         prev = 2;
-        write_i32_field(&mut b, 3, prev, body_len);
+        write_i32_field(&mut b, 3, prev, spec.body_len);
         prev = 3;
         write_field_header(&mut b, 8, prev, ctype::STRUCT);
         let mut p: i16 = 0;
-        write_i32_field(&mut b, 1, p, nvals);
+        write_i32_field(&mut b, 1, p, spec.nvals);
         p = 1;
         write_i32_field(&mut b, 2, p, 0);
         p = 2;
-        write_i32_field(&mut b, 3, p, nrows);
+        write_i32_field(&mut b, 3, p, spec.nrows);
         p = 3;
-        write_i32_field(&mut b, 4, p, enc);
+        write_i32_field(&mut b, 4, p, spec.enc);
         p = 4;
-        write_i32_field(&mut b, 5, p, def_len);
+        write_i32_field(&mut b, 5, p, spec.def_len);
         p = 5;
-        write_i32_field(&mut b, 6, p, rep_len);
+        write_i32_field(&mut b, 6, p, spec.rep_len);
         p = 6;
-        write_bool_field(&mut b, 7, p, compressed);
+        write_bool_field(&mut b, 7, p, spec.compressed);
         b.push(ctype::STOP);
         b.push(ctype::STOP);
         b
@@ -473,7 +474,16 @@ mod tests {
         );
 
         // Non-PLAIN encoding at real idl 4 (RLE = 3).
-        let mut header = header_with(3, encoding::RLE, false, 0, 0, 10, 10, 10);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::RLE,
+            compressed: false,
+            def_len: 0,
+            rep_len: 0,
+            nvals: 10,
+            nrows: 10,
+            body_len: 10,
+        });
         header.extend_from_slice(&values);
         assert_eq!(
             aligned_decode(&header, &mut out),
@@ -498,7 +508,16 @@ mod tests {
         let mut out = alloc::vec![0u8; 8];
 
         // is_compressed = true (real idl 7).
-        let mut header = header_with(3, encoding::PLAIN, true, 0, 0, 8, 8, 8);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: true,
+            def_len: 0,
+            rep_len: 0,
+            nvals: 8,
+            nrows: 8,
+            body_len: 8,
+        });
         header.extend_from_slice(&values);
         assert!(matches!(
             aligned_decode(&header, &mut out),
@@ -506,7 +525,16 @@ mod tests {
         ));
 
         // is_compressed ABSENT: parquet.thrift default true -> refuse.
-        let mut header = header_with(3, encoding::PLAIN, false, 0, 0, 8, 8, 8);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: false,
+            def_len: 0,
+            rep_len: 0,
+            nvals: 8,
+            nrows: 8,
+            body_len: 8,
+        });
         header.truncate(header.len() - 3); // drop bool field byte + 2 STOPs
         header.push(ctype::STOP);
         header.push(ctype::STOP);
@@ -517,7 +545,16 @@ mod tests {
         ));
 
         // definition_levels_byte_length != 0 (real idl 5).
-        let mut header = header_with(3, encoding::PLAIN, false, 5, 0, 8, 8, 8);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: false,
+            def_len: 5,
+            rep_len: 0,
+            nvals: 8,
+            nrows: 8,
+            body_len: 8,
+        });
         header.extend_from_slice(&values);
         assert!(matches!(
             aligned_decode(&header, &mut out),
@@ -525,7 +562,16 @@ mod tests {
         ));
 
         // repetition_levels_byte_length != 0 (real idl 6).
-        let mut header = header_with(3, encoding::PLAIN, false, 0, 5, 8, 8, 8);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: false,
+            def_len: 0,
+            rep_len: 5,
+            nvals: 8,
+            nrows: 8,
+            body_len: 8,
+        });
         header.extend_from_slice(&values);
         assert!(matches!(
             aligned_decode(&header, &mut out),
@@ -550,7 +596,16 @@ mod tests {
 
         // Negative num_values: the unbounded claim. Hand-built header with
         // num_values = -1 (real idl 1) over a plain body.
-        let mut header = header_with(3, encoding::PLAIN, false, 0, 0, -1, 10, 10);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: false,
+            def_len: 0,
+            rep_len: 0,
+            nvals: -1,
+            nrows: 10,
+            body_len: 10,
+        });
         header.extend_from_slice(&values);
         let mut out = alloc::vec![0u8; 100];
         assert_eq!(
@@ -603,7 +658,16 @@ mod tests {
     fn truncated_body_yields_eof_not_partial_ok() {
         // Header claims 10 values; body carries 9 — EOF, never a silent
         // partial copy.
-        let mut header = header_with(3, encoding::PLAIN, false, 0, 0, 10, 10, 10);
+        let mut header = header_with(HeaderSpec {
+            ptype: 3,
+            enc: encoding::PLAIN,
+            compressed: false,
+            def_len: 0,
+            rep_len: 0,
+            nvals: 10,
+            nrows: 10,
+            body_len: 10,
+        });
         header.extend_from_slice(&(0..9u8).collect::<Vec<u8>>());
         let mut out = alloc::vec![0u8; 10];
         assert_eq!(

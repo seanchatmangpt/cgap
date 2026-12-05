@@ -14,9 +14,15 @@ use cgap_storage::dred::{self, CascadeError};
 
 const CHAIN_N: usize = 10_000;
 
-// Test-only corpus builder; tuple shape mirrors the court's fixture layout.
-#[allow(clippy::type_complexity)]
-fn chain_corpus(n: usize) -> (Vec<u64>, Vec<u64>, Vec<u32>, Vec<(u32, u32)>) {
+// Test-only corpus builder; struct mirrors the court's fixture layout.
+struct ChainCorpus {
+    derived: Vec<u64>,
+    del: Vec<u64>,
+    alt: Vec<u32>,
+    edges: Vec<(u32, u32)>,
+}
+
+fn chain_corpus(n: usize) -> ChainCorpus {
     let words = n.div_ceil(64);
     let mut derived = vec![0u64; words];
     let mut del = vec![0u64; words];
@@ -27,7 +33,12 @@ fn chain_corpus(n: usize) -> (Vec<u64>, Vec<u64>, Vec<u32>, Vec<(u32, u32)>) {
         derived[i / 64] |= 1 << (i % 64);
     }
     let edges: Vec<(u32, u32)> = (0..n as u32 - 1).map(|i| (i, i + 1)).collect();
-    (derived, del, alt, edges)
+    ChainCorpus {
+        derived,
+        del,
+        alt,
+        edges,
+    }
 }
 
 fn run_cascade(
@@ -69,8 +80,14 @@ fn run_cascade(
 /// phantom survivors — the court must distinguish them (flip witness a).
 #[test]
 fn court_chain_root_delete_no_phantoms() {
-    let (d, x, a, edges) = chain_corpus(CHAIN_N);
-    let survivors = run_cascade(&d, &x, &a, CHAIN_N, &edges);
+    let corpus = chain_corpus(CHAIN_N);
+    let survivors = run_cascade(
+        &corpus.derived,
+        &corpus.del,
+        &corpus.alt,
+        CHAIN_N,
+        &corpus.edges,
+    );
     assert_eq!(
         survivors.len(),
         0,
@@ -81,16 +98,16 @@ fn court_chain_root_delete_no_phantoms() {
     let words = CHAIN_N.div_ceil(64);
     let mut counts = vec![0u32; CHAIN_N + 1];
     let mut fill = vec![0u32; CHAIN_N];
-    let mut adj = vec![0u32; edges.len()];
-    dred::build_csr(&edges, CHAIN_N, &mut counts, &mut fill, &mut adj).unwrap();
+    let mut adj = vec![0u32; corpus.edges.len()];
+    dred::build_csr(&corpus.edges, CHAIN_N, &mut counts, &mut fill, &mut adj).unwrap();
     let mut purged = vec![0u64; words];
     let mut keep = vec![0u64; words];
     let mut worklist = vec![0u32; CHAIN_N];
     let mut out = vec![0u32; words * 64 + 1];
     let m = dred::cascade_retract_mutant_nocascade(
-        &d,
-        &x,
-        &a,
+        &corpus.derived,
+        &corpus.del,
+        &corpus.alt,
         CHAIN_N,
         &counts,
         &adj,

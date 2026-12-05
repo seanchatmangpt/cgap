@@ -1512,19 +1512,18 @@ mod courts {
     /// not a mock). Post-commit final state is observable through the
     /// shared committed store; `commit` copies the committed prefix into
     /// it, so the court asserts on real state, never on call counts.
-    // Test collaborator commitment cell (Rc<RefCell<Option<..>>>) is the shape under test; alias would obscure it
-    #[allow(clippy::type_complexity)]
+    type CommittedCell = Rc<RefCell<Option<(usize, Vec<u8>)>>>;
+
     struct PageRoundingSink {
         window_buf: Vec<u8>,
         page: usize,
-        committed: Rc<RefCell<Option<(usize, Vec<u8>)>>>,
+        committed: CommittedCell,
     }
 
     impl PageRoundingSink {
         /// A sink whose window rounds `len` up to a `page`-byte multiple,
         /// capped at `cap` bytes of backing.
-        #[allow(clippy::type_complexity)] // same commitment-cell shape as the struct field above
-        fn new(cap: usize, page: usize, committed: Rc<RefCell<Option<(usize, Vec<u8>)>>>) -> Self {
+        fn new(cap: usize, page: usize, committed: CommittedCell) -> Self {
             Self {
                 window_buf: alloc::vec![0u8; cap],
                 page,

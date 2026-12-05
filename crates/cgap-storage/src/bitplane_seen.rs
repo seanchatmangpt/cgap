@@ -95,11 +95,10 @@ impl<const SLOTS: usize> BitPlaneSeenSet<SLOTS> {
         let slot = self.len;
         let key = ((x as u128) << 64) | z as u128;
         // Multi-plane kernel: `p` is both the plane index and the bit-shift
-        // amount; indexing `self.planes[p][slot]` is bounds-check elision.
-        #[allow(clippy::needless_range_loop)]
-        for p in 0..PLANE_COUNT {
+        // amount; indexing `plane[slot]` avoids redundant outer bounds checks.
+        for (p, plane) in self.planes.iter_mut().enumerate() {
             if (key >> (127 - p)) & 1 == 1 {
-                self.planes[p][slot] = 1;
+                plane[slot] = 1;
             }
         }
         self.len += 1;
@@ -110,16 +109,12 @@ impl<const SLOTS: usize> BitPlaneSeenSet<SLOTS> {
     /// and compare against the probe key. Never mutates.
     pub fn contains(&self, x: u64, z: u64) -> bool {
         let key = ((x as u128) << 64) | z as u128;
-        // Outer loop indexes the plane matrix column-wise (`planes[p][slot]`):
-        // range indexing is the multi-array access pattern, not iteration.
-        #[allow(clippy::needless_range_loop)]
+        // Outer loop scans occupied slots across all bit-planes column-wise.
         for slot in 0..self.len {
             let mut probe: u128 = 0;
-            // Hot membership kernel: `p` is plane index and shift amount;
-            // 2-D `self.planes[p][slot]` indexing elides bounds checks.
-            #[allow(clippy::needless_range_loop)]
-            for p in 0..PLANE_COUNT {
-                probe |= (self.planes[p][slot] as u128) << (127 - p);
+            // Hot membership kernel: `p` is plane index and shift amount.
+            for (p, plane) in self.planes.iter().enumerate() {
+                probe |= (plane[slot] as u128) << (127 - p);
             }
             if probe == key {
                 return true;

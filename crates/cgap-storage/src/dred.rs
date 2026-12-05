@@ -17,8 +17,6 @@
 //! only control flow is the fixed word loop). Seeds are canonical (fixed
 //! consts, splitmix64), never wall-clock.
 
-#![allow(clippy::needless_range_loop)]
-
 /// Bits per SWAR word / lanes per compaction word.
 pub const WORD_BITS: u32 = 64;
 
@@ -74,9 +72,9 @@ pub fn keep_mask(
         // method) -- the loop autovectorizes in release; the SWAR form
         // does not. The per-lane form is KEPT on the perf fence; see
         // docs/jira/v26.11.2/repairs/repair-16-dred-swar-wire.md.
-        for lane in lo..hi {
-            if alt_support[lane] != 0 {
-                k |= 1u64 << (lane - lo);
+        for (offset, &alt) in alt_support[lo..hi].iter().enumerate() {
+            if alt != 0 {
+                k |= 1u64 << offset;
             }
         }
         // Padding lanes (facts..words*64) are never facts: purge them so
@@ -315,9 +313,9 @@ pub fn build_csr(
     }
     // Exclusive prefix sum: counts[f] = start offset of f's dependents.
     let mut run = 0u32;
-    for f in 0..facts {
-        let c = counts[f];
-        counts[f] = run;
+    for c_slot in &mut counts[..facts] {
+        let c = *c_slot;
+        *c_slot = run;
         run = run.wrapping_add(c);
     }
     counts[facts] = run;
@@ -381,9 +379,7 @@ pub fn cascade_retract(
             provided: counts.len(),
         });
     }
-    for w in 0..words {
-        purged[w] = 0;
-    }
+    purged[..words].fill(0);
     // Seed: every deleted fact is a cascade root, enqueued exactly once
     // (marked before push; each fact enqueues <= once -> tail <= facts).
     let mut head = 0usize;
@@ -415,8 +411,8 @@ pub fn cascade_retract(
         head += 1;
         let lo = counts[f] as usize;
         let hi = counts[f + 1] as usize;
-        for k in lo..hi {
-            let d = adj[k] as usize;
+        for &d_u32 in &adj[lo..hi] {
+            let d = d_u32 as usize;
             let word = d / 64;
             let lane = d % 64;
             if purged[word] & (1u64 << lane) == 0 && alt_support[d] == 0 {

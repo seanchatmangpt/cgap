@@ -676,6 +676,9 @@ fn read_statistics(src: &[u8], pos: &mut usize) -> Result<Option<Bounds>, ScanEr
 // The scan surface
 // ---------------------------------------------------------------------------
 
+type ColumnSpan = (usize, usize);
+type ResolvedSlices = core::cell::RefCell<Vec<Vec<Option<ColumnSpan>>>>;
+
 /// An opened, mapped, footer-indexed Parquet file.
 pub struct ParquetFile {
     map: Mmap,
@@ -685,9 +688,7 @@ pub struct ParquetFile {
     /// per-row accessors do offset arithmetic only: the Thrift page header
     /// and the Hook 1/2 checks run at most once per column, not per value.
     /// Errors are never cached — a refused column stays refused loudly.
-    #[allow(clippy::type_complexity)]
-    // private cache cell; a type alias would hide the (rg, col) -> lanes shape
-    resolved: core::cell::RefCell<Vec<Vec<Option<(usize, usize)>>>>,
+    resolved: ResolvedSlices,
     /// Observable for the pruning courts: how many Thrift page headers
     /// have actually been parsed (one per (row_group, column) resolve).
     /// A pruned row group resolves nothing, so the counter does not move.
