@@ -40,7 +40,7 @@ fn court_state() -> CheckpointState {
         receipt_parent: {
             let mut p = [0u8; 32];
             for (i, b) in p.iter_mut().enumerate() {
-                *b = (i as u8) * 7 ^ 0x5A;
+                *b = ((i as u8) * 7) ^ 0x5A;
             }
             p
         },

@@ -162,10 +162,10 @@ fn ref_transpose8(x: u64) -> u64 {
 
 fn ref_transpose64(rows: [u64; 64]) -> [u64; 64] {
     let mut out = [0u64; 64];
-    for r in 0..64usize {
-        for c in 0..64usize {
-            let bit = (rows[r] >> c) & 1;
-            out[c] |= bit << r;
+    for (r, &row) in rows.iter().enumerate() {
+        for (c, slot) in out.iter_mut().enumerate() {
+            let bit = (row >> c) & 1;
+            *slot |= bit << r;
         }
     }
     out
@@ -271,7 +271,7 @@ fn scan_high_entropy_differential_court() {
         );
 
         let mut flags = [false; 8];
-        for (_i, f) in flags.iter_mut().enumerate() {
+        for f in flags.iter_mut() {
             *f = rng.next() & 1 == 1;
         }
         assert_eq!(

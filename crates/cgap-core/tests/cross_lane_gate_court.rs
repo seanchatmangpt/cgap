@@ -48,7 +48,7 @@ const ATT_RECEIPT_AT: usize = ATT_MAGIC_AT + 48; // 96
 
 /// Patch the encoded wire frame at `at` (wire-level corruption: the dam
 /// sees the patched bytes, exactly as a hostile transport would deliver).
-fn patch(frame: &mut Vec<u8>, at: usize, f: impl FnOnce(&mut [u8])) {
+fn patch(frame: &mut [u8], at: usize, f: impl FnOnce(&mut [u8])) {
     f(&mut frame[at..]);
 }
 
@@ -266,7 +266,8 @@ fn mutation_attestation_corruptions_refused_by_both_lanes() {
     // field; each must be refused by BOTH lanes with the contract-mapped
     // refusal: cgap-core FrameError::AttestationMismatch and the A14 dam
     // CGAP_ERR_P28_SPOLIATION.
-    let mutations: [(&str, usize, &dyn Fn(&mut [u8])); 6] = [
+    type AttestationMutation<'a> = (&'a str, usize, &'a dyn Fn(&mut [u8]));
+    let mutations: [AttestationMutation<'_>; 6] = [
         // magic "P28S" → "P28X" (row 4)
         ("att_magic", ATT_MAGIC_AT, &|b: &mut [u8]| b[3] = b'X'),
         // version u16 LE 1 → 2 (row 5)

@@ -215,7 +215,7 @@ pub const fn count_leading_eq_u8(bytes: [u8; 8], target: u8) -> usize {
     // Lane-match bitmask: bit i set iff bytes[i] == target (each `(a == t)`
     // lowers to xor + seqz — compare, not branch — on riscv32imc).
     let t = target;
-    let m0 = ((bytes[0] == t) as u8) << 0;
+    let m0 = (bytes[0] == t) as u8;
     let m1 = ((bytes[1] == t) as u8) << 1;
     let m2 = ((bytes[2] == t) as u8) << 2;
     let m3 = ((bytes[3] == t) as u8) << 3;

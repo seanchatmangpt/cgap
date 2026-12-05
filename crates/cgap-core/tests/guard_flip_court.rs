@@ -38,7 +38,7 @@
 //! read-gate removal flip; the pow2 guard's anchor joins the self-check
 //! below; the value-level pins live in tests/unit_dma_ring.rs.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The real subjects: exact bytes of the src modules at test-compile time.
@@ -146,7 +146,7 @@ fn probe_dir(tag: &str) -> PathBuf {
 }
 
 /// Compile `text` as a host bin; Err carries rustc stderr on failure.
-fn rustc_bin(dir: &PathBuf, tag: &str, text: &str) -> Result<PathBuf, String> {
+fn rustc_bin(dir: &Path, tag: &str, text: &str) -> Result<PathBuf, String> {
     let src_file = dir.join(format!("probe_{tag}.rs"));
     std::fs::write(&src_file, text).expect("write probe source");
     let bin = dir.join(format!("bin_{tag}"));
@@ -165,7 +165,7 @@ fn rustc_bin(dir: &PathBuf, tag: &str, text: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn run_probe(bin: &PathBuf) -> i32 {
+fn run_probe(bin: &Path) -> i32 {
     let out = Command::new(bin).output().expect("run probe binary");
     out.status.code().unwrap_or(-1)
 }

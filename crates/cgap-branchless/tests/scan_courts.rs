@@ -319,13 +319,13 @@ fn court_count_leading_eq_u8() {
     for mbits in 0u16..=255 {
         for target in [0u8, 1, 0x7F, 0xFF] {
             let mut bytes = [0u8; 8];
-            for i in 0..8 {
+            for (i, byte) in bytes.iter_mut().enumerate() {
                 let matched = mbits & (1 << i) != 0;
                 // Matched lanes carry target; unmatched lanes carry a
                 // guaranteed-different byte.
-                bytes[i] = if matched { target } else { target ^ 0x55 };
-                if bytes[i] == target {
-                    bytes[i] = target.wrapping_add(1);
+                *byte = if matched { target } else { target ^ 0x55 };
+                if *byte == target {
+                    *byte = target.wrapping_add(1);
                 }
             }
             assert_eq!(

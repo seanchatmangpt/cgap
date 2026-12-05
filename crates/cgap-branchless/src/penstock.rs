@@ -139,11 +139,11 @@ mod courts {
         (w ^ (w >> 7)).wrapping_mul(0x2544_5491_4F6C_DD1D)
     }
 
-    /// Pin receipt (sha256 over the exact HEAD 9a730320 source lines):
-    /// prefilter8 (penstock.rs:677-686) =
-    /// 0a9447abbc89569e618f7954435b17b46084908f20a3827015cc087a05ca82c4;
-    /// is_zero_at (penstock.rs:651-660) =
-    /// 6e66ff3d7422086dbea3f50faf08f6144a7012f6566b6148bb18e96d6a2fc5d7.
+    // Pin receipt (sha256 over the exact HEAD 9a730320 source lines):
+    // prefilter8 (penstock.rs:677-686) =
+    // 0a9447abbc89569e618f7954435b17b46084908f20a3827015cc087a05ca82c4;
+    // is_zero_at (penstock.rs:651-660) =
+    // 6e66ff3d7422086dbea3f50faf08f6144a7012f6566b6148bb18e96d6a2fc5d7.
 
     /// Differential: 50k random slices + exhaustive structural edges —
     /// `swar_all_zero_vl` agrees with the shipped `is_zero_at` oracle on
@@ -235,7 +235,7 @@ mod courts {
         // The mutated (has-zero) kernel disagrees with all-zero semantics on
         // this buffer AND across the differential corpus, so any regression
         // to the has-zero form flips this court.
-        let mutated_has_zero = |bytes: &[u8]| bytes.iter().any(|&b| b == 0);
+        let mutated_has_zero = |bytes: &[u8]| bytes.contains(&0);
         assert!(mutated_has_zero(&mixed));
         assert_ne!(mutated_has_zero(&mixed), swar_all_zero_vl(&mixed));
     }

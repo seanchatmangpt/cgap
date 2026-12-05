@@ -576,7 +576,7 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
         8
     };
     let region = &buf[8..body_at];
-    let message = crate::flatbuf::read_message(region).map_err(|e| IpcError::Fb(e))?;
+    let message = crate::flatbuf::read_message(region).map_err(IpcError::Fb)?;
     let body_len64 = message.body_length;
     if body_len64 < 0 || body_len64 > FB_BODY_MAX as i64 {
         return Err(IpcError::BodyTooLarge { got: body_len64 });

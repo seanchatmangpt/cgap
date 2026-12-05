@@ -82,10 +82,13 @@ fn load_site() -> &'static str {
 /// Saturating add on an atomic counter; never panics (GlobalAlloc context).
 #[inline]
 fn sat_add(cell: &AtomicUsize, n: usize) -> usize {
-    match cell.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
-        Some(v.saturating_add(n))
-    }) {
-        Ok(prev) | Err(prev) => prev.saturating_add(n),
+    let mut cur = cell.load(Ordering::Acquire);
+    loop {
+        let next = cur.saturating_add(n);
+        match cell.compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return next,
+            Err(actual) => cur = actual,
+        }
     }
 }
 

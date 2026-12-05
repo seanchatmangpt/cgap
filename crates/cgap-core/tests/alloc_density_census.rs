@@ -35,7 +35,7 @@ fn digest32(data: &[u8]) -> [u8; 32] {
 #[test]
 fn census_harness_counts_positive_control() {
     let (_, report) = with_alloc_tracking(|| {
-        let v = vec![0u8; 32];
+        let v = Box::new([0u8; 32]);
         assert_eq!(v.len(), 32);
     });
     assert_eq!(
@@ -83,7 +83,7 @@ fn frame_validate_alloc_free() {
 /// One-frame header decode + validate, scoped together (consumer leg).
 fn only_validate(frame: &[u8]) -> ((), cgap_audit::alloc_counter::AllocReport) {
     with_alloc_tracking(|| {
-        let decoded = CgapFrameHeader::decode(&frame).expect("decode");
+        let decoded = CgapFrameHeader::decode(frame).expect("decode");
         decoded.validate().expect("validate");
     })
 }
@@ -105,7 +105,7 @@ fn frame_payload_and_verify_alloc_free() {
         let view = decoded.payload(&frame).expect("payload");
         assert_eq!(view.len(), 1024);
         decoded
-            .verify_payload(view, |b| digest32(b))
+            .verify_payload(view, digest32)
             .expect("verify_payload");
     });
     assert_eq!(

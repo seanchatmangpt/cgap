@@ -174,7 +174,7 @@ mod tests {
         let mut separated = 0;
         for _ in 0..10_000 {
             let w = rng.next() & PAYLOAD_WINDOW_MASK;
-            let xor_b = ((w ^ (w >> 16)) & 0x0FFF) as u64;
+            let xor_b = (w ^ (w >> 16)) & 0x0FFF;
             let add_b = w.wrapping_add(w >> 16) & 0x0FFF;
             if xor_b != add_b {
                 separated += 1;
@@ -191,8 +191,8 @@ mod tests {
         let mut separated = 0;
         for _ in 0..10_000 {
             let w = rng.next() & PAYLOAD_WINDOW_MASK;
-            let s16 = ((w ^ (w >> 16)) & 0x0FFF) as u64;
-            let s13 = ((w ^ (w >> 13)) & 0x0FFF) as u64;
+            let s16 = (w ^ (w >> 16)) & 0x0FFF;
+            let s13 = (w ^ (w >> 13)) & 0x0FFF;
             if s16 != s13 {
                 separated += 1;
             }

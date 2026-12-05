@@ -48,7 +48,7 @@ pub fn leak_aligned_region(len: usize) -> &'static mut [u8] {
 /// payload_len` bytes, rounded to the 64-byte slot stride (§7.2).
 pub fn slot_region_len(payload_len: usize, slots: usize) -> usize {
     let frame = FRAME_HEADER_LEN + payload_len;
-    let slot = ((frame + 63) / 64 * 64).max(192); // >= 128+1, 64-multiple
+    let slot = (frame.div_ceil(64) * 64).max(192); // >= 128+1, 64-multiple
     slot * slots
 }
 

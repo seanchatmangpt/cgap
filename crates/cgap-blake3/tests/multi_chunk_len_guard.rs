@@ -33,11 +33,11 @@ fn compress_4way_short_slices_fall_back_without_oob() {
     for len in [0usize, 1, 63, 1023, 1024, 3072, 3073, 4095] {
         let got = compress_chunks_4way(&data[..len], 3);
         // Fallback contract: each lane hashes its clamped in-bounds window.
-        for l in 0..4 {
+        for (l, lane_hash) in got.iter().enumerate() {
             let s = (l * 1024).min(len);
             let e = ((l + 1) * 1024).min(len);
             assert_eq!(
-                got[l],
+                *lane_hash,
                 hash_chunk(&data[s..e], 3 + l as u64, false),
                 "len {len} lane {l}"
             );

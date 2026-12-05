@@ -131,8 +131,8 @@ mod tests {
             assert_eq!(swar_has_zero_byte(x), naive_has_zero(x), "zero x={x:#018x}");
             assert_eq!(swar_eq_u64(x, y), naive_eq(x, y));
             for _ in 0..4 {
-                let mn = (y >> 8 * (s % 8)) as u8;
-                let mx = (y >> 8 * ((s >> 3) % 8)) as u8;
+                let mn = (y >> (8 * (s % 8))) as u8;
+                let mx = (y >> (8 * ((s >> 3) % 8))) as u8;
                 let (lo, hi) = (mn.min(mx), mx.max(mn));
                 assert_eq!(
                     swar_range_mask(x, lo, hi),

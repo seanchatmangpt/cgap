@@ -42,9 +42,9 @@ fn oracle_8x8(x: u64) -> u64 {
 fn oracle_64x64(rows: [u64; 64]) -> [u64; 64] {
     // out[c] bit r = rows[r] bit c.
     let mut out = [0u64; 64];
-    for r in 0..64usize {
+    for (r, &row) in rows.iter().enumerate() {
         for c in 0..64u32 {
-            let bit = (rows[r] >> c) & 1;
+            let bit = (row >> c) & 1;
             out[c as usize] |= bit << r;
         }
     }
@@ -101,13 +101,13 @@ fn corpus_64x64() -> Vec<[u64; 64]> {
     }
     // diagonal / anti-diagonal / every single-bit 64x64 matrix
     let mut dg = [0u64; 64];
-    for r in 0..64usize {
-        dg[r] = 1u64 << r;
+    for (r, slot) in dg.iter_mut().enumerate() {
+        *slot = 1u64 << r;
     }
     v.push(dg);
     let mut ad = [0u64; 64];
-    for r in 0..64usize {
-        ad[r] = 1u64 << (63 - r);
+    for (r, slot) in ad.iter_mut().enumerate() {
+        *slot = 1u64 << (63 - r);
     }
     v.push(ad);
     for b in 0..64u32 {
@@ -124,12 +124,12 @@ fn corpus_64x64() -> Vec<[u64; 64]> {
     for _ in 0..256 {
         let b = splitmix(&mut s8);
         let mut m = [0u64; 64];
-        for r in 0..64usize {
+        for (r, slot) in m.iter_mut().enumerate() {
             let mut row = 0u64;
             for c in 0..8u32 {
                 row |= (b >> ((r % 8) * 8)) << (c * 8); // 8x8-constant rows
             }
-            m[r] = row;
+            *slot = row;
         }
         v.push(m);
     }

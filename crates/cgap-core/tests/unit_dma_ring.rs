@@ -79,7 +79,9 @@ fn new_refuses_undersized_and_undivisible_regions() {
     assert_eq!(ring.slot_size(), 192 * 64);
     assert_eq!(ring.capacity(), 2);
     assert_eq!(ring.pending(), 0);
-    assert!(CACHE_LINE_BYTES == 64);
+    const {
+        assert!(CACHE_LINE_BYTES == 64);
+    }
 }
 
 #[test]

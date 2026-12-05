@@ -277,7 +277,7 @@ mod tests {
         // Header law (KD-2 contract §2): magic IPC1 at 0x00 of the meta
         // header (window offset 8), stored LE as the u32 0x4950_4331.
         assert_eq!(
-            u32::from_le_bytes(out[8 + 0x00..8 + 0x04].try_into().unwrap()),
+            u32::from_le_bytes(out[8..8 + 0x04].try_into().unwrap()),
             ipc::MAGIC
         );
         assert_eq!(

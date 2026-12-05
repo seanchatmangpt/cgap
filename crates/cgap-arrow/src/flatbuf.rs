@@ -775,7 +775,6 @@ impl<'a> Ty<'a> {
 }
 
 /// `TimeUnit` from the flatbuffer short.
-#[must_use]
 pub fn time_unit(v: i16) -> Result<TimeUnit, FbError> {
     Ok(match v {
         0 => TimeUnit::Second,
@@ -934,10 +933,8 @@ pub struct MessageView<'a> {
 /// union MUST be `Schema` ([`FbError::NotSchemaMessage`]); the identifier
 /// must be absent-or-`ARROW1` ([`FbError::BadIdentifier`]).
 pub fn read_message(region: &[u8]) -> Result<MessageView<'_>, FbError> {
-    if region.len() >= 8 && region[4] != 0 {
-        if region[4..8] != IDENT4 {
-            return Err(FbError::BadIdentifier);
-        }
+    if region.len() >= 8 && region[4] != 0 && region[4..8] != IDENT4 {
+        return Err(FbError::BadIdentifier);
     }
     let _ = IDENT;
     let root = Table::root(region)?;

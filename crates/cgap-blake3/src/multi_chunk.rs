@@ -32,10 +32,10 @@ pub fn compress_chunks_4way(data: &[u8], base_chunk_idx: u64) -> [[u32; 16]; 4] 
 /// Scalar 4-lane path; lane windows are clamped to `data` (never OOB).
 fn compress_chunks_4way_scalar(data: &[u8], base_chunk_idx: u64) -> [[u32; 16]; 4] {
     let mut out = [[0u32; 16]; 4];
-    for l in 0..4 {
+    for (l, slot) in out.iter_mut().enumerate() {
         let start = (l * 1024).min(data.len());
         let end = ((l + 1) * 1024).min(data.len());
-        out[l] = crate::hash_chunk(&data[start..end], base_chunk_idx + l as u64, false);
+        *slot = crate::hash_chunk(&data[start..end], base_chunk_idx + l as u64, false);
     }
     out
 }
@@ -268,12 +268,12 @@ pub fn hash_blocks_4way_independent(payloads: &[&[u8]]) -> [[u8; 32]; 4] {
     }
 
     let mut out = [[0u8; 32]; 4];
-    for l in 0..4 {
+    for (l, slot) in out.iter_mut().enumerate() {
         let p: &[u8] = payloads.get(l).copied().unwrap_or(&[]);
         let p = &p[..p.len().min(1024)];
         let words = crate::hash_chunk(p, 0, true);
-        for i in 0..8 {
-            out[l][i * 4..(i + 1) * 4].copy_from_slice(&words[i].to_le_bytes());
+        for (i, w) in words[..8].iter().enumerate() {
+            slot[i * 4..(i + 1) * 4].copy_from_slice(&w.to_le_bytes());
         }
     }
     out
@@ -527,10 +527,10 @@ pub fn compress_chunks_4way_x2(data: &[u8], base_chunk_idx: u64) -> [[[u32; 16];
     }
 
     let mut out = [[[0u32; 16]; 4]; 2];
-    for g in 0..2 {
+    for (g, slot) in out.iter_mut().enumerate() {
         let start = (g * 4096).min(data.len());
         let end = ((g + 1) * 4096).min(data.len());
-        out[g] = compress_chunks_4way(&data[start..end], base_chunk_idx + (g as u64) * 4);
+        *slot = compress_chunks_4way(&data[start..end], base_chunk_idx + (g as u64) * 4);
     }
     out
 }

@@ -712,7 +712,7 @@ fn c_fb1_read_golden_structural() {
             .collect();
         let m = flatbuf::read_message(&bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let f = m.schema.fields().unwrap();
-        assert!(f.len() >= 1, "{name}");
+        assert!(!f.is_empty(), "{name}");
     }
     // Exact structural spot checks (the 18 type shapes + dictionary +
     // custom_metadata + nullability law).
@@ -1237,7 +1237,7 @@ fn c_fb4_foreign_meta_and_fences() {
     let s = fb_schema_int32();
     let body = [5u8; 32];
     let (w, n) = fb_window(&s, &body, 64);
-    let digest = cgap_arrow::blake3::hash(&w[8..8 + meta_span_from_fb(0, 64) - 56 + 0]);
+    let digest = cgap_arrow::blake3::hash(&w[8..8 + meta_span_from_fb(0, 64) - 56]);
     let _ = digest;
     // Legacy read of an fb window -> LegacyReadForeignMeta (both paths).
     let e = read(&w[..n], None, &mut [0u8; 4096]).unwrap_err();

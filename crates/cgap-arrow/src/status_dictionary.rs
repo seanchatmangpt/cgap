@@ -90,7 +90,7 @@ pub fn build_dictionary() -> Result<StatusDictionary, DictionaryError> {
     }
 
     // Buffer 0: validity — 9 slots -> 2 bytes (0x01FF), padded to 64.
-    let validity_bytes = (n_slots + 7) / 8;
+    let validity_bytes = n_slots.div_ceil(8);
     let mut validity = Buf::new(pad64(validity_bytes));
     for i in 0..n_slots {
         validity.as_mut_slice()[i / 8] |= 1 << (i % 8);

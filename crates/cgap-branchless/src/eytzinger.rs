@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(slot, 3);
         assert_eq!(
             eyt[slot],
-            u64::MAX - 0,
+            u64::MAX,
             "upper_bound(9) is None in the padded tree"
         );
         assert_eq!(eytzinger_search(&eyt, t), None);

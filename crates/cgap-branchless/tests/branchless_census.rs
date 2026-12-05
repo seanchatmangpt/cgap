@@ -32,6 +32,7 @@
 //!   tail): documented residual — the caller's OWN traversal-loop
 //!   branches, bounds-check guard and panic call (plus the rv32
 //!   eytzinger_restore shift guard), not primitive branches.
+//!
 //! The caller inventory is printed per run so future callers are added
 //! to `CALLER_GRID` explicitly.
 //!
@@ -112,7 +113,7 @@ fn compile_obj(src: &Path, out: &Path, extra: &[&str], opt: &str) -> bool {
             "link-dead-code=yes",
             "--emit=obj",
             "-o",
-            &out.to_str().unwrap(),
+            out.to_str().unwrap(),
         ]
         .into_iter()
         .map(String::from),
@@ -238,8 +239,7 @@ fn census(objdump: &Path, obj: &Path, arch: &str, fns: &[&str]) -> Vec<(String, 
         // are clones; the fn body lives under the _RNv definition.
         let real = blocks
             .iter()
-            .filter(|(h, _)| h.contains(f) && !h.contains("_RNC") && !h.contains("_RINv"))
-            .last();
+            .rfind(|(h, _)| h.contains(f) && !h.contains("_RNC") && !h.contains("_RINv"));
         let Some((hdr, lines)) = real else {
             verdicts.push((f.to_string(), "MISSING".to_string(), 0));
             continue;
@@ -444,10 +444,10 @@ fn census_mutation_m_rep1_1(tag: &str) {
     let src = Path::new(work()).join(format!("mut_{tag}.rs"));
     let orig =
         fs::read_to_string(Path::new(CRATE_DIR).join("src/select.rs")).expect("read select.rs");
-    let needle = "let pick_a = cond.first().map_or(true, |&c| c);";
+    let needle = "let pick_a = cond.first().is_none_or(|&c| c);";
     let mutated = orig.replace(
         needle,
-        "let pick_a = cond.first().map_or(true, |&c| c);\n    if cond.iter().filter(|c| !**c).count() > 0 { return b; }",
+        "let pick_a = cond.first().is_none_or(|&c| c);\n    if cond.iter().filter(|c| !**c).count() > 0 { return b; }",
     );
     assert_ne!(mutated, orig, "M-REP1-1 injection needle not found");
     fs::write(&src, mutated).unwrap();
@@ -569,7 +569,9 @@ pub fn caller_eytzinger_probe(eyt: &[u64], target: u64) -> usize {
 /// bounds structure plus the eytzinger_restore shift-amount guard).
 /// The caller list is recorded here: a NEW caller fn gets a NEW row in
 /// `CALLER_GRID` (added by whoever writes the caller).
-const CALLER_GRID: &[(&str, fn(&str) -> usize)] = &[
+type CallerAllowedFn = fn(&str) -> usize;
+
+const CALLER_GRID: &[(&str, CallerAllowedFn)] = &[
     ("caller_filter_lane", caller_allowed_hot),
     ("caller_swar_scan", caller_allowed_hot),
     ("caller_eytzinger_probe", caller_allowed_eytzinger),
@@ -649,7 +651,7 @@ fn compile_obj_plain(src: &Path, out: &Path, extra: &[&str]) -> bool {
             "link-dead-code=yes",
             "--emit=obj",
             "-o",
-            &out.to_str().unwrap(),
+            out.to_str().unwrap(),
         ]
         .into_iter()
         .map(String::from),

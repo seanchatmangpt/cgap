@@ -114,9 +114,9 @@ fn parse_fixture(s: &str) -> Vec<(String, usize, String)> {
         let get_field = |key: &str| -> Option<String> {
             let start = line.find(&format!("\"{key}\":"))? + key.len() + 4;
             let rest = &line[start..];
-            if rest.starts_with('"') {
-                let end = rest[1..].find('"')? + 1;
-                Some(rest[1..end].to_string())
+            if let Some(after_quote) = rest.strip_prefix('"') {
+                let end = after_quote.find('"')?;
+                Some(after_quote[..end].to_string())
             } else {
                 let end = rest.find([',', '}'])?;
                 Some(rest[..end].trim().to_string())

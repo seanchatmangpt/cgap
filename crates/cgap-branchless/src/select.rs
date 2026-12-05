@@ -62,7 +62,7 @@ pub(crate) fn select_slice<'a>(cond: &[bool], a: &'a [u64], b: &'a [u64]) -> &'a
     // MASK-FORM TWIN: the arithmetic ptr/len masks below are the exact
     // shape of the blocked unsafe form; the reconstruction is the
     // fat-pointer select LLVM lowers to two `csel`.
-    let pick_a = cond.first().map_or(true, |&c| c); // REP1 residual: the empty-mask default (only branch in the fn)
+    let pick_a = cond.first().is_none_or(|&c| c); // REP1 residual: the empty-mask default (only branch in the fn)
     let mask = 0usize.wrapping_sub(pick_a as usize);
     let ptr = ((a.as_ptr() as usize) & mask) | ((b.as_ptr() as usize) & !mask);
     let len = (a.len() & mask) | (b.len() & !mask);

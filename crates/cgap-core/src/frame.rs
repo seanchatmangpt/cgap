@@ -250,9 +250,7 @@ impl CgapFrameHeader {
     /// Layout-only (like [`CgapFrameHeader::decode`]): call
     /// [`CgapFrameHeader::validate`] / [`CgapFrameHeader::verify_payload`]
     /// to re-establish validity.
-    pub fn project<'a>(
-        region: &'a [u8; FRAME_HEADER_LEN],
-    ) -> Result<&'a CgapFrameHeader, FrameError> {
+    pub fn project(region: &[u8; FRAME_HEADER_LEN]) -> Result<&CgapFrameHeader, FrameError> {
         if region.as_ptr() as usize % core::mem::align_of::<CgapFrameHeader>() != 0 {
             return Err(FrameError::Misaligned);
         }
