@@ -13,10 +13,11 @@ import subprocess
 import sys
 import tempfile
 import os
+from pathlib import Path
 
 LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     'bench_lint.py')
-BENCH_SRC = '/Users/sac/cgap/crates/bench/src'
+BENCH_SRC = str(Path(__file__).resolve().parents[1] / 'crates' / 'bench' / 'src')
 SOVEREIGN = os.path.join(BENCH_SRC, 'bin/sovereign_stack_court.rs')
 CSCT = os.path.join(BENCH_SRC, 'bin/csct_combinatorial_court.rs')
 

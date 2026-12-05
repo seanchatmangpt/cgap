@@ -34,13 +34,11 @@ never touched; restores are sha256-verified byte-exact with mtime bump.
 
 import argparse
 import hashlib
-import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 REPO = os.environ.get("RC07_REPO", str(Path(__file__).resolve().parents[1]))

@@ -7,8 +7,6 @@ crates/cgap-arrow/src/c_abi.rs:
   - ArrowArray (80 bytes)
 """
 import ctypes
-import os
-import sys
 
 class ArrowSchema(ctypes.Structure):
     pass

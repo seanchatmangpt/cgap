@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 CLAIM_RE = re.compile(
     r"\b(landed|removed|verified|green|passes|closed|fixed|deleted|stops"
@@ -323,8 +324,11 @@ def layer_flip_check():
             sys.stderr.write("VACUOUS GATE: layer-qualified row flagged\n")
             return 1
         # FLIP C: tps-01's own corrected rows -> silent (self-compliance).
-        src = ("/Users/sac/cgap/docs/jira/v26.11.2/audit/"
-               "tps-01-reality-ledger.md")
+        src = str(
+            Path(__file__).resolve().parents[1]
+            / "docs" / "jira" / "v26.11.2" / "audit"
+            / "tps-01-reality-ledger.md"
+        )
         with open(src, "r", errors="replace") as sf:
             src_text = sf.read()
         with open(doc, "w") as f:

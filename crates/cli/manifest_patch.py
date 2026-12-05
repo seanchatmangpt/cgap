@@ -19,7 +19,8 @@ import os
 import sys
 
 P = "Cargo.toml"
-s = open(P).read()
+with open(P) as fh:
+    s = fh.read()
 orig = s
 
 KERNELS = (
@@ -71,7 +72,8 @@ if CNV and "[patch.crates-io]" not in s:
     s = s.rstrip() + "\n" + PATCHSEC
 
 if s != orig:
-    open(P, "w").write(s)
+    with open(P, "w") as fh:
+        fh.write(s)
     print("patched")
     sys.exit(0)
 print("already patched")

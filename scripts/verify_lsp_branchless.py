@@ -29,9 +29,11 @@ import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-REPO = os.environ.get("CGAP_ROOT", "/Users/sac/cgap")
-LSPMAX = "/Users/sac/lsp-max"
+_REPO_DEFAULT = Path(__file__).resolve().parents[1]
+REPO = os.environ.get("CGAP_ROOT", str(_REPO_DEFAULT))
+LSPMAX = str(_REPO_DEFAULT.parent / "lsp-max")
 DEFAULT_BIN = os.path.join(LSPMAX, "target", "release", "branchless-lsp")
 PY_CLIENT_DIR = os.path.join(LSPMAX, "python")
 SELECT_RS = os.path.join(REPO, "crates", "cgap-branchless", "src", "select.rs")

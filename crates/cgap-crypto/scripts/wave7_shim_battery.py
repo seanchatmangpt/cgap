@@ -10,11 +10,10 @@ import hashlib
 import pathlib
 import re
 import subprocess
-import sys
 
 SB = pathlib.Path("/tmp/a16-w7-sb")
-REPO = pathlib.Path("/Users/sac/cgap/crates/cgap-crypto")
-REPO_ROOT = pathlib.Path("/Users/sac/cgap")
+REPO = pathlib.Path(__file__).resolve().parents[1]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 FILES = [
     "src/chatman.rs", "src/lease.rs", "src/lib.rs", "Cargo.toml",
     "tests/chatman_courts.rs", "tests/lease_courts.rs",

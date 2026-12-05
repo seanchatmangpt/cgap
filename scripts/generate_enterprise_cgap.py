@@ -177,7 +177,7 @@ def main():
     args = [a for a in sys.argv[1:] if a != "--drain"]
     drain = len(args) != len(sys.argv[1:])
     out = Path(args[0]) if args else \
-        Path("/Users/sac/cgap/target/enterprise_run")
+        Path(__file__).resolve().parents[1] / "target" / "enterprise_run"
     out.mkdir(parents=True, exist_ok=True)
     print(f"[*] mode: {'--drain (rotation witness)' if drain else 'default'}")
 

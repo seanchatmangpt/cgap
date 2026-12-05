@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path("/Users/sac/cgap")
+REPO = Path(__file__).resolve().parents[2]
 PY = sys.executable
 GATES = REPO / "scripts"
 SLOW = 600  # --strings and zero_string clean scans ~60s wall each
@@ -207,7 +207,6 @@ def test_gate_exit_assertions_have_teeth():
 # ===================================================================
 
 from gate_fixture_helpers import (  # noqa: E402  (helpers live beside tests)
-    REPO as GAP6_REPO,
     assert_exit_with_teeth,
     write_ledger_assert,
 )

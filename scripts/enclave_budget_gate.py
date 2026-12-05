@@ -816,7 +816,6 @@ def truncate_symbol_mutant(elf):
     into .strtab; zeroing the string makes llvm-nm report the symbol
     nameless, so the pin lookup must fail). Returns the mutant path; None
     when no pin name string is present (caller skips loud)."""
-    from struct import unpack_from
     with open(elf, "rb") as f:
         data = f.read()
     if data[:4] != b"\x7fELF":

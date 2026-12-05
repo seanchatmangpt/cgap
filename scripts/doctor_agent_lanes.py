@@ -15,9 +15,11 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-CGAP_ROOT = os.environ.get("DX1_CGAP_ROOT", "/Users/sac/cgap")
-LSPMAX_ROOT = os.environ.get("DX1_LSPMAX_ROOT", "/Users/sac/lsp-max")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+CGAP_ROOT = os.environ.get("DX1_CGAP_ROOT", str(_REPO_ROOT))
+LSPMAX_ROOT = os.environ.get("DX1_LSPMAX_ROOT", str(_REPO_ROOT.parent / "lsp-max"))
 TMP_ROOT = os.environ.get("DX1_TMP_ROOT", "/private/tmp")
 CLAUDE_MD = os.environ.get("DX1_CLAUDE_MD", os.path.join(CGAP_ROOT, "CLAUDE.md"))
 # TC-11 (tps-07 rank 2 / A2): dispatch-ledger silent-death watch roots.

@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path("/Users/sac/cgap")
+REPO = Path(__file__).resolve().parents[2]
 PY = sys.executable
 GATES = REPO / "scripts"
 

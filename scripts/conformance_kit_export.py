@@ -22,7 +22,6 @@ Modes:
 Exit law: 0 pass / 1 gate fail / 2 subject missing / 3 loud skip.
 """
 import argparse
-import hashlib
 import json
 import os
 import re

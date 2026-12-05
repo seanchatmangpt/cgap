@@ -13,8 +13,6 @@ loader module is untouched): cgap_digest_of returns u64 and takes usize.
 
 import ctypes
 
-import pytest
-
 import cgap
 
 VERSION_LAW = "26.11.3"

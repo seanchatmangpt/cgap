@@ -17,7 +17,6 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 RESULT_RE = re.compile(
     r"^test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored; "
