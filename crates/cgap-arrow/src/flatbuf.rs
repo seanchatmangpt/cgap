@@ -1125,8 +1125,6 @@ impl<'o> Builder<'o> {
         // vtable: [vt_size u16][table_size u16][voffsets...] (voffs slice
         // pushed first, then the head, then the soffset: block layout is
         // [so][head][voffs][slots...]).
-        #[allow(unused_assignments)]
-        let mut voffs_off_start = 0usize;
         for r in rows[..n].iter() {
             if let Slot::Off(elem) = &r.slot {
                 if *elem == 0 {
@@ -1147,7 +1145,7 @@ impl<'o> Builder<'o> {
         }
         // Push the vtable block, then patch voffsets with exact final
         // positions: voff(id) = u_t - off_start (tref-relative).
-        voffs_off_start = self.push_aligned(&voffs[..vt_bytes])?;
+        let voffs_off_start = self.push_aligned(&voffs[..vt_bytes])?;
         let table_size = (self.used() - table_data_off) as u16 + 4;
         let mut head = [0u8; 4];
         head[..2].copy_from_slice(&(vt_bytes as u16).to_le_bytes());

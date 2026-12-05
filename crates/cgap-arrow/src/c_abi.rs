@@ -109,15 +109,14 @@ unsafe fn release_schema(schema: *mut ArrowSchema) {
 
 /// Owned batch: the release callback drops exactly this.
 ///
-/// `validity`/`values`/`len` are never read through after construction —
+/// `_validity`/`_values`/`_len` are never read through after construction —
 /// their job is ownership: the boxed struct keeps the validity bitmap and the
 /// value buffer alive until `release_array` drops it.
-#[allow(dead_code)]
 struct OwnedPrimitive<T: Scalar> {
-    validity: Option<Bitmap>,
-    values: Buf,
-    buffers: Box<[*const c_void]>,
-    len: usize,
+    _validity: Option<Bitmap>,
+    _values: Buf,
+    _buffers: Box<[*const c_void]>,
+    _len: usize,
     _marker: core::marker::PhantomData<fn() -> T>,
 }
 
@@ -157,14 +156,14 @@ pub fn export<T: Scalar>(arr: Primitive<T>, format: *const c_char) -> (ArrowArra
         values.as_ptr() as *const c_void,
     ];
     let owned = Box::into_raw(Box::new(OwnedPrimitive::<T> {
-        validity,
-        values,
-        buffers: bufs.into_boxed_slice(),
-        len,
+        _validity: validity,
+        _values: values,
+        _buffers: bufs.into_boxed_slice(),
+        _len: len,
         _marker: core::marker::PhantomData,
     }));
     // SAFETY: owned is a live Box<OwnedPrimitive>; read the buffer slice ptr.
-    let buffers_ptr = unsafe { (*owned).buffers.as_mut_ptr() };
+    let buffers_ptr = unsafe { (*owned)._buffers.as_mut_ptr() };
     let array = ArrowArray {
         length: len as i64,
         null_count,
