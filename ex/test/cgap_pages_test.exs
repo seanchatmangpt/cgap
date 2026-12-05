@@ -85,7 +85,8 @@ defmodule CgapPagesTest do
     end
   end
 
-  @tag skip: "typed gap GAPS-1/GAPS-2: cgap-beam exports no cgap_rle_decode_into / cgap_write_page / cgap_read_page, so no page pipeline is drivable from the beam; see the GAPS section in @moduledoc"
+  @tag skip:
+         "typed gap GAPS-1/GAPS-2: cgap-beam exports no cgap_rle_decode_into / cgap_write_page / cgap_read_page, so no page pipeline is drivable from the beam; see the GAPS section in @moduledoc"
   test "page pipeline through the NIF" do
     # Runs only if someone removes the @tag without closing the gap — keep
     # it loud. The live probe above is the real close condition.

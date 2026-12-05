@@ -46,6 +46,7 @@ defmodule :cgap_beam do
     end
 
     path = String.to_charlist(Path.join(dir, "libcgap_beam"))
+
     case :erlang.load_nif(path, 0) do
       :ok ->
         :ok

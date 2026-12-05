@@ -16,6 +16,12 @@
 # cgap-storage is included even though the runbook list omits it: the umbrella
 # cgap crate carries it as an optional path+version dependency, so it must be
 # on the registry before `cargo publish --locked -p cgap`.
+#
+# Omission note (V82): `cgap-bosym` (crates/cgap-bosym/Cargo.toml) and
+# `cgap-integration` (crates/integration/Cargo.toml, noted in Tier 2 below)
+# both carry `publish = true` (as do ontology-packs `cgap-fibo`/`cgap-cloud`),
+# but have no jobs here because this workflow encodes the runbook publish
+# subset (plus `cgap-storage`); left unadded pending an explicit publish list.
 
 name: publish
 
@@ -111,9 +117,10 @@ jobs:
 
   # ---------------------------------------------------------------------
   # Tier 1 — layer 2. Actual edges: crypto/bont/bn3/storage -> blake3;
-  # p28 -> blake3 + crypto; core/gate/branchless/aoq have no real
-  # [dependencies] on other cgap crates (gate's cgap-core edge is dev-only,
-  # so no branchless/gate/core needs edge exists to encode).
+  # p28 -> blake3 + crypto; gate -> branchless (cgap-core edge is
+  # dev-only); aoq -> crypto (arrow/blake3/audit/wire-shm edges are
+  # dev-only); core and branchless have no real [dependencies] on other
+  # cgap crates.
   # ---------------------------------------------------------------------
   branchless:
     needs: [ci]
@@ -131,7 +138,7 @@ jobs:
         run: cargo publish --locked -p cgap-branchless
 
   gate:
-    needs: [ci]
+    needs: [ci, branchless]
     permissions: {contents: read, id-token: write}
     name: publish cgap-gate
     runs-on: ubuntu-latest
@@ -161,7 +168,7 @@ jobs:
         run: cargo publish --locked -p cgap-core
 
   aoq:
-    needs: [ci]
+    needs: [ci, crypto]
     permissions: {contents: read, id-token: write}
     name: publish cgap-aoq
     runs-on: ubuntu-latest
