@@ -1,5 +1,7 @@
 # AF-34 — Benchmark 04: Ground-Constraint Stability Audit (Hardware Counters)
 
+Standing: PARTIAL_ALIVE
+
 - **Lane**: AF-34 IMPLEMENTATION. Repo: `/Users/sac/cgap`. Date: 2026-11-03.
 - **Subject**: landed stress benches under saturation — AB-9 `ipc_stress`
   (100k windows), AB-19 `slab_stress`, AB-6 `aoq1_bench_court` (codec).
@@ -81,7 +83,7 @@ the actual hardware cache-line size here; 64B-aligned windows straddle no
 
 ## Verbatim auditor commands (Linux host with PMU)
 
-Gate: PARTIAL_ALIVE; exit codes
+Gate result (prose): PARTIAL_ALIVE; exit codes
 `0 measured | 1 gate fail | 2 subject missing | 3 loud skip` (tool blocker). Full audit output:
 `/tmp/af34_perf_audit.out` (this session's run: AUDIT-EXIT=3, blockers
 `perf: absent; xctrace-CPU-Counters: canary-fails(host-level); colima-guest: no-PMU`).

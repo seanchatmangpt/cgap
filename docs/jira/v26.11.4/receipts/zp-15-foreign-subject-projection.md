@@ -75,3 +75,16 @@ ggen/cgap/arcus trees for ZP-15; this file is the missing receipt, in the
 subject repo). Closes backlog item S-4 in `~/.claude/dfcm/backlog.json`
 evidence terms: falsifier discharged with command + exit receipt above.
 No commits made; file landed in the working tree per lane contract.
+
+## Errata and re-run (2026-12-05)
+
+Standing: PASS (re-run; supersedes the 2026-11-05 run as the latest observation)
+
+- Command: `cargo test -p cbmqs-cli --test zp15_foreign_subject_projection_court -- --nocapture`
+  (CARGO_TARGET_DIR=/tmp/ct-wf-cgap), un-piped exit code 0, 5 passed, 0 failed.
+- Subject: cgap HEAD 5432c1a6724b9b08a11472467229a43d1d556582; court file sha256 prefix
+  6a699f1f6082 (the recorded b7a98cd9 is stale: later clippy/fmt commits reflowed the file).
+- Landing commit for the court is eebe8b24, not 2aba0309; a later d279a30f touched it.
+- P1..P8 rendered with projection classes; P8 stays NOT-PROJECTABLE (25.5202 us/link vs 25).
+- The court reads /Users/sac/ggen/docs/jira/v26.11.3/receipts/ab-14-chain-scale.md by absolute
+  path, so it only runs on this machine.
