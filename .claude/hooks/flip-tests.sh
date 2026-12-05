@@ -3,7 +3,7 @@
 # Each hook: one fixture that FIRES (observable effect) + one that DOES NOT.
 # Exit 0 = all courts pass (both directions flip); nonzero = court FAIL.
 set -u
-H="/Users/sac/cgap/.claude/hooks"
+H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 chmod +x "$H"/*.sh 2>/dev/null
 fail=0
 J='{"tool_name":"Bash","tool_input":{"command":"%s"}}'

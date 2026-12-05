@@ -43,15 +43,16 @@ sys.exit(0 if bad else 1)' "$FP"; then
 CONTROL_BYTES: NUL/control byte in $FP"
 fi
 # (b) brace/paren balance DELTA vs pre-edit HEAD state (tracked only)
-REL="$(git -C /Users/sac/cgap ls-files --full-name -- "$FP" 2>/dev/null | head -1)"
+CGAP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REL="$(git -C "$CGAP_ROOT" ls-files --full-name -- "$FP" 2>/dev/null | head -1)"
 if [ -n "$REL" ]; then
-  BASE="$(git -C /Users/sac/cgap show "HEAD:$REL" 2>/dev/null | wc -c)"
+  BASE="$(git -C "$CGAP_ROOT" show "HEAD:$REL" 2>/dev/null | wc -c)"
   if [ "$BASE" -gt 0 ]; then
     BAL="$(python3 -c '
 import sys
 d = open(sys.argv[1], "rb").read()
 print(d.count(b"{")-d.count(b"}"), d.count(b"(")-d.count(b")"))' "$FP")"
-    BAL0="$(git -C /Users/sac/cgap show "HEAD:$REL" | python3 -c '
+    BAL0="$(git -C "$CGAP_ROOT" show "HEAD:$REL" | python3 -c '
 import sys
 d = sys.stdin.buffer.read()
 print(d.count(b"{")-d.count(b"}"), d.count(b"(")-d.count(b")"))')"

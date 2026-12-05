@@ -20,7 +20,8 @@ except Exception:
 [ -z "$file" ] && exit 3
 # Normalize absolute paths under the repo to repo-relative so absolute-path
 # invocations cannot bypass the case table (CLAUDE.md: absolute paths only).
-repo=${CLAUDE_PROJECT_DIR:-/Users/sac/cgap}
+CGAP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+repo=${CLAUDE_PROJECT_DIR:-$CGAP_ROOT}
 case "$file" in
   "$repo") file="." ;;
   "$repo"/*) file=${file#"$repo"/} ;;

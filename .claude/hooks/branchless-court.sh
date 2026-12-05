@@ -22,17 +22,18 @@ case "$file" in
 esac
 [ -f "$file" ] && [ -r "$file" ] || exit 0
 
-BIN="${BRANCHLESS_LSP_BIN:-/Users/sac/lsp-max/target/release/branchless-lsp}"
+LSP_MAX_ROOT="${LSP_MAX_ROOT:-${HOME}/lsp-max}"
+BIN="${BRANCHLESS_LSP_BIN:-${LSP_MAX_ROOT}/target/release/branchless-lsp}"
 if [ ! -x "$BIN" ]; then
   # Exit taxonomy: 0 PASS, 1 FAIL, 2 SUBJECT_MISSING, 3 LOUD_SKIP.
-  echo "[SKIP] branchless-court: reason=NO_SERVER_BINARY exit=3 (LOUD_SKIP) bin=$BIN (rebuild: cd /Users/sac/lsp-max && cargo build --release -p branchless-lsp)" >&2
+  echo "[SKIP] branchless-court: reason=NO_SERVER_BINARY exit=3 (LOUD_SKIP) bin=$BIN (rebuild: cd \"$LSP_MAX_ROOT\" && cargo build --release -p branchless-lsp)" >&2
   exit 3
 fi
 
 # Staleness guard: the binary must carry the ANDON_REFUSED rule marker.
 n=$(strings "$BIN" | grep -c ANDON_REFUSED) || n=0
 if [ "$n" -lt 1 ]; then
-  echo "[SKIP] branchless-court: stale server at $BIN (0 ANDON_REFUSED markers; rebuild: cd /Users/sac/lsp-max && cargo build --release -p branchless-lsp)" >&2
+  echo "[SKIP] branchless-court: stale server at $BIN (0 ANDON_REFUSED markers; rebuild: cd \"$LSP_MAX_ROOT\" && cargo build --release -p branchless-lsp)" >&2
   exit 0
 fi
 
@@ -53,9 +54,10 @@ printf '%s' "$mtime" > "$state" 2>/dev/null
 # Drive the server via the lsp-max python client (diagnostics_for_files:
 # one session, drains the did_open tier-1 publish so the did_save tier-2
 # verdict is observed — see lane-g05 §2 quirk + WG2 drain).
-out=$(python3 - "$file" "$BIN" <<'PYEOF' 2>&1
+out=$(python3 - "$file" "$BIN" "$LSP_MAX_ROOT" <<'PYEOF' 2>&1
+import os
 import sys
-sys.path.insert(0, "/Users/sac/lsp-max/python")
+sys.path.insert(0, os.path.join(sys.argv[3], "python"))
 from lsp_client.branchless_client import diagnostics_for_files
 path, server_bin = sys.argv[1], sys.argv[2]
 res = diagnostics_for_files([path], server_bin=server_bin, timeout=60.0)
