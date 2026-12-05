@@ -14,9 +14,9 @@
 # the gate-of-record for the current workspace (26.11.3); the gate battery
 # below has tracked forward. Renaming is a governance decision, not a lane
 # edit — see lane plan item (3).
-set -u
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 BASELINE="scripts/verify_baseline.txt"
 LATEST="docs/jira/v26.10.31/verify-latest.md"
 mkdir -p "$(dirname "$LATEST")"
@@ -59,9 +59,8 @@ run_timeout() {
 run_gate() {
   local name="$1"; shift
   echo "=== GATE $name: $*" >&2
-  local out rc tail status
-  out="$("$@" 2>&1)"
-  rc=$?
+  local out rc=0 tail status
+  out="$("$@" 2>&1)" || rc=$?
   tail="$(printf '%s\n' "$out" | tail -12)"
   if [ $rc -eq 0 ]; then
     status=PASS
@@ -93,11 +92,11 @@ run_gate check-workspace cargo check --workspace
 
 # Classification: compare sorted *error-signature* lines only, so build
 # freshness noise ("Checking"/"Compiling"/"Finished") never reads as drift.
-sig() { grep -E '^(error|warning)' | sort -u; }
+sig() { (grep -E '^(error|warning)' || true) | sort -u; }
 if grep -q '^| `check-workspace` | FAIL' "$TABLE"; then
   # full check output was tailed to 12 lines for the report; re-run check for
   # the full signature (cheap: cached).
-  cargo check --workspace 2>&1 | sig > "$TMPDIR_V/cur.sorted"
+  (cargo check --workspace 2>&1 || true) | sig > "$TMPDIR_V/cur.sorted"
   if [ "$TOUCH_BASELINE" = "1" ]; then
     cp "$TMPDIR_V/cur.sorted" "$BASELINE"
     echo "BASELINE: written from first run (error signatures; failure recorded as pre-existing)" >&2

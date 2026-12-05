@@ -34,6 +34,8 @@
 #
 # Fail-closed: missing tooling, a failed build, a missing export, or a failed
 # execution assertion aborts non-zero (2 for courts, 1 for the size USL).
+# Intentionally POSIX sh with `set -eu` (no `-o pipefail`: undefined in POSIX sh
+# and `wasm-objdump | grep -q` in Court 1 closes early, triggering SIGPIPE).
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

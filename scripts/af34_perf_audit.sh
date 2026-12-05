@@ -11,8 +11,9 @@
 #
 # Lane law: never runs git. Owns only this file + docs/jira/v26.11.3/receipts/
 # af-34-perf-audit.md.
-set -u
-REPO="${AF34_REPO:-/Users/sac/cgap}"
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="${AF34_REPO:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 OUT="${AF34_OUT:-/tmp/af34_perf_audit.out}"
 REPORT=0   # computed once at the verdict from per-leg flags; 0 = no leg blocked, 1 = typed blocker
 BLOCKER=""
@@ -20,7 +21,13 @@ L1_BLOCKED=0; L2_BLOCKED=0; BENCH_FAILED=0   # latched: a later leg never clears
 : > "$OUT"
 TRACE_DIRS=()
 LEG1_MEASURED=0
-trap 'for _d in "${TRACE_DIRS[@]:-}"; do [ -n "$_d" ] && rm -rf "$_d"; done' EXIT
+cleanup_traces() {
+  local _d
+  for _d in "${TRACE_DIRS[@]:-}"; do
+    [ -n "$_d" ] && rm -rf "$_d"
+  done
+}
+trap cleanup_traces EXIT
 
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
 
@@ -28,12 +35,11 @@ log() { printf '%s\n' "$*" | tee -a "$OUT"; }
 canary() { # $1 template name; 0 if recording succeeded
   local d; d="$(mktemp -d /tmp/af34_canary.XXXX)"
   local o; o="$d/out.log"
+  local rc=0 failed=0
   xctrace record --template "$1" --time-limit 2s --output "$d/t.trace" \
-    --launch -- /usr/bin/true >"$o" 2>&1
-  local rc=$?
-  grep -q "Recording failed" "$o"
-  local failed=$?
-  rm -rf "$d" "$HOME/Launch_true_"*.trace /tmp/Launch_true_*.trace 2>/dev/null
+    --launch -- /usr/bin/true >"$o" 2>&1 || rc=$?
+  grep -q "Recording failed" "$o" || failed=$?
+  rm -rf "$d" "$HOME/Launch_true_"*.trace /tmp/Launch_true_*.trace 2>/dev/null || true
   [ "$rc" -eq 0 ] && [ "$failed" -ne 0 ]
 }
 perf_available() {
@@ -71,8 +77,8 @@ if perf_available; then
     name="${e%%|*}"; cmd="${e#*|}"
     log "bench: $name"
     pout="$(mktemp /tmp/af34_perf.XXXX)"
-    ( cd "$REPO" && eval "perf stat -e L1-dcache-load-misses,L1-dcache-loads,branch-misses,branch-instructions,instructions,cycles $cmd" ) >"$pout" 2>&1
-    prc=$?
+    prc=0
+    ( cd "$REPO" && eval "perf stat -e L1-dcache-load-misses,L1-dcache-loads,branch-misses,branch-instructions,instructions,cycles $cmd" ) >"$pout" 2>&1 || prc=$?
     tee -a "$OUT" <"$pout" | tail -12
     rm -f "$pout"
     if [ "$prc" -ne 0 ]; then
@@ -96,9 +102,9 @@ if [ -n "$CTRACE_BIN" ] && canary "CPU Counters"; then
     TRACE_DIRS+=("$d")
     log "bench: $name"
     # cargo under xctrace; run name recorded to $d
+    xrc=0
     ( cd "$REPO" && xctrace record --template 'CPU Counters' --time-limit 300s --output "$d/b.trace" \
-      --launch -- ${cmd} ) >> "$OUT" 2>&1
-    xrc=$?
+      --launch -- ${cmd} ) >> "$OUT" 2>&1 || xrc=$?
     if [ "$xrc" -ne 0 ]; then
       log "bench $name xctrace record FAILED (rc=$xrc)"; BENCH_FAILED=1; BLOCKER="${BLOCKER}xctrace-record-failed: $name; "
     fi
@@ -118,7 +124,7 @@ fi
 # ---------- leg 3: colima VM probe (perf in a Linux guest) ----------
 COLIMA=$(command -v colima || true)
 if [ -n "$COLIMA" ] && colima list 2>/dev/null | grep -q "Running"; then
-  PMU=$(colima ssh -- sh -c "ls /sys/devices/cpu/events 2>/dev/null | head -1" 2>/dev/null)
+  PMU=$(colima ssh -- sh -c "ls /sys/devices/cpu/events 2>/dev/null | head -1" 2>/dev/null) || PMU=""
   if [ -n "$PMU" ]; then
     log ""
     log "-- leg 3: colima guest PMU present; run leg-1 commands inside: colima ssh -- <cmd> --"
@@ -136,7 +142,7 @@ fi
 # ---------- leg 4 (proxy, always run): release benches + wall-clock ----------
 log ""
 log "-- leg 4 (proxy): release bench runs + host hardware facts --"
-sysctl -n hw.l1icachesize hw.l1dcachesize hw.cachelinesize 2>/dev/null | while IFS= read -r v; do log "hw: $v"; done
+(sysctl -n hw.l1icachesize hw.l1dcachesize hw.cachelinesize 2>/dev/null || true) | while IFS= read -r v; do log "hw: $v"; done
 for e in "${BENCHES[@]}"; do
   name="${e%%|*}"; cmd="${e#*|}"
   log "bench: $name"

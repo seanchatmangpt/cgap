@@ -37,7 +37,7 @@ run_leg() {
     local subj="$SCRATCH/${name}_subject.rs"
     printf '// SLEEP-CLASS: %s — SHIM-COURT fixture\n' "$ann" > "$subj"
     printf 'fn f() { let d = Duration::from_millis(1); %s }\n' "" >> "$subj"
-    local before sha0
+    local BEFORE sha0
     sha0="$(sha "$subj")"
     BEFORE="$(python3 "$GATE" --as="$role" "$subj" >/dev/null 2>&1 && echo PASS)" \
         || fail "$name BEFORE: clean annotated subject did not PASS"

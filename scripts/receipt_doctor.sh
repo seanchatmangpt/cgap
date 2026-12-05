@@ -31,6 +31,10 @@
 # 1 heuristic table has UNMAPPED holes (loud, never a silent pass).
 #
 # Usage: scripts/receipt_doctor.sh [--repo PATH]
+# Intentionally `set -u` without `-e`/`-o pipefail`: parser/stat helpers use
+# `grep|head` / `sort|head` pipelines and `[ ... ] && ...` loop filters where
+# non-matches and SIGPIPE from early `head -1` are normal control flow; fatal
+# paths fail-closed via explicit `|| { ...; exit ...; }` checks.
 set -u
 
 # ============================================================================
@@ -251,7 +255,7 @@ crate_dir() {
 
 # successor_of NAME EPOCH -> prints successor receipt name, or nothing.
 successor_of() {
-    local name="$1" epoch="$2" base ver n e bn vn best="" bestver=-1
+    local name="$1" epoch="$2" base ver n e vn best="" bestver=-1
     base="$(base_of "$name")"; ver="$(version_of "$name")"
     while IFS="$(printf '\t')" read -r n e _; do
         [ "$n" = "$name" ] && continue
@@ -287,7 +291,7 @@ next_name_of() {
 
 # newest_under PATH -> prints "epoch<TAB>relpath" for the newest file under PATH.
 newest_under() {
-    local p="$1" out=""
+    local p="$1"
     if [ -f "$p" ]; then
         printf '%s\t%s\n' "$(epoch_of "$p")" "${p#"$REPO"/}"
     elif [ -d "$p" ]; then

@@ -30,7 +30,7 @@
 #
 # Stdlib only. Never runs git. bash -n clean (bash 3.2 compatible).
 
-set -u
+set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SHORTHANDS="cgap lsp-max ggen arcus marketplace"
@@ -157,14 +157,14 @@ main() {
         [ -f "$FIXTURE_DIR/known-good-fullpath.md" ] || { echo "VACUOUS: missing fixture known-good-fullpath.md"; exit 3; }
         [ -f "$FIXTURE_DIR/known-shorthand.md" ] || { echo "VACUOUS: missing fixture known-shorthand.md"; exit 3; }
         [ -f "$FIXTURE_DIR/missing-cite.md" ] || { echo "VACUOUS: missing fixture missing-cite.md"; exit 3; }
-        bash "$0" "$FIXTURE_DIR/known-good-fullpath.md"; rc=$?
+        rc=0; bash "$0" "$FIXTURE_DIR/known-good-fullpath.md" || rc=$?
         [ "$rc" -eq 0 ] && good=1
-        bash "$0" "$FIXTURE_DIR/known-shorthand.md"; rc=$?
+        rc=0; bash "$0" "$FIXTURE_DIR/known-shorthand.md" || rc=$?
         [ "$rc" -eq 1 ] && sh=1
-        bash "$0" "$FIXTURE_DIR/missing-cite.md"; rc=$?
+        rc=0; bash "$0" "$FIXTURE_DIR/missing-cite.md" || rc=$?
         [ "$rc" -eq 1 ] && miss=1
         [ -f "$FIXTURE_DIR/missing-fullpath.md" ] || { echo "VACUOUS: missing fixture missing-fullpath.md"; exit 3; }
-        bash "$0" "$FIXTURE_DIR/missing-fullpath.md"; rc=$?
+        rc=0; bash "$0" "$FIXTURE_DIR/missing-fullpath.md" || rc=$?
         [ "$rc" -eq 1 ] && mfp=1
         if [ "$good" -eq 1 ] && [ "$sh" -eq 1 ] && [ "$miss" -eq 1 ] && [ "$mfp" -eq 1 ]; then
             echo "SELF-CHECK PASS: known-good->0, known-shorthand->1, missing-cite->1, missing-fullpath->1"

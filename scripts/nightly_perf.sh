@@ -30,7 +30,7 @@
 # Usage: scripts/nightly_perf.sh [--no-build]
 #   --no-build : never invoke cargo build (assume binaries already present)
 
-set -u
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_DIR="$ROOT/docs/jira/v26.10.31/perf"
@@ -69,7 +69,7 @@ bump_skip_streak() {
 	n=$((n + 1))
 	printf '%s\n' "$n" >"$STREAK_FILE"
 	log "nightly_perf: consecutive SKIPs = $n"
-	[ "$n" -ge 3 ] && log "nightly_perf: WARNING $n consecutive SKIPs — perf is going UNMEASURED"
+	if [ "$n" -ge 3 ]; then log "nightly_perf: WARNING $n consecutive SKIPs — perf is going UNMEASURED"; fi
 	return 0
 }
 
@@ -86,10 +86,10 @@ PRIOR_NAME="none"
 hw_model="$(sysctl -n hw.model 2>/dev/null || echo unknown)"
 cpu_brand="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)"
 ncores="$(sysctl -n hw.ncpu 2>/dev/null || echo unknown)"
-mem_gib="$(sysctl -n hw.memsize 2>/dev/null | awk '{printf "%.0f", $1 / (1024*1024*1024)}')"
+mem_gib="$( (sysctl -n hw.memsize 2>/dev/null || echo 0) | awk '{printf "%.0f", $1 / (1024*1024*1024)}')"
 os_ver="$(sw_vers -productVersion 2>/dev/null || echo unknown)"
 uptime_start="$(uptime)"
-lane_procs="$(pgrep -f 'rustc|cargo' 2>/dev/null | wc -l | tr -d ' ')"
+lane_procs="$( (pgrep -f 'rustc|cargo' 2>/dev/null || true) | wc -l | tr -d ' ')"
 
 # --- step 0: build bench binaries if needed --------------------------------
 BUILD_NOTE="binaries present"
@@ -128,11 +128,11 @@ if [ -n "$still_missing" ]; then
 fi
 
 # --- step 1: gage precondition ---------------------------------------------
-GAGE_JSON="$("$BIN_DIR/gage_rr" --reps 2000 2>"$SCRATCH/gage.err")"
-GAGE_RC=$?
-cv="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_trimmed_pct":\([0-9.]*\).*/\1/p' | head -1)"
-cv_raw="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_raw_pct":\([0-9.]*\).*/\1/p' | tail -1)"
-gage_mean="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"mean_trimmed_us":\([0-9.]*\).*/\1/p')"
+GAGE_RC=0
+GAGE_JSON="$("$BIN_DIR/gage_rr" --reps 2000 2>"$SCRATCH/gage.err")" || GAGE_RC=$?
+cv="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_trimmed_pct":\([0-9.]*\).*/\1/p' | head -1 || true)"
+cv_raw="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"cv_raw_pct":\([0-9.]*\).*/\1/p' | tail -1 || true)"
+gage_mean="$(printf '%s\n' "$GAGE_JSON" | sed -n 's/.*"mean_trimmed_us":\([0-9.]*\).*/\1/p' || true)"
 
 # Skip-log writer shared by both precondition failures (exit 3 LOUD_SKIP; streak counted).
 write_skip_log() { # $1 = reason token (SKIP-NOISY | SKIP-GAGE-FAILED)
@@ -175,19 +175,19 @@ write_skip_log() { # $1 = reason token (SKIP-NOISY | SKIP-GAGE-FAILED)
 
 # --- step 2-5: benches (failures recorded, never fatal) --------------------
 t0=$(date +%s)
-CTQ_JSON="$("$BIN_DIR/ctq_report" 2>"$SCRATCH/ctq.err")"
-CTQ_RC=$?
+CTQ_RC=0
+CTQ_JSON="$("$BIN_DIR/ctq_report" 2>"$SCRATCH/ctq.err")" || CTQ_RC=$?
 t1=$(date +%s)
 
-BLAKE_OUT="$("$BIN_DIR/blake3_throughput" 2>"$SCRATCH/blake3.err")"
-BLAKE_RC=$?
+BLAKE_RC=0
+BLAKE_OUT="$("$BIN_DIR/blake3_throughput" 2>"$SCRATCH/blake3.err")" || BLAKE_RC=$?
 
-PARQUET_OUT="$("$BIN_DIR/parquet_throughput" 2>"$SCRATCH/parquet.err")"
-PARQUET_RC=$?
+PARQUET_RC=0
+PARQUET_OUT="$("$BIN_DIR/parquet_throughput" 2>"$SCRATCH/parquet.err")" || PARQUET_RC=$?
 
 t2=$(date +%s)
-PERF_OUT="$(cd "$ROOT" && cargo test -p cgap-git --release --test perf_baseline -- --ignored --nocapture 2>"$SCRATCH/perf.err")"
-PERF_RC=$?
+PERF_RC=0
+PERF_OUT="$(cd "$ROOT" && cargo test -p cgap-git --release --test perf_baseline -- --ignored --nocapture 2>"$SCRATCH/perf.err")" || PERF_RC=$?
 t3=$(date +%s)
 
 # --- metric extraction ------------------------------------------------------
@@ -204,17 +204,17 @@ lookups="$(printf '%s\n' "$PERF_OUT" | sed -n 's/^IDX LOOKUP: \([0-9.]*\) lookup
 # --- DELTAS extraction ------------------------------------------------------
 # Current metrics snapshot (written again inside the log's Metrics section).
 {
-	[ -n "$cv" ] && echo "gage_cv_trimmed_pct = $cv"
-	[ -n "$gage_mean" ] && echo "gage_mean_trimmed_us = $gage_mean"
-	[ -n "$ctq03" ] && echo "ctq03_parquet_roundtrip_gib_s = $ctq03"
-	[ -n "$ctq06w" ] && echo "ctq06_blake3_wide_gib_s = $ctq06w"
-	[ -n "$blake_gib" ] && echo "blake3_throughput_gib_s = $blake_gib"
-	[ -n "$p_min" ] && echo "parquet_payload_sum_min_gib_s = $p_min"
-	[ -n "$p_mean" ] && echo "parquet_payload_sum_mean_gib_s = $p_mean"
-	[ -n "$a_min" ] && echo "parquet_accessor_min_gib_s = $a_min"
-	[ -n "$a_mean" ] && echo "parquet_accessor_mean_gib_s = $a_mean"
-	[ -n "$pack_mibs" ] && echo "perf_pack_write_mib_s = $pack_mibs"
-	[ -n "$lookups" ] && echo "perf_idx_lookups_s = $lookups"
+	if [ -n "$cv" ]; then echo "gage_cv_trimmed_pct = $cv"; fi
+	if [ -n "$gage_mean" ]; then echo "gage_mean_trimmed_us = $gage_mean"; fi
+	if [ -n "$ctq03" ]; then echo "ctq03_parquet_roundtrip_gib_s = $ctq03"; fi
+	if [ -n "$ctq06w" ]; then echo "ctq06_blake3_wide_gib_s = $ctq06w"; fi
+	if [ -n "$blake_gib" ]; then echo "blake3_throughput_gib_s = $blake_gib"; fi
+	if [ -n "$p_min" ]; then echo "parquet_payload_sum_min_gib_s = $p_min"; fi
+	if [ -n "$p_mean" ]; then echo "parquet_payload_sum_mean_gib_s = $p_mean"; fi
+	if [ -n "$a_min" ]; then echo "parquet_accessor_min_gib_s = $a_min"; fi
+	if [ -n "$a_mean" ]; then echo "parquet_accessor_mean_gib_s = $a_mean"; fi
+	if [ -n "$pack_mibs" ]; then echo "perf_pack_write_mib_s = $pack_mibs"; fi
+	if [ -n "$lookups" ]; then echo "perf_idx_lookups_s = $lookups"; fi
 } >"$SCRATCH/cur.metrics"
 
 # Prior metrics (same parser this script consumes on the next run).
@@ -320,7 +320,7 @@ fi
 		echo "(empty stdout)"
 	fi
 	echo '```'
-	[ $GAGE_RC -ne 0 ] && echo "(rc=$GAGE_RC — the gage's own 1% gate; this lane's precondition is $GAGE_CV_MAX_PCT%; stderr: $(tail -c 300 "$SCRATCH/gage.err" 2>/dev/null))"
+	if [ "$GAGE_RC" -ne 0 ]; then echo "(rc=$GAGE_RC — the gage's own 1% gate; this lane's precondition is $GAGE_CV_MAX_PCT%; stderr: $(tail -c 300 "$SCRATCH/gage.err" 2>/dev/null))"; fi
 	echo
 	echo "### ctq_report"
 	echo
@@ -331,7 +331,7 @@ fi
 		echo "(empty stdout)"
 	fi
 	echo '```'
-	[ $CTQ_RC -ne 0 ] && echo "(rc=$CTQ_RC — ctq_report's own FAIL verdict; advisory for this lane, never gate-wired here; stderr tail: $(tail -c 300 "$SCRATCH/ctq.err" 2>/dev/null))"
+	if [ "$CTQ_RC" -ne 0 ]; then echo "(rc=$CTQ_RC — ctq_report's own FAIL verdict; advisory for this lane, never gate-wired here; stderr tail: $(tail -c 300 "$SCRATCH/ctq.err" 2>/dev/null))"; fi
 	echo
 	echo "### blake3_throughput"
 	echo
@@ -342,7 +342,7 @@ fi
 		echo "(empty stdout; rc=$BLAKE_RC; stderr: $(tail -c 300 "$SCRATCH/blake3.err" 2>/dev/null))"
 	fi
 	echo '```'
-	[ $BLAKE_RC -ne 0 ] && echo "(rc=$BLAKE_RC; stderr tail: $(tail -c 300 "$SCRATCH/blake3.err" 2>/dev/null))"
+	if [ "$BLAKE_RC" -ne 0 ]; then echo "(rc=$BLAKE_RC; stderr tail: $(tail -c 300 "$SCRATCH/blake3.err" 2>/dev/null))"; fi
 	echo
 	echo "### parquet_throughput"
 	echo
@@ -353,7 +353,7 @@ fi
 		echo "(empty stdout; rc=$PARQUET_RC; stderr: $(tail -c 300 "$SCRATCH/parquet.err" 2>/dev/null))"
 	fi
 	echo '```'
-	[ $PARQUET_RC -ne 0 ] && echo "(rc=$PARQUET_RC; stderr tail: $(tail -c 300 "$SCRATCH/parquet.err" 2>/dev/null))"
+	if [ "$PARQUET_RC" -ne 0 ]; then echo "(rc=$PARQUET_RC; stderr tail: $(tail -c 300 "$SCRATCH/parquet.err" 2>/dev/null))"; fi
 	echo
 	echo "### perf_baseline"
 	echo
@@ -366,7 +366,7 @@ fi
 		echo "(empty stdout; rc=$PERF_RC; stderr tail: $(tail -c 300 "$SCRATCH/perf.err" 2>/dev/null))"
 	fi
 	echo '```'
-	[ $PERF_RC -ne 0 ] && echo "(rc=$PERF_RC; stderr tail: $(tail -c 300 "$SCRATCH/perf.err" 2>/dev/null))"
+	if [ "$PERF_RC" -ne 0 ]; then echo "(rc=$PERF_RC; stderr tail: $(tail -c 300 "$SCRATCH/perf.err" 2>/dev/null))"; fi
 } >"$OUT"
 
 printf '0\n' >"$STREAK_FILE"

@@ -4,7 +4,7 @@
 # the shared tree); sha256-exact restore, fail-closed; mtime bump law.
 # Exit 0 = AFTER (fix present) passes AND BEFORE (scalar-leaf mutation)
 # flips to FAIL. A court that cannot flip is FAIL.
-set -u
+set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 CRATE=$REPO/crates/cgap-blake3
@@ -27,8 +27,8 @@ cp /tmp/af3_probe.rs "$SANDBOX/tests/af3_court_probe.rs"
 
 echo "[COURT] AFTER arm (fix present): expect PASS"
 AFTER=PASS
-OUT=$(cd "$SANDBOX" && cargo test --release --test af3_court_probe 2>&1)
-RC=$?
+RC=0
+OUT=$(cd "$SANDBOX" && cargo test --release --test af3_court_probe 2>&1) || RC=$?
 echo "$OUT" | tail -3
 if [ $RC -ne 0 ]; then AFTER=FAIL; fi
 echo "[COURT] AFTER arm result: $AFTER"
@@ -44,8 +44,8 @@ if ! grep -q "SHIM-COURT" "$SANDBOX/src/lib.rs"; then
   echo "COURT FAIL: mutation marker missing"; exit 1
 fi
 BEFORE=FAIL
-OUT=$(cd "$SANDBOX" && cargo test --release --test af3_court_probe 2>&1)
-RC=$?
+RC=0
+OUT=$(cd "$SANDBOX" && cargo test --release --test af3_court_probe 2>&1) || RC=$?
 echo "$OUT" | tail -3
 if [ $RC -eq 0 ]; then BEFORE=PASS; fi
 echo "[COURT] BEFORE arm result: $BEFORE (must be FAIL to flip)"

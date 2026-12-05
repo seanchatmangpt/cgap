@@ -20,9 +20,9 @@
 #       1 at least one red (FAIL or STALE)
 #       2 usage error
 #       3 fail-closed: manifest missing or parsed to zero entries
-set -u
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 3
 
 if [ -t 1 ]; then
   C_G=$'\033[0;32m'; C_Y=$'\033[0;33m'; C_R=$'\033[0;31m'; C_N=$'\033[0m'
@@ -71,14 +71,15 @@ run_manifest() {
   echo "== Definition of Done — milestone v26.10.31"
   echo "manifest: $manifest ($(printf '%s\n' "$rows" | wc -l | tr -d ' ') entries)"
   local red=0 yellow=0 green=0 pending_ids="" red_ids=""
-  local id cls expt desc chk ev out rc status detail col row
+  local id expt desc chk ev out rc status detail col row
   while IFS= read -r row; do
-    IFS=$'\x1f' read -r id cls expt desc chk ev <<< "$row"
+    IFS=$'\x1f' read -r id _ expt desc chk ev <<< "$row"
     status=""
     if [ -z "$chk" ]; then
       rc="parser"; out="manifest defect: empty check field"; status=FAIL
     else
-      out="$(bash -c "$chk" 2>&1)"; rc=$?
+      rc=0
+      out="$(bash -c "$chk" 2>&1)" || rc=$?
     fi
     if [ "$expt" = "pass" ] && [ "$rc" -eq 0 ]; then status=PASS
     elif [ "$expt" = "advisory" ] && [ "$rc" -eq 0 ]; then status=PASS
@@ -91,7 +92,7 @@ run_manifest() {
       PASS) green=$((green+1)); col=$C_G ;;
       ADV-SKIP|PENDING)
         yellow=$((yellow+1)); col=$C_Y
-        [ "$status" = PENDING ] && pending_ids="$pending_ids $id" ;;
+        if [ "$status" = PENDING ]; then pending_ids="$pending_ids $id"; fi ;;
       *) red=$((red+1)); col=$C_R; red_ids="$red_ids $id" ;;
     esac
     detail="$(printf '%s\n' "$out" | grep -m1 . || true)"
@@ -191,12 +192,12 @@ selftest() {
     echo "check = \"grep -q 'F = None;' $t/fixture\""
     echo 'evidence = "selftest"'
   } >> "$m"
-  local outA rcA fails=0 line
-  outA="$(run_manifest "$m")"; rcA=$?
+  local outA rcA=0 fails=0 line
+  outA="$(run_manifest "$m")" || rcA=$?
   printf '%s\n' "$outA" | sed 's/^/    | /'
   assert_line() {
     local id="$1" want="$2"
-    line="$(printf '%s\n' "$outA" | grep -F "$id" | head -1)"
+    line="$(printf '%s\n' "$outA" | grep -F "$id" | head -1 || true)"
     if [[ "$line" == *"[$want"* ]]; then
       printf '  ok  %-14s -> [%s\n' "$id" "$want"
     else
@@ -235,8 +236,8 @@ selftest() {
     echo 'check = "true"'
     echo 'evidence = "selftest"'
   } > "$mb"
-  local outB rcB
-  outB="$(run_manifest "$mb")"; rcB=$?
+  local outB rcB=0
+  outB="$(run_manifest "$mb")" || rcB=$?
   printf '%s\n' "$outB" | sed 's/^/    | /'
   if [ "$rcB" -eq 0 ] && printf '%s\n' "$outB" | grep -q 'GATES GREEN' \
      && printf '%s\n' "$outB" | grep -q 'selft-pending2'; then
@@ -256,14 +257,19 @@ selftest() {
 
 # --- main dispatch -----------------------------------------------------------
 case "${1:-}" in
-  --selftest) selftest; exit $? ;;
+  --selftest)
+    rc=0
+    selftest || rc=$?
+    exit "$rc" ;;
   -h|--help)
     awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print } /^$/{exit}' "$0" | head -40
     exit 0 ;;
   "")
-    run_manifest "$ROOT/docs/jira/v26.10.31/dod-manifest.toml"
-    exit $? ;;
+    rc=0
+    run_manifest "$ROOT/docs/jira/v26.10.31/dod-manifest.toml" || rc=$?
+    exit "$rc" ;;
   *)
-    run_manifest "$1"
-    exit $? ;;
+    rc=0
+    run_manifest "$1" || rc=$?
+    exit "$rc" ;;
 esac
