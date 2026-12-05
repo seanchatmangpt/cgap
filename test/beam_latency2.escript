@@ -48,7 +48,6 @@
 -on_load(init/0).
 
 -define(VERSION, <<"26.10.29">>).
--define(RELEASE_DIR, "/Users/sac/cgap/target/release").
 -define(GET_N, 10000).
 -define(GET_ROWS, 1024).
 -define(BURST_TARGET_NS, 10000000).
@@ -63,8 +62,9 @@ init() ->
     %% name the BEAM looks for. Reuse an existing correct symlink; refresh
     %% it only if stale (build-artifact dir, same dance as
     %% test/beam_test.escript).
-    Dylib = ?RELEASE_DIR ++ "/libcgap_beam.dylib",
-    NifBase = ?RELEASE_DIR ++ "/libcgap_beam",
+    RelDir = release_dir(),
+    Dylib = filename:join(RelDir, "libcgap_beam.dylib"),
+    NifBase = filename:join(RelDir, "libcgap_beam"),
     So = NifBase ++ ".so",
     case file:read_link(So) of
         {ok, Dylib} ->
@@ -85,6 +85,35 @@ init() ->
             erlang:halt(2)
     end.
 
+release_dir() ->
+    filename:join([cgap_root(), "target", "release"]).
+
+cgap_root() ->
+    case os:getenv("CGAP_ROOT") of
+        {ok, Val} when is_list(Val), Val =/= "" ->
+            Val;
+        Val when is_list(Val), Val =/= "" ->
+            Val;
+        _ ->
+            AbsScript = normalize_path(filename:absname(escript:script_name())),
+            filename:dirname(filename:dirname(AbsScript))
+    end.
+
+normalize_path(Path) ->
+    Parts = filename:split(Path),
+    filename:join(lists:reverse(normalize_parts(Parts, []))).
+
+normalize_parts([], Acc) ->
+    Acc;
+normalize_parts(["." | Rest], Acc) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([".." | Rest], ["/"]) ->
+    normalize_parts(Rest, ["/"]);
+normalize_parts([".." | Rest], [_ | Acc]) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([Part | Rest], Acc) ->
+    normalize_parts(Rest, [Part | Acc]).
+
 main(_Args) ->
     print_env(),
     sanity(),
@@ -95,7 +124,7 @@ main(_Args) ->
 %% --- environment -----------------------------------------------------------
 
 print_env() ->
-    Dylib = ?RELEASE_DIR ++ "/libcgap_beam.dylib",
+    Dylib = filename:join(release_dir(), "libcgap_beam.dylib"),
     Sha = string:trim(os:cmd("shasum -a 256 " ++ Dylib), both),
     io:format("[env] erts=~s otp_release=~s~n",
               [erlang:system_info(version),

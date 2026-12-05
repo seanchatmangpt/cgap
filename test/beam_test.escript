@@ -24,15 +24,16 @@ init() ->
     %% from CGAP_BEAM_PROFILE ("release") and defaults to debug. os:getenv/1
     %% returns {ok, Val} on OTP <= 27 and the bare Val on OTP 28+; both
     %% shapes are accepted.
-    {Dylib, NifBase} =
+    ProfileDir =
         case os:getenv("CGAP_BEAM_PROFILE") of
             Rel when Rel =:= {ok, "release"}; Rel =:= "release" ->
-                {"/Users/sac/cgap/target/release/libcgap_beam.dylib",
-                 "/Users/sac/cgap/target/release/libcgap_beam"};
+                "release";
             _ ->
-                {"/Users/sac/cgap/target/debug/libcgap_beam.dylib",
-                 "/Users/sac/cgap/target/debug/libcgap_beam"}
+                "debug"
         end,
+    TargetDir = filename:join([cgap_root(), "target", ProfileDir]),
+    Dylib = filename:join(TargetDir, "libcgap_beam.dylib"),
+    NifBase = filename:join(TargetDir, "libcgap_beam"),
     So = NifBase ++ ".so",
     case file:read_link_info(So) of
         {ok, _} -> file:delete(So);
@@ -47,6 +48,32 @@ init() ->
             io:format("LOAD FAILED: ~p: ~ts~n", [Reason, Txt]),
             erlang:halt(1)
     end.
+
+cgap_root() ->
+    case os:getenv("CGAP_ROOT") of
+        {ok, Val} when is_list(Val), Val =/= "" ->
+            Val;
+        Val when is_list(Val), Val =/= "" ->
+            Val;
+        _ ->
+            AbsScript = normalize_path(filename:absname(escript:script_name())),
+            filename:dirname(filename:dirname(AbsScript))
+    end.
+
+normalize_path(Path) ->
+    Parts = filename:split(Path),
+    filename:join(lists:reverse(normalize_parts(Parts, []))).
+
+normalize_parts([], Acc) ->
+    Acc;
+normalize_parts(["." | Rest], Acc) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([".." | Rest], ["/"]) ->
+    normalize_parts(Rest, ["/"]);
+normalize_parts([".." | Rest], [_ | Acc]) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([Part | Rest], Acc) ->
+    normalize_parts(Rest, [Part | Acc]).
 
 expect(Actual, Expected, Label) ->
     case Actual of

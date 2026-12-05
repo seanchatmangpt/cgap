@@ -39,14 +39,14 @@
 -on_load(init/0).
 
 -define(VERSION, <<"26.10.29">>).
--define(RELEASE_DIR, "/Users/sac/cgap/target/release").
 -define(NS, [1000, 4000, 16384, 65536, 262144]).
 -define(REPS, 20).
 -define(WARMUP, 3).
 
 init() ->
-    Dylib = ?RELEASE_DIR ++ "/libcgap_beam.dylib",
-    NifBase = ?RELEASE_DIR ++ "/libcgap_beam",
+    RelDir = filename:join([cgap_root(), "target", "release"]),
+    Dylib = filename:join(RelDir, "libcgap_beam.dylib"),
+    NifBase = filename:join(RelDir, "libcgap_beam"),
     So = NifBase ++ ".so",
     case file:read_link_info(Dylib) of
         {ok, _} ->
@@ -76,6 +76,32 @@ init() ->
             io:format("LOAD FAILED: ~p: ~ts~n", [Reason, Txt]),
             erlang:halt(2)
     end.
+
+cgap_root() ->
+    case os:getenv("CGAP_ROOT") of
+        {ok, Val} when is_list(Val), Val =/= "" ->
+            Val;
+        Val when is_list(Val), Val =/= "" ->
+            Val;
+        _ ->
+            AbsScript = normalize_path(filename:absname(escript:script_name())),
+            filename:dirname(filename:dirname(AbsScript))
+    end.
+
+normalize_path(Path) ->
+    Parts = filename:split(Path),
+    filename:join(lists:reverse(normalize_parts(Parts, []))).
+
+normalize_parts([], Acc) ->
+    Acc;
+normalize_parts(["." | Rest], Acc) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([".." | Rest], ["/"]) ->
+    normalize_parts(Rest, ["/"]);
+normalize_parts([".." | Rest], [_ | Acc]) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([Part | Rest], Acc) ->
+    normalize_parts(Rest, [Part | Acc]).
 
 main(_Args) ->
     print_env(),

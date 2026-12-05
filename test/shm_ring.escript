@@ -38,11 +38,6 @@
 -export([main/1]).
 
 -define(VERSION, <<"26.10.29">>).
--define(ROOT, "/Users/sac/cgap").
--define(SHM_RS, ?ROOT ++ "/crates/cgap-beam/src/shm.rs").
--define(BUILD_DIR, "/tmp/cgap-l9").
--define(TEST_BIN, ?BUILD_DIR ++ "/shm_test").
--define(HELPER_BIN, ?BUILD_DIR ++ "/shm_helper").
 -define(N_THR, 8192).  %% 8192 x 64 KiB = 512 MiB cross-process
 -define(N_PING, 2000).
 -define(PORT_TIMEOUT_MS, 180000).
@@ -59,14 +54,15 @@ main(_Args) ->
 %% ---------- Stage R: rustc ----------
 
 stage_rustc() ->
-    filelib:ensure_dir(filename:join(?BUILD_DIR, "x")),
+    ShmRs = shm_rs(),
+    filelib:ensure_dir(filename:join(build_dir(), "x")),
     CmdTest = io_lib:format(
         "rustc --edition 2021 --test ~s -C opt-level=3 -o ~s",
-        [?SHM_RS, ?TEST_BIN]),
+        [ShmRs, test_bin()]),
     {0, _} = rustc(CmdTest, "test-bin"),
     CmdBin = io_lib:format(
         "rustc --edition 2021 ~s -C opt-level=3 -o ~s",
-        [?SHM_RS, ?HELPER_BIN]),
+        [ShmRs, helper_bin()]),
     {0, _} = rustc(CmdBin, "helper-bin"),
     io:format("[R] PASS rustc test-bin + helper-bin~n"),
     ok.
@@ -87,7 +83,7 @@ stage_suite() ->
     {Status, Out} =
         run_port("/bin/zsh", ["-c",
             lists:flatten(io_lib:format("~s --nocapture --test-threads=1",
-                                        [?TEST_BIN]))],
+                                        [test_bin()]))],
             120000),
     Lines = binary_lines(Out),
     %% libtest glues a test's first println onto its "test ... " line, so
@@ -111,7 +107,7 @@ stage_suite() ->
 
 stage_throughput() ->
     Name = <<"/avl9es_thr">>,
-    {Status, Out} = run_port(?HELPER_BIN,
+    {Status, Out} = run_port(helper_bin(),
         [<<"serve-throughput">>, Name, integer_to_binary(?N_THR)],
         ?PORT_TIMEOUT_MS),
     case {Status, serve_ok(Out, <<"SERVE THROUGHPUT">>)} of
@@ -139,7 +135,7 @@ stage_throughput() ->
 stage_pingpong() ->
     Req = <<"/avl9es_req">>,
     Rsp = <<"/avl9es_rsp">>,
-    {Status, Out} = run_port(?HELPER_BIN,
+    {Status, Out} = run_port(helper_bin(),
         [<<"serve-pingpong">>, Req, Rsp, integer_to_binary(?N_PING)],
         ?PORT_TIMEOUT_MS),
     case {Status, serve_ok(Out, <<"SERVE PINGPONG">>)} of
@@ -212,6 +208,51 @@ kv(Bin, LineTag, Key) ->
                 [] -> undefined
             end
     end.
+
+cgap_root() ->
+    case os:getenv("CGAP_ROOT") of
+        {ok, Val} when is_list(Val), Val =/= "" ->
+            Val;
+        Val when is_list(Val), Val =/= "" ->
+            Val;
+        _ ->
+            AbsScript = normalize_path(filename:absname(escript:script_name())),
+            filename:dirname(filename:dirname(AbsScript))
+    end.
+
+normalize_path(Path) ->
+    Parts = filename:split(Path),
+    filename:join(lists:reverse(normalize_parts(Parts, []))).
+
+normalize_parts([], Acc) ->
+    Acc;
+normalize_parts(["." | Rest], Acc) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([".." | Rest], ["/"]) ->
+    normalize_parts(Rest, ["/"]);
+normalize_parts([".." | Rest], [_ | Acc]) ->
+    normalize_parts(Rest, Acc);
+normalize_parts([Part | Rest], Acc) ->
+    normalize_parts(Rest, [Part | Acc]).
+
+shm_rs() ->
+    filename:join([cgap_root(), "crates", "cgap-beam", "src", "shm.rs"]).
+
+build_dir() ->
+    case os:getenv("CGAP_L9_BUILD_DIR") of
+        {ok, Val} when is_list(Val), Val =/= "" ->
+            Val;
+        Val when is_list(Val), Val =/= "" ->
+            Val;
+        _ ->
+            "/tmp/cgap-l9"
+    end.
+
+test_bin() ->
+    filename:join(build_dir(), "shm_test").
+
+helper_bin() ->
+    filename:join(build_dir(), "shm_helper").
 
 safe_float(undefined) -> {error, undefined};
 safe_float(Bin) ->
