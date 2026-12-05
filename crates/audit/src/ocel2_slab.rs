@@ -757,8 +757,8 @@ impl Ocel2ColumnarLog {
     #[must_use]
     pub fn object_ids_for(&self, i: usize) -> &[u64] {
         let mut start = 0usize;
-        for k in 0..i.min(self.object_count.len()) {
-            start = start.saturating_add(self.object_count[k] as usize);
+        for &count in self.object_count.iter().take(i) {
+            start = start.saturating_add(count as usize);
         }
         let end = start.saturating_add(self.object_count.get(i).copied().unwrap_or(0) as usize);
         let end = end.min(self.object_ids.len());

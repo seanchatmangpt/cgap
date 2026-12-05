@@ -547,7 +547,6 @@ fn check_loop(
 /// validated log and a compiled model (see [`verify`]); allocation-free by
 /// construction — reads columns and the prebuilt index, returns the verdict
 /// by value. This is the path the §5 allocation law and its court target.
-#[must_use]
 pub fn check(
     log: &Ocel2ColumnarLog,
     index: &BindingIndex,

@@ -64,12 +64,15 @@ pub struct EnclavePipeline<'att> {
     /// BLAKE3 hash entry.
     hash: fn(&[u8]) -> [u8; 32],
     /// Git pack write entry.
-    pack_write: for<'a> fn(&[&'a [u8]]) -> Result<alloc::vec::Vec<u8>, cgap_git::GitError>,
+    pack_write: PackWriteFn,
     /// Parquet sealer seam (factory-closed at the sealing stage).
     _seal: PhantomData<cgap_parquet::footer::FooterSealer<'static>>,
     /// DRed cascade scratch seam (caller-leased, zero heap).
     _cascade: PhantomData<&'static ()>,
 }
+
+/// Git pack-write kernel function pointer signature.
+pub type PackWriteFn = for<'a> fn(&[&'a [u8]]) -> Result<alloc::vec::Vec<u8>, cgap_git::GitError>;
 
 impl<'att> EnclavePipeline<'att> {
     /// Wire an [`EnclavePipeline`] against a real P28 attestation.
@@ -132,9 +135,7 @@ impl<'att> EnclavePipeline<'att> {
 
     /// The git pack-write entry (real `fn` pointer, same surface as
     /// `Self::ingress_fn`).
-    pub fn pack_write_fn(
-        &self,
-    ) -> for<'a> fn(&[&'a [u8]]) -> Result<alloc::vec::Vec<u8>, cgap_git::GitError> {
+    pub fn pack_write_fn(&self) -> PackWriteFn {
         self.pack_write
     }
 }
@@ -278,8 +279,7 @@ mod wiring_courts {
         let att = root_att([7u8; 32]);
         let pip = EnclavePipeline::new(&att).expect("root license admits");
         let seam = pip.pack_write_fn();
-        let kernel: for<'a> fn(&[&'a [u8]]) -> Result<alloc::vec::Vec<u8>, cgap_git::GitError> =
-            cgap_git::write_pack_v2;
+        let kernel: PackWriteFn = cgap_git::write_pack_v2;
         assert!(
             core::ptr::fn_addr_eq(seam, kernel),
             "pack_write seam must be the kernel entry"
