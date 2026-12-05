@@ -180,6 +180,12 @@ fn stalled_client_dropped_and_accept_resumes() {
     // cannot verify; the tag gate must answer with a non-BUSY frozen-band
     // refusal (DIGEST_MISMATCH). Only an un-wedged accept loop can.
     let mut c = connect(&car);
+    // Install the client read deadline BEFORE writing probe_win: on macOS (XNU),
+    // setsockopt(SO_RCVTIMEO) on an AF_UNIX stream returns EINVAL once the peer
+    // has closed its end, which races if the sidecar sends the refusal word and
+    // drops the connection before set_read_timeout runs.
+    c.set_read_timeout(Some(DROP_DEADLINE))
+        .expect("C read deadline");
     // Lawful-shaped window: prefix + meta + EOS tail (body_len 0), so the
     // read completes and the TAG GATE (not a transport fault) refuses.
     let mut probe_win = vec![0u8; 8 + 120 + 8]; // body_len 0 -> tag mismatch
@@ -188,8 +194,6 @@ fn stalled_client_dropped_and_accept_resumes() {
     probe_win[4..8].copy_from_slice(&120u32.to_le_bytes());
     c.write_all(&probe_win).expect("probe window write");
     let mut word_c = [0u8; 4];
-    c.set_read_timeout(Some(DROP_DEADLINE))
-        .expect("C read deadline");
     c.read_exact(&mut word_c)
         .expect("C must be served (accept loop out of the wedge)");
     assert_ne!(
