@@ -1366,8 +1366,8 @@ pub fn verify(ek: &[u8; PK_BYTES], mu: &[u8; MU_BYTES], sig: &[u8; SIG_BYTES]) -
     hs.absorb(&packed);
     hs.squeeze_into(&mut ct2);
     let mut diff = 0u8;
-    for i in 0..CTILDE_BYTES {
-        diff |= ct2[i] ^ sig_parts.c_tilde[i];
+    for (&a, &b) in ct2.iter().zip(sig_parts.c_tilde.iter()) {
+        diff |= a ^ b;
     }
     diff == 0
 }

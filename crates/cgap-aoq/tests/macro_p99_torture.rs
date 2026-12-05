@@ -408,7 +408,7 @@ fn i1_bimodal_size_storm() {
     }
     let frames = 20_000;
     let body_len = |i: usize| -> usize {
-        if i % 2 == 0 {
+        if i.is_multiple_of(2) {
             SMALL_BODY
         } else {
             3800 + (i % 57)
