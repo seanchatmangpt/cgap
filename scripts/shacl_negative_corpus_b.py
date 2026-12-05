@@ -368,7 +368,6 @@ def run_odrl_case(ttl: bytes, base_hash: str, rows: list[dict],
 
     base = tiling(parse(ttl))
     restored = canon_hash(parse(ttl)) == base_hash
-    base_exact = all(exact for *_x, exact in base)
     for label, aum, harbor, duty, branch, exact in base:
         rows.append(dict(case="N-14", probe=label, verdict=branch,
                          pinned="odrl:lt|odrl:gte tile",
@@ -486,7 +485,6 @@ def main() -> int:
     print()
     print(f"{'case':6} {'probe':38} {'verdict':18} {'pinned':20} observed")
     hard_fail = False
-    flips = 0
     required_flips = {"N-08", "N-09", "N-10", "N-11", "N-12", "N-13"}
     seen_flips: set[str] = set()
     for r in rows:

@@ -558,7 +558,7 @@ def discover_artifacts(crate_dir: Path, pkg: str, bins: list, crate_types: list,
         # Nightly-cargo layout (witnessed on 1.101.0-nightly, this repo):
         # library units land under build/<pkg>/<hash>/out/ instead of deps/.
         build_layout = target_dir / profile / "build" / pkg
-        for rlib in build_layout.glob(f"*/out/*.rlib"):
+        for rlib in build_layout.glob("*/out/*.rlib"):
             stem = rlib.name[3:]  # strip lib
             if stem.startswith(pkg_us + "-") or stem.startswith(pkg_us + ".") or stem == pkg_us:
                 out.add(rlib)
@@ -2153,12 +2153,16 @@ def court_cross_impl(vocab, vocab_source, _workdir):
     back = bosym_parse(blob)
     if [(s, k, n) for s, k, n in back] != entries:
         return ("TX_cross_impl_framing", "FAIL", "Python round-trip diverged")
+    refused_cuts = 0
     for cut in range(1, len(blob)):
         try:
             bosym_parse(blob[:cut])
             return ("TX_cross_impl_framing", "FAIL", f"truncation at {cut} accepted")
         except VocabError:
-            pass
+            refused_cuts += 1
+    if refused_cuts != len(blob) - 1:
+        return ("TX_cross_impl_framing", "FAIL",
+                f"truncation refusal conservation mismatch: {refused_cuts} != {len(blob) - 1}")
     if vocab_source.startswith("archive:"):
         return ("TX_cross_impl_framing", "PASS",
                 f"python reader round-trip + every-offset truncation refusal; live vocab from Rust-generated archive ({vocab_source})")
@@ -2354,7 +2358,7 @@ def cmd_courts(args) -> int:
     def run_court(name, thunk):
         try:
             results.append(thunk())
-        except Exception as exc:  # noqa: BLE001 — isolation is the point
+        except Exception as exc:  # isolation is the point
             results.append((name, "FAIL",
                             f"court raised {type(exc).__name__}: {exc}"))
     try:

@@ -470,9 +470,9 @@ def binary_mutant_court(scratch, witness_arc, fns):
             body = text.split(mm.group(0), 1)[1]
             nxt = re.search(r"\n[0-9a-f]+ <_RNv", body)
             region = body[:nxt.start()] if nxt else body
-            ops = [OBJDUMP_INSTR_RE.match(l).group(2)
-                   for l in region.splitlines()
-                   if OBJDUMP_INSTR_RE.match(l)]
+            ops = [OBJDUMP_INSTR_RE.match(line).group(2)
+                   for line in region.splitlines()
+                   if OBJDUMP_INSTR_RE.match(line)]
             cands.append((sym, ops))
         tgt = next(((s, o) for s, o in cands
                     if clean_target in s), None) or \
@@ -509,9 +509,9 @@ def binary_mutant_court(scratch, witness_arc, fns):
         body = od2.stdout.split(m1.group(0), 1)[1]
         nxt = re.search(r"\n[0-9a-f]+ <_RNv", body)
         region = body[:nxt.start()] if nxt else body
-        post_ops = [OBJDUMP_INSTR_RE.match(l).group(2)
-                    for l in region.splitlines()
-                    if OBJDUMP_INSTR_RE.match(l)]
+        post_ops = [OBJDUMP_INSTR_RE.match(line).group(2)
+                    for line in region.splitlines()
+                    if OBJDUMP_INSTR_RE.match(line)]
         flipped = post_ops.count("bnez") == pre_ops.count("bnez") + 1
         after_sha = sha(witness_arc)
         print(f"[BINMUT] member={mname[:40]} sym={sym[:50]}... patched "

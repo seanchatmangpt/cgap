@@ -771,8 +771,8 @@ def acquire_campaign_lock():
         try:
             with open(CAMPAIGN_LOCK_PATH, "rb") as f:
                 holder = f.read().decode(errors="replace").strip() or holder
-        except OSError:
-            pass
+        except OSError as exc:
+            holder = f"unreadable ({exc})"
         print("GATE REFUSED: CAMPAIGN LOCK HELD on %s (%s) — another "
               "mutation campaign is live on this checkout; two gate "
               "campaigns must never interleave mutants on one shared tree "
@@ -1798,9 +1798,9 @@ def mode_interference_court(report=None):
                             "(court fixture broken)")
 
         # Arm V: neuter via the gate's own cmp-swap on the anchor line.
-        anchor_lines = [i for i, l in enumerate(gate_src.decode().split("\n"), 1)
-                        if l.strip().startswith("if current_sha ==")
-                        and INTERFERENCE_ANCHOR in l]
+        anchor_lines = [i for i, line in enumerate(gate_src.decode().split("\n"), 1)
+                        if line.strip().startswith("if current_sha ==")
+                        and INTERFERENCE_ANCHOR in line]
         if len(anchor_lines) != 1:
             failures.append("V: anchor %r matches %d lines in the gate "
                             "(need exactly 1)" % (INTERFERENCE_ANCHOR,
@@ -1833,7 +1833,7 @@ def mode_interference_court(report=None):
                         loader.exec_module(nmod)
                     else:
                         nmod = None
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     failures.append("V: neutered module failed to load: %s"
                                     % exc)
                     nmod = None
@@ -2258,8 +2258,8 @@ def main():
         if len(parts_spec) != 4:
             print("BAD --equivalent key: %s" % spec, file=sys.stderr)
             return EXIT_REFUSE
-        f, l, o, i = parts_spec
-        triaged[(f, int(l), o, int(i))] = justification
+        sf, sl, so, si = parts_spec
+        triaged[(sf, int(sl), so, int(si))] = justification
 
     equivalent_count = 0
     defect_rows = []

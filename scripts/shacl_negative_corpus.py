@@ -215,7 +215,7 @@ def main() -> int:
 
     try:
         base = Graph().parse(data=ttl, format="turtle")
-    except Exception as exc:  # noqa: BLE001 — fail closed on parse errors
+    except Exception as exc:  # fail closed on parse errors
         print(f"FAIL: TTL parse error: {exc}")
         return 1
 
@@ -230,7 +230,7 @@ def main() -> int:
 
     print("== SHACL negative corpus court (N-01..N-07) ==")
     print(f"engine: {engine}")
-    print(f"artifact: docs/jira/v26.10.31/19-ontology-ttl.md")
+    print("artifact: docs/jira/v26.10.31/19-ontology-ttl.md")
     print(f"ttl sha256: {ttl_sha}")
     print(f"base self-validation: Conforms True, REFUSAL codes: {sorted(base_run['codes_all'])}")
 

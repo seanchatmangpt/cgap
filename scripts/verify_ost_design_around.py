@@ -120,7 +120,7 @@ def run_grep(pattern, paths, repo):
         return 2, []
     argv = ["grep", "-rnE", pattern] + existing
     proc = subprocess.run(argv, capture_output=True, text=True)
-    return proc.returncode, [l for l in proc.stdout.splitlines() if l]
+    return proc.returncode, [line for line in proc.stdout.splitlines() if line]
 
 
 def classify_hits(hits):
@@ -196,7 +196,7 @@ def verdict_for_row(row, repo):
         return v
     proc = subprocess.run(argv, capture_output=True, text=True)
     v["grep_exit"] = proc.returncode
-    hits = [l for l in proc.stdout.splitlines() if l]
+    hits = [line for line in proc.stdout.splitlines() if line]
     src, tests = classify_hits(hits)
     v["src_hits"] = [h["hit"] for h in mechanism_src_hits(src)]
     v["src_hit_classification"] = mechanism_src_hits(src)

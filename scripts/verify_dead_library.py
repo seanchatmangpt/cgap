@@ -133,7 +133,7 @@ def run_gate(enumerate_root: Path | None = None, quiet: bool = False) -> int:
     target_dir = Path(os.environ.get("DEADLIB_TARGET", DEFAULT_LEASE))
     if enumerate_root is None:
         if build_consumers(target_dir) != 0:
-            print(f"DEAD_LIBRARY_SUBJECT_MISSING: consumer release build failed")
+            print("DEAD_LIBRARY_SUBJECT_MISSING: consumer release build failed")
             return EXIT_MISSING
     seen = {}
     scanned = []
@@ -196,7 +196,8 @@ def self_check() -> int:
     lib = sandbox / "src" / "lib.rs"
     lib.write_text(lib.read_text() + "\n#[no_mangle]\n"
                    "pub fn unconsumed_stub() -> u64 { 0 }\n")
-    import io, contextlib
+    import contextlib
+    import io
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         rc_a = run_gate(enumerate_root=sandbox, quiet=True)

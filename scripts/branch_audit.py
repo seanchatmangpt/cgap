@@ -235,7 +235,7 @@ def classify(insns, budgets):
         if tgt < addr:
             loops.setdefault(tgt, []).append(addr)
     # primary extent per loop head: [head, max(latch)]
-    loop_extent = {h: (h, max(l)) for h, l in loops.items()}
+    loop_extent = {h: (h, max(latches_addrs)) for h, latches_addrs in loops.items()}
 
     latches, body_conds, dispatch = [], [], []
     unaccounted = []
@@ -399,8 +399,8 @@ def main():
                 insns = parse_insns(body)
                 ok, lines, n_cond, _n_body = audit_one(
                     w, insns, (0, 0, 0), False, 0)
-                for l in lines:
-                    print(l)
+                for line in lines:
+                    print(line)
                 if not ok:
                     fails.append(f"{w}: budget/class violation")
                 total_itemized += n_cond
@@ -418,13 +418,13 @@ def main():
                 ok, lines, n_cond, n_body = audit_one(
                     disp, insns, budgets, disp in REQUIRE_VEC_PRIMARY,
                     FAIL_BUDGETS[disp])
-                for l in lines:
-                    print(l)
+                for line in lines:
+                    print(line)
                 if not ok:
                     fails.append(f"{disp}: budget/class violation")
                 total_itemized += n_cond
                 total_fail += sum(
-                    1 for l in lines if l.startswith("    FAIL-PATH"))
+                    1 for line in lines if line.startswith("    FAIL-PATH"))
                 kernels_scanned += 1
                 # branch-free inner loop = zero conditionals inside any loop
                 # body (the charter surface); latches/dispatch still itemized.

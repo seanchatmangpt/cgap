@@ -127,7 +127,7 @@ def check_workspace_freshness():
             ["cargo", "metadata", "--no-deps", "--format-version", "1"],
             cwd=CGAP_ROOT, capture_output=True, text=True, timeout=60,
         ).stdout
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return record(name, "RED", "cargo metadata failed: {}".format(e))
     import json
     try:
@@ -281,14 +281,14 @@ def check_c06_workspace_check(full=False):
         return record(name, "WARN", "cargo check failed to run: {}".format(e),
                       "cargo check --workspace 2>&1 | head -50")
     if p.returncode != 0:
-        tail = [l.strip() for l in (p.stderr or "").splitlines()
-                if l.strip()][-3:]
+        tail = [line.strip() for line in (p.stderr or "").splitlines()
+                if line.strip()][-3:]
         return record(name, "WARN",
                       "cargo check exit {}: {}".format(p.returncode,
                                                        " | ".join(tail)),
                       "cargo check --workspace 2>&1 | head -50")
-    warns = sum(1 for l in (p.stderr or "").splitlines()
-                if l.strip().startswith("warning:"))
+    warns = sum(1 for line in (p.stderr or "").splitlines()
+                if line.strip().startswith("warning:"))
     if warns:
         return record(name, "WARN", "exit 0 with {} warning(s)".format(warns),
                       "cargo check --workspace 2>&1 | grep -A3 warning")
@@ -368,8 +368,8 @@ def check_c09_lsl():
     except OSError as e:
         return record(name, "WARN", "ctq_report.rs unreadable: {}".format(e),
                       "expected crates/bench/src/bin/ctq_report.rs")
-    line = next((l for l in src.splitlines()
-                 if "const LSL_RATIFIED: Option<f64> =" in l), None)
+    line = next((src_line for src_line in src.splitlines()
+                 if "const LSL_RATIFIED: Option<f64> =" in src_line), None)
     if line is None:
         return record(name, "WARN", "LSL_RATIFIED const not found",
                       "inspect crates/bench/src/bin/ctq_report.rs")
