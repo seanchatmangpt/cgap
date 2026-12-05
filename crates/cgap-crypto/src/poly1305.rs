@@ -12,8 +12,6 @@
 //! finish's `h + 5 - 2^130` trick reduces `mod p = 2^130 - 5` in exactly
 //! one constant-time pass.
 
-#![allow(dead_code)] // PG-A3 wave: surface lands ahead of its consumers.
-
 /// Authenticator tag width: 16 bytes (128 bits).
 pub const TAG_LEN: usize = 16;
 /// One-time key width: 16 bytes `r` (clamped) + 16 bytes `s` (pad).

@@ -21,8 +21,6 @@
 //!    `ALGORITHM_ID_*` constants pin provisional codes (§10 FIPS-drift risk
 //!    calls for a pinned id) pending lane-court ratification.
 
-#![allow(dead_code)] // Wave-1 ML-DSA-shape consts wait on the Wave-3 PQC gate.
-
 use crate::lease::{Lease, PhiLease, PHI_LEASE_LEN};
 use alloc::vec::Vec;
 use cgap_blake3::{compress_scalar, hash, CHUNK_END, CHUNK_START, ROOT};

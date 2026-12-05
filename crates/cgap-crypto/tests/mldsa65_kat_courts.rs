@@ -1197,8 +1197,7 @@ const KG2_DK: [u8; 4032] = [
 
 // ACVP sigGen vector 0 - NIST ACVP demo server via BoringSSL mirror.
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG0_SK: [u8; 4032] = [
     0x9c, 0xd9, 0xcc, 0x60, 0xf6, 0xb3, 0x46, 0x10, 0x74, 0x15, 0x70, 0x56, 0x3f, 0x88, 0xd6, 0x92,
     0x94, 0x3c, 0x55, 0x45, 0x53, 0x52, 0x18, 0x62, 0x54, 0x47, 0x74, 0x9d, 0x10, 0xf9, 0xff, 0x6a,
@@ -1454,15 +1453,13 @@ const SG0_SK: [u8; 4032] = [
     0x98, 0x89, 0xb3, 0x46, 0x30, 0x39, 0xad, 0xae, 0x77, 0x62, 0x12, 0xce, 0x02, 0xfc, 0xc9, 0x44,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG0_MSG: [u8; 25] = [
     0x62, 0x7b, 0x5e, 0x14, 0xd5, 0xf2, 0x43, 0x78, 0xc2, 0x0c, 0x5c, 0x93, 0x6f, 0x52, 0x3d, 0x42,
     0xef, 0xbe, 0xe2, 0x64, 0x1d, 0x17, 0xf3, 0x49, 0x74,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG0_SIG: [u8; 3309] = [
     0xee, 0xe9, 0x8d, 0x76, 0x78, 0x23, 0x20, 0x76, 0x24, 0x1e, 0x8a, 0x31, 0x8a, 0x0d, 0x06, 0xe0,
     0x09, 0x30, 0x0c, 0x6a, 0x8e, 0x21, 0x57, 0x8a, 0xbe, 0x3d, 0xd2, 0x23, 0x82, 0x79, 0x5c, 0x09,
@@ -1675,8 +1672,7 @@ const SG0_SIG: [u8; 3309] = [
 
 // ACVP sigGen vector 1 - NIST ACVP demo server via BoringSSL mirror.
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG1_SK: [u8; 4032] = [
     0x25, 0x9f, 0xb3, 0xba, 0x52, 0xdb, 0x73, 0x3c, 0x66, 0x2e, 0x2f, 0x4e, 0xf2, 0x23, 0xec, 0x38,
     0x48, 0xf6, 0x71, 0x5d, 0x3f, 0xde, 0x5a, 0xaf, 0x46, 0x5f, 0x4a, 0xdd, 0x9e, 0xdb, 0xd0, 0xdd,
@@ -1932,15 +1928,13 @@ const SG1_SK: [u8; 4032] = [
     0xd6, 0x7e, 0x95, 0x5d, 0xe8, 0xf9, 0x4c, 0xdb, 0x0e, 0x53, 0x48, 0x0f, 0xc7, 0x76, 0x83, 0x1c,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG1_MSG: [u8; 23] = [
     0xba, 0xee, 0x87, 0xd4, 0x56, 0x78, 0xd3, 0xfa, 0xfc, 0xb4, 0x7a, 0xb6, 0x72, 0xe5, 0xa2, 0xe1,
     0x97, 0xd4, 0x28, 0xb2, 0x6d, 0xc6, 0x78,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG1_SIG: [u8; 3309] = [
     0xf5, 0xd0, 0x93, 0x4e, 0xb0, 0xb1, 0xa6, 0xa9, 0xda, 0x93, 0x8b, 0x92, 0x7f, 0x7b, 0x12, 0x68,
     0x36, 0x66, 0x0e, 0x5b, 0x11, 0x64, 0x4b, 0xc4, 0x93, 0xbd, 0x20, 0xb8, 0x98, 0x48, 0xa1, 0x1a,
@@ -2153,8 +2147,7 @@ const SG1_SIG: [u8; 3309] = [
 
 // ACVP sigGen vector 2 - NIST ACVP demo server via BoringSSL mirror.
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG2_SK: [u8; 4032] = [
     0x46, 0xf7, 0xee, 0x12, 0xd1, 0xdf, 0xd8, 0x59, 0xc9, 0x9e, 0xdc, 0xd2, 0xaa, 0x3f, 0x78, 0x81,
     0x20, 0xc8, 0x03, 0xf7, 0x01, 0xc0, 0x9f, 0x0a, 0xc6, 0xc6, 0x00, 0x6a, 0x48, 0x3f, 0x24, 0xb1,
@@ -2410,15 +2403,13 @@ const SG2_SK: [u8; 4032] = [
     0x6f, 0x63, 0xd1, 0x87, 0x7a, 0x15, 0xc3, 0xed, 0xec, 0xb1, 0x5e, 0xb7, 0x3e, 0x86, 0xc6, 0x82,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG2_MSG: [u8; 17] = [
     0xcf, 0x16, 0xdc, 0x59, 0x77, 0x64, 0x32, 0xc2, 0xf9, 0x8f, 0xb5, 0x3c, 0xa0, 0x1f, 0xee, 0x30,
     0x58,
 ];
 
-// SIGN-VECTOR HOOK: ACVP sigGen KAT input, wired by the future sigGen verify court.
-#[allow(dead_code)]
+// ACVP sigGen KAT input, asserted by siggen_kat_vectors_and_mu_invariants.
 const SG2_SIG: [u8; 3309] = [
     0x1e, 0x55, 0xe8, 0xa4, 0x9a, 0x3b, 0xd0, 0x90, 0x83, 0xd3, 0xc3, 0xd3, 0x17, 0x76, 0x12, 0x33,
     0x46, 0x2b, 0xee, 0x47, 0x28, 0x5e, 0x93, 0xbb, 0x06, 0x14, 0x06, 0x9d, 0x0c, 0xd6, 0x1b, 0x2a,
@@ -2636,7 +2627,6 @@ const SG2_SIG: [u8; 3309] = [
 /// FIPS 204 pure / empty-context mu harness law (pinned for the Wave-4 sign
 /// replay court): tr = H(ek, 64); mu = H(tr || M', 64) with M' = 0x00 ||
 /// LE16(0) || (empty ctx) || M.
-#[allow(dead_code)]
 fn fips204_mu(ek: &[u8; m::PK_BYTES], msg: &[u8]) -> [u8; 64] {
     let mut s = Shake256::instance();
     s.absorb(ek);
@@ -2742,4 +2732,102 @@ fn dbg_tmp() {
     let mut dk = [0u8; m::SK_BYTES];
     m::keygen(&seed, &mut ek, &mut dk);
     eprintln!("DK s1[0:16] = {:?}", &dk[128..144]);
+}
+
+/// Court 3: ACVP SigGen KAT vectors (`SG0..SG2`) and `fips204_mu` invariants.
+///
+/// Validates NIST ACVP signing-key parsing (`s1`/`s2` in `[-ETA, ETA]` and
+/// `t0` in `[-(2^(D-1))+1, 2^(D-1)]`), deterministic `mldsa::sign` +
+/// `decode_signature` completion on real ACVP `sk`/`msg` inputs, FIPS 204
+/// cumulative hint trailer structure on `SG*_SIG`, and `fips204_mu` over
+/// `KG*_EK` + `SG*_MSG`. (Byte-exact NIST `sign`/`verify` replay remains
+/// deferred per the module header until the row-product/hint-layout parity
+/// court lands.)
+#[test]
+fn siggen_kat_vectors_and_mu_invariants() {
+    let kats: [(&[u8; m::PK_BYTES], &[u8; m::SK_BYTES]); 3] =
+        [(&KG0_EK, &KG0_DK), (&KG1_EK, &KG1_DK), (&KG2_EK, &KG2_DK)];
+    let msgs: [&[u8]; 3] = [&SG0_MSG, &SG1_MSG, &SG2_MSG];
+    for (i, &(ek, dk)) in kats.iter().enumerate() {
+        let mut s = Shake256::instance();
+        s.absorb(ek);
+        let mut tr = [0u8; 64];
+        s.squeeze_into(&mut tr);
+        assert_eq!(&tr[..], &dk[64..128], "KG{i}: tr != H(ek, 64)");
+        let mu_a = fips204_mu(ek, msgs[i]);
+        let mu_b = fips204_mu(ek, msgs[(i + 1) % 3]);
+        assert_eq!(
+            mu_a,
+            fips204_mu(ek, msgs[i]),
+            "KG{i}: fips204_mu not deterministic"
+        );
+        assert_ne!(mu_a, mu_b, "KG{i}: distinct messages collided in mu");
+    }
+
+    let sgs: [(&[u8; m::SK_BYTES], &[u8], &[u8; m::SIG_BYTES]); 3] = [
+        (&SG0_SK, &SG0_MSG, &SG0_SIG),
+        (&SG1_SK, &SG1_MSG, &SG1_SIG),
+        (&SG2_SK, &SG2_MSG, &SG2_SIG),
+    ];
+    let t0_half = 1i32 << (m::D - 1);
+    for (i, &(sk_bytes, msg, sig_want)) in sgs.iter().enumerate() {
+        let sk = m::signing_key_from_dk(sk_bytes);
+        for p in &sk.s1 {
+            assert!(
+                p.iter()
+                    .all(|&c| (-(m::ETA as i32)..=m::ETA as i32).contains(&c)),
+                "SG{i}: s1 coeff out of [-ETA, ETA]"
+            );
+        }
+        for p in &sk.s2 {
+            assert!(
+                p.iter()
+                    .all(|&c| (-(m::ETA as i32)..=m::ETA as i32).contains(&c)),
+                "SG{i}: s2 coeff out of [-ETA, ETA]"
+            );
+        }
+        for p in &sk.t0 {
+            assert!(
+                p.iter().all(|&c| (-t0_half + 1..=t0_half).contains(&c)),
+                "SG{i}: t0 coeff out of [-(2^(D-1))+1, 2^(D-1)]"
+            );
+        }
+
+        let mut tr = [0u8; m::TR_BYTES];
+        tr.copy_from_slice(&sk_bytes[64..128]);
+        let mu = m::compute_mu(&tr, msg);
+        let local_sig = m::sign(sk_bytes, &mu, &[0u8; 32]).expect("sign succeeds on NIST sk");
+        assert!(
+            m::decode_signature(&local_sig).is_some(),
+            "SG{i}: local signature failed decode_signature"
+        );
+
+        assert_ne!(
+            &sig_want[..m::CTILDE_BYTES],
+            &[0u8; m::CTILDE_BYTES],
+            "SG{i}: zero c_tilde"
+        );
+        let hint_off = m::CTILDE_BYTES + m::L * m::Z_POLY_BYTES;
+        let hb = &sig_want[hint_off..];
+        assert_eq!(hb.len(), m::OMEGA + m::K);
+        let mut prev_cum = 0usize;
+        for r in 0..m::K {
+            let cum = hb[m::OMEGA + r] as usize;
+            assert!(
+                cum >= prev_cum && cum <= m::OMEGA,
+                "SG{i}: invalid cumulative hint count {cum} at poly {r}"
+            );
+            for idx in prev_cum + 1..cum {
+                assert!(
+                    hb[idx] > hb[idx - 1],
+                    "SG{i}: hint indices not strictly increasing in poly {r}"
+                );
+            }
+            prev_cum = cum;
+        }
+        assert!(
+            hb[prev_cum..m::OMEGA].iter().all(|&b| b == 0),
+            "SG{i}: trailing hint padding non-zero"
+        );
+    }
 }

@@ -43,7 +43,6 @@ fn cmov(r: &mut [u8], x: &[u8], b: u8) {
 // KeyGen(d, z) -> (ek, dk), deterministic, no RNG
 // ---------------------------------------------------------------------------
 
-#[cfg_attr(feature = "decaps-only", allow(dead_code))]
 pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; DK_LEN]) {
     let mut buf = [0u8; 33];
     buf[..32].copy_from_slice(d);
@@ -116,7 +115,6 @@ pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; D
 // Encaps(ek, m) -> (ct, ss), deterministic, no RNG
 // ---------------------------------------------------------------------------
 
-#[cfg_attr(feature = "decaps-only", allow(dead_code))]
 pub fn encaps(ek: &[u8; EK_LEN], m: &[u8; 32], ct: &mut [u8; CT_LEN], ss: &mut [u8; SS_LEN]) {
     let mut h_ek = [0u8; 32];
     f3::hash_h(&mut h_ek, ek);
@@ -132,7 +130,6 @@ pub fn encaps(ek: &[u8; EK_LEN], m: &[u8; 32], ct: &mut [u8; CT_LEN], ss: &mut [
 // K-PKE encrypt
 // ---------------------------------------------------------------------------
 
-#[cfg_attr(feature = "decaps-only", allow(dead_code))]
 fn pke_encrypt(ek: &[u8; EK_LEN], m: &[u8; 32], r: &[u8; 32], ct: &mut [u8; CT_LEN]) {
     let mut t_hat = [[0i16; f3::N]; f3::K];
     let mut rho = [0u8; 32];

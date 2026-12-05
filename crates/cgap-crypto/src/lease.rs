@@ -13,8 +13,6 @@
 //! freeze): `#[repr(C)]`, per-field offset docs, core-only `const _` asserts,
 //! no `static_assertions` dependency.
 
-#![allow(dead_code)] // Wave-1 ABI consts not yet read by the Wave-3 PQC path.
-
 /// `lease_id`: 32 bytes, random at lease creation (§3.2).
 pub const LEASE_ID_LEN: usize = 32;
 /// `tick`: 64-bit unsigned little-endian, monotonic, starts at 0 (§3.2).
@@ -516,73 +514,5 @@ mod guard_courts {
         let _ = std::fs::remove_file(&control);
         let _ = std::fs::remove_file(&mutant);
         let _ = std::fs::remove_file(&mutant_out);
-    }
-
-    /// Locates a built crate artifact (`name` + `ext`, e.g.
-    /// `libcgap_crypto` + `.rmeta`) near this test binary. The workspace
-    /// target layout here is nonstandard (artifacts live under
-    /// `build/<crate>/<hash>/out/`), so the search walks up from the test
-    /// executable scanning shallowly.
-    fn find_artifact(name: &str, ext: &str) -> Option<std::path::PathBuf> {
-        fn name_matches(n: &str, name: &str, ext: &str) -> bool {
-            n.starts_with(name) && n.ends_with(ext)
-        }
-        fn shallow(dir: &std::path::Path, name: &str, ext: &str) -> Option<std::path::PathBuf> {
-            // BK-3 takeover: pick the NEWEST matching artifact by mtime, not
-            // the first in read_dir order — build/<crate>/<hash>/out holds
-            // stale hash dirs and an old blake3 rlib made the AE8 mutant
-            // compile die with E0460 (wrong-reason) instead of E0599.
-            let mut best: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
-            for e in std::fs::read_dir(dir).ok()?.flatten() {
-                let p = e.path();
-                let matches = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(|n| name_matches(n, name, ext))
-                    .unwrap_or(false);
-                if !matches {
-                    continue;
-                }
-                let mtime = e
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-                if best.as_ref().is_none_or(|(t, _)| mtime > *t) {
-                    best = Some((mtime, p));
-                }
-            }
-            best.map(|(_, p)| p)
-        }
-        let mut dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-        loop {
-            if let Some(p) = shallow(&dir, name, ext) {
-                return Some(p);
-            }
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                for e in entries.flatten() {
-                    let p = e.path();
-                    if p.is_dir() {
-                        let hit =
-                            shallow(&p, name, ext).or_else(|| shallow(&p.join("out"), name, ext));
-                        if hit.is_some() {
-                            return hit;
-                        }
-                        // third level: <dir>/<hash>/out
-                        if let Ok(subs) = std::fs::read_dir(&p) {
-                            for q in subs.flatten().map(|e| e.path()) {
-                                if q.is_dir() {
-                                    if let Some(hit) = shallow(&q.join("out"), name, ext) {
-                                        return Some(hit);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if !dir.pop() {
-                return None;
-            }
-        }
     }
 }
