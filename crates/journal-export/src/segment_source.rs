@@ -4,7 +4,7 @@
 //! -> frames: magic, frame_len, CRC32 over SeqID..Payload, strictly
 //! advancing SeqID.
 
-use crate::{ExportError, ipc_walk};
+use crate::ExportError;
 
 /// One decoded journal frame.
 #[derive(Clone, Debug)]

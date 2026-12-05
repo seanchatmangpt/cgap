@@ -4,9 +4,8 @@
 //! BEAM mount never projects columns.
 
 use crate::{ExportError, ipc_walk, segment_source};
-use cgap_arrow::ipc;
-use cgap_parquet::footer::{self, SealedBlock};
-use cgap_parquet::mmap_writer::{self, BlockSink, FileSink, SlabView, StaticPageWriter};
+use cgap_parquet::footer;
+use cgap_parquet::mmap_writer::{FileSink, SlabView, StaticPageWriter};
 use std::path::Path;
 
 /// Documented cap on the export staging buffer: 1 GiB. A request whose
@@ -49,7 +48,7 @@ pub fn export_windows(
         .try_fold(0u64, |acc, w| acc.checked_add(w.rows))
         .ok_or(ExportError::BodyLayout { body_len: 0, rows: u64::MAX })?;
     let mut buf = vec![0u8; cap];
-    let mut block = {
+    let block = {
         let mut writer = StaticPageWriter::new(&mut buf);
         for w in windows {
             let values = ipc_walk::column_values(w);
@@ -143,8 +142,8 @@ pub fn read_back_lane(
     }
     let mut out: Vec<u32> = Vec::new();
     let mut at = 0usize;
-    for i in 0..v.spans_len {
-        let span = v.spans[i] as usize;
+    for &span_raw in v.spans.iter().take(v.spans_len) {
+        let span = span_raw as usize;
         let end = at.checked_add(span).ok_or(ExportError::Io)?;
         let page = bytes.get(at..end).ok_or(ExportError::Io)?;
         let mut slot = vec![0u32; expect_rows.max(16)];

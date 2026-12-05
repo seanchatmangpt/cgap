@@ -108,7 +108,7 @@ pub struct Window {
 pub fn window_len64(body_len: usize) -> usize {
     // cgap pad_to law: the pad rounds UP to a multiple of the alignment
     // (pad_to(8,64) == 64, pad_to(64,64) == 64).
-    let pad = (body_len + 63) / 64 * 64;
+    let pad = body_len.div_ceil(64) * 64;
     8 + 120 + body_len + pad + 8
 }
 

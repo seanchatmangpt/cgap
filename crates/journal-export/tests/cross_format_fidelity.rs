@@ -6,9 +6,7 @@
 //! fixture. Three mutation flips by exact variant. Darwin honesty pin:
 //! async-I/O token pin (see the darwin court below).
 
-use cgap_arrow::blake3;
 use cgap_arrow::ipc::{self, MetaHeader};
-use std::path::PathBuf;
 use journal_export::ipc_walk;
 use journal_export::parquet_sink;
 use journal_export::segment_source::{self, crc32_ieee, sha256};
@@ -119,7 +117,7 @@ fn cross_format_fidelity_roundtrip() {
     let bodies2 = vec![make_body(1)];
     let rows1 = vec![16u64];
     let rows2 = vec![16u64];
-    let seg = write_segment(&dir, "seg-00000000000000000001", 1, schema, &bodies1, &rows1);
+    let _seg = write_segment(&dir, "seg-00000000000000000001", 1, schema, &bodies1, &rows1);
     let seg2 = write_segment(&dir, "seg-00000000000000000002", 10, schema, &bodies2, &rows2);
     let _ = seg2;
 
@@ -165,7 +163,7 @@ fn three_corruption_classes_flip_by_exact_variant() {
     std::fs::create_dir_all(&dir).unwrap();
     let schema = [0xBBu8; 32];
     let body: Vec<u8> = (0..16u32).flat_map(|v| v.to_le_bytes()).collect();
-    let seg = write_segment(&dir, "seg-00000000000000000007", 1, schema, &[body.clone()], &[16]);
+    let seg = write_segment(&dir, "seg-00000000000000000007", 1, schema, std::slice::from_ref(&body), &[16]);
     let bin = std::fs::read(&seg).unwrap();
 
     // 1. manifest sha256 flip (without re-signing)
