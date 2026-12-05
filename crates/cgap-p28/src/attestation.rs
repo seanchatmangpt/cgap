@@ -1489,8 +1489,8 @@ pub fn verify_with_key(
     let expect = attestation_tag(device_key, &key_id, att)?;
     // Constant-time fold compare (no_std, no early exit on tag bytes).
     let mut diff = 0u8;
-    for i in 0..32 {
-        diff |= expect[i] ^ mac.tag[i];
+    for (a, b) in expect.iter().zip(mac.tag.iter()) {
+        diff |= a ^ b;
     }
     if diff != 0 {
         return Err(MacMismatch);
