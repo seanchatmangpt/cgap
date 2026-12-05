@@ -77,18 +77,22 @@ def standing_map_hash() -> str:
 
 
 def strip_annotation(value: str) -> tuple[str, str]:
-    """Strip backticks and parenthesized suffixes.
+    """Strip backticks, parenthesized suffixes, and trailing `;`/`,` punctuation.
 
-    VERIFIED(9/9) -> (VERIFIED, 9/9); `PASS` -> (PASS, "").
+    VERIFIED(9/9) -> (VERIFIED, 9/9); `PASS` -> (PASS, "");
+    PARTIAL_ALIVE; exit codes -> (PARTIAL_ALIVE, "").
     """
     v = value.strip().strip("`").strip()
     annotation = ""
-    m = re.match(r"^(\S+?)\(([^()]*)\)\s*$", v)
+    m = re.match(r"^(\S+?)\(([^()]*)\)[;,]*\s*$", v)
     if m:
-        return m.group(1), m.group(2)
+        return m.group(1).strip("`"), m.group(2)
     tokens = v.split()
     if tokens:
-        v = tokens[0].strip("`")
+        v = tokens[0].rstrip(";,").strip("`")
+        m = re.match(r"^(\S+?)\(([^()]*)\)$", v)
+        if m:
+            return m.group(1).strip("`"), m.group(2)
     return v, annotation
 
 

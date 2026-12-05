@@ -230,33 +230,33 @@
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-shacl-negative-a.md": {
       "annotation": "",
-      "key": "VERDICT",
+      "key": "Standing",
       "ok": true,
-      "standing": "PASS"
+      "standing": "ALIVE"
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-shacl-negative-b.md": {
       "annotation": "",
-      "key": "VERDICT",
+      "key": "Standing",
       "ok": true,
-      "standing": "PASS"
+      "standing": "ALIVE"
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-shacl-v2.md": {
       "annotation": "",
-      "key": "VERDICT",
+      "key": "Standing",
       "ok": true,
-      "standing": "PASS"
+      "standing": "ALIVE"
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-shacl-v3.md": {
       "annotation": "",
-      "key": "VERDICT",
+      "key": "Standing",
       "ok": true,
-      "standing": "PASS"
+      "standing": "ALIVE"
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-shacl.md": {
       "annotation": "",
-      "key": "VERDICT",
+      "key": "Standing",
       "ok": true,
-      "standing": "CONFORMANT"
+      "standing": "UNVERIFIED"
     },
     "/Users/sac/cgap/docs/jira/v26.10.31/receipts/gate-workspace-check-v2.md": {
       "annotation": "",
@@ -314,7 +314,7 @@
     },
     "/Users/sac/cgap/docs/jira/v26.11.3/receipts/ab-15-ffi-stress.md": {
       "annotation": "",
-      "key": "Gate",
+      "key": "Standing",
       "ok": true,
       "standing": "PARTIAL"
     },
@@ -428,7 +428,7 @@
     },
     "/Users/sac/cgap/docs/jira/v26.11.3/receipts/af-27-defense-mesh.md": {
       "annotation": "",
-      "key": "Status",
+      "key": "Standing",
       "ok": true,
       "standing": "ALIVE"
     },
@@ -596,13 +596,13 @@
     },
     "/Users/sac/cgap/docs/jira/v26.11.3/receipts/xd-5-error-taxonomy.md": {
       "annotation": "",
-      "key": "Status",
+      "key": "Standing",
       "ok": true,
-      "standing": "UNKNOWN"
+      "standing": "PARTIAL"
     },
     "/Users/sac/cgap/docs/jira/v26.11.3/receipts/yd-1-licenses-clarify.md": {
       "annotation": "",
-      "key": "Status",
+      "key": "Standing",
       "ok": true,
       "standing": "ALIVE"
     },
@@ -782,7 +782,7 @@
     },
     "/Users/sac/cgap/docs/jira/v26.11.3/receipts/zd-6-w2a-session-ffi.md": {
       "annotation": "",
-      "key": "Status",
+      "key": "Standing",
       "ok": true,
       "standing": "ALIVE"
     },
@@ -932,7 +932,7 @@
     },
     "/Users/sac/cgap/docs/jira/v26.11.4/receipts/lane2-anti-vacuity-mutation-corpus.md": {
       "annotation": "",
-      "key": "Status",
+      "key": "Standing",
       "ok": true,
       "standing": "ALIVE"
     },
@@ -972,6 +972,12 @@
       "ok": true,
       "standing": "VERIFIED"
     },
+    "/Users/sac/cgap/docs/jira/v26.11.4/receipts/zp-15-foreign-subject-projection.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
     "/Users/sac/cgap/docs/jira/v26.11.4/receipts/zp-17-gate10-settling.md": {
       "annotation": "",
       "key": "Standing",
@@ -991,6 +997,54 @@
       "standing": "ALIVE"
     },
     "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l14-pqc-seal.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PARTIAL_ALIVE"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l21-receipt-lint.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l25-pqc-seal-rewave.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l27-kd2-claims.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l36-fmt-clippy.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PARTIAL"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l40-clippy1.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "UNVERIFIED"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/l57-penstock.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.5/receipts/w3r-kats.md": {
+      "annotation": "",
+      "key": "Standing",
+      "ok": true,
+      "standing": "PASS"
+    },
+    "/Users/sac/cgap/docs/jira/v26.11.6/receipts/kd195-gitpack-transit.md": {
       "annotation": "",
       "key": "Standing",
       "ok": true,
