@@ -8,44 +8,46 @@ defmodule :cgap_beam do
 
   @on_load :init
 
-  @dylib "libcgap_beam.dylib"
-  @so "libcgap_beam.so"
-
   def init do
     dir = nif_dir()
-    dylib = Path.join(dir, @dylib)
-    so = Path.join(dir, @so)
+    {lib_name, symlink_name, load_base} = nif_lib_spec(:os.type())
+    lib_path = Path.join(dir, lib_name)
 
-    if not File.exists?(dylib) do
+    if not File.exists?(lib_path) do
       raise """
-      cgap_beam NIF not found at #{dylib}.
+      cgap_beam NIF not found at #{lib_path}.
 
       Pre-step (dev): build the cdylib from the repo root:
 
           cargo build -p cgap-beam
 
-      cargo emits libcgap_beam.dylib; erlang:load_nif/2 only ever appends
-      ".so", so this init symlinks libcgap_beam.so -> libcgap_beam.dylib
-      (refreshed on every load, mirroring test/beam_test.escript). Or point
-      CGAP_NIF_DIR at a directory holding libcgap_beam.dylib.
+      cargo emits #{lib_name} on this platform; on macOS, erlang:load_nif/2
+      only ever appends ".so", so this init symlinks libcgap_beam.so ->
+      libcgap_beam.dylib (refreshed on every load, mirroring
+      test/beam_test.escript). Or point CGAP_NIF_DIR at a directory holding
+      #{lib_name}.
       """
     end
 
-    # Refresh the .so symlink every load so it always targets the current
-    # build. Deleting a symlink never touches the dylib.
-    case File.rm(so) do
-      :ok -> :ok
-      {:error, :enoent} -> :ok
-      {:error, reason} -> raise "cannot remove stale #{so}: #{inspect(reason)}"
+    if symlink_name do
+      so = Path.join(dir, symlink_name)
+
+      # Refresh the .so symlink every load so it always targets the current
+      # build. Deleting a symlink never touches the dylib.
+      case File.rm(so) do
+        :ok -> :ok
+        {:error, :enoent} -> :ok
+        {:error, reason} -> raise "cannot remove stale #{so}: #{inspect(reason)}"
+      end
+
+      case File.ln_s(lib_path, so) do
+        :ok -> :ok
+        {:error, :eexist} -> :ok
+        {:error, reason} -> raise "cannot symlink #{so} -> #{lib_path}: #{inspect(reason)}"
+      end
     end
 
-    case File.ln_s(dylib, so) do
-      :ok -> :ok
-      {:error, :eexist} -> :ok
-      {:error, reason} -> raise "cannot symlink #{so} -> #{dylib}: #{inspect(reason)}"
-    end
-
-    path = String.to_charlist(Path.join(dir, "libcgap_beam"))
+    path = String.to_charlist(Path.join(dir, load_base))
 
     case :erlang.load_nif(path, 0) do
       :ok ->
@@ -59,6 +61,12 @@ defmodule :cgap_beam do
         raise "erlang:load_nif/2 failed for #{path}: #{inspect(reason)}"
     end
   end
+
+  defp nif_lib_spec({:unix, :darwin}),
+    do: {"libcgap_beam.dylib", "libcgap_beam.so", "libcgap_beam"}
+
+  defp nif_lib_spec({:unix, _}), do: {"libcgap_beam.so", nil, "libcgap_beam"}
+  defp nif_lib_spec({:win32, _}), do: {"cgap_beam.dll", nil, "cgap_beam"}
 
   # Dev path resolution: $CGAP_NIF_DIR wins; default is the repo's
   # target/debug — i.e. ../target/debug relative to the ex/ dir, which from
