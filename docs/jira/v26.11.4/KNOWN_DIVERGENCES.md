@@ -67,6 +67,9 @@ regeneration removes the hand twin). **Status**: OPEN.
 **Recount 2026-11-05 (KD-RC)**: OPEN confirmed live —
 `crates/cgap-core/src/frame.rs:44` still carries
 `pub const ATTESTATION_LEN: usize = 80`.
+**Re-read 2026-12-05 (W1-20)**: still OPEN; line drifted —
+`crates/cgap-core/src/frame.rs:42` carries
+`pub const ATTESTATION_LEN: usize = 80`.
 
 ### KD-4 — oabi-lookup UNSUPPORTED(scope)
 
@@ -112,8 +115,8 @@ Zero occurrences repo-wide (auditor grep over crates/, include/, tests/
 at ledger time); include/cgap.h carries the four frozen prototypes only
 (cgap.h:164 = cgap_verify_p28). **Close**: GAP-1 resolves the question;
 if the symbol is intended to be public, mint the header prototype; if
-not, declare it internal with a gate. **Status**: PARTIAL (GAP-1 was in
-flight at ledger time; nothing on disk to cite yet).
+not, declare it internal with a gate. **Status at ledger time**: PARTIAL (superseded by the
+CLOSED entry below).
 **Recount 2026-11-05 (KD-RC)**: PARTIAL confirmed, with movement — the
 symbol now has three doc-comment occurrences declaring it internal
 (`crates/cgap-ffi/src/sovereign.rs:362,1135,1151`, "typed
@@ -122,3 +125,17 @@ internal"), i.e. the "declare it internal" half of the close condition
 has on-disk prose but no gate and no GAP-1 resolution receipt; header
 prototype still absent (`include/cgap.h:168` carries only
 `cgap_verify_p28`). Stays PARTIAL/OPEN.
+**Re-read 2026-12-05 (W1-20)**: PARTIAL unchanged; sovereign.rs
+occurrences drifted to `crates/cgap-ffi/src/sovereign.rs:366,1203,1219`;
+`include/cgap.h:168` still only `cgap_verify_p28`; no gate or GAP-1
+receipt found.
+**CLOSED 2026-12-05 (W3-KD7)**: the "declare it internal with a gate"
+half is met. Prose at `crates/cgap-ffi/src/sovereign.rs:366,1203,1219`;
+gate = `kd7_internal_symbol_court` (`header_never_declares_invariant_check`
+fails if `include/cgap.h` contains the symbol; `detector_flips_on_injected_symbol`
+is the anti-vacuity flip). Gate for coordinator: `cargo test -p cgap-ffi
+sovereign` + `! grep -q _cgap_p28_invariant_check include/cgap.h` (exit 0;
+bare `grep -c` exits 1 on a zero count)
+(UNVERIFIED by this lane: compile/test refused for subagents; flip
+test now drives the real court fn on a mutated /tmp header copy).
+**Status**: CLOSED-PENDING-GATE (coordinator must run the gate; flips to CLOSED on exit 0).
