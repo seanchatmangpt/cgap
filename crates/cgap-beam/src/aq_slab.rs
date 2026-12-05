@@ -1145,8 +1145,8 @@ mod tests {
                 h[1] = h[0];
                 h[0] = t1.wrapping_add(t2);
             }
-            for i in 0..8 {
-                self.state[i] = self.state[i].wrapping_add(h[i]);
+            for (s, v) in self.state.iter_mut().zip(h) {
+                *s = s.wrapping_add(v);
             }
         }
     }

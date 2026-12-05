@@ -123,10 +123,8 @@ extern "C" {
 /// variant; the dtor drops the owned `Batch` (freeing the aligned `Buf`) when
 /// the BEAM garbage-collects the last term referencing the envelope.
 ///
-/// `ptr`/`bit_width` carry `dead_code` allows at wave BEAM-L1: they are the
-/// contract's metadata surface for the next lanes (first readers land with
-/// them), while `len` already has its first reader (`cgap_envelope_len`).
-#[allow(dead_code)]
+/// `ptr`/`len`/`bit_width` are read by `resbin.rs`, `ops_scan.rs`, and
+/// `pointer.rs`.
 pub(crate) struct BatchEnvelope {
     /// Value-buffer base pointer, cached at construction from
     /// `Primitive::values_ptr()`. Points into the payload owned by `batch`
@@ -138,10 +136,9 @@ pub(crate) struct BatchEnvelope {
     /// Element bit width — this codebase's integer type tag (32 | 64).
     pub(crate) bit_width: u32,
     /// The owned payload. Private: ownership ends here; only the dtor touches
-    /// this field. Never *read* — the dtor's drop_in_place is the consumer —
-    /// hence the targeted dead_code allow.
-    #[allow(dead_code)]
-    batch: Batch,
+    /// this field via `drop_in_place`. Prefixed with `_` because nothing reads
+    /// its value after construction.
+    _batch: Batch,
 }
 
 // SAFETY: BatchEnvelope exclusively owns `batch`, whose aligned `Buf` is the
@@ -271,7 +268,7 @@ pub(crate) fn alloc_envelope(batch: Batch) -> Result<*mut c_void, Batch> {
             ptr,
             len,
             bit_width,
-            batch,
+            _batch: batch,
         });
     }
     Ok(obj)

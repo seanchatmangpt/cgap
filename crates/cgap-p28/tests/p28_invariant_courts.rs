@@ -185,13 +185,14 @@ fn ceiling_boundary_court() {
 /// law live at the call sites; this function only observes.
 // verdict is the §5 validation closure; the &dyn signature mirrors the real
 // consumer seam and factoring it out would hide the wire-shaped contract.
-#[allow(clippy::type_complexity)]
+type SweepVerdict = dyn Fn(&[u8; 80], Option<&P28LicenseAttestation>, &[u8]) -> bool;
+
 fn run_sweep(
     good: &[u8; 80],
     parent: Option<&P28LicenseAttestation>,
     span: &[u8],
     limit: usize,
-    verdict: &dyn Fn(&[u8; 80], Option<&P28LicenseAttestation>, &[u8]) -> bool,
+    verdict: &SweepVerdict,
 ) -> (usize, Vec<(usize, u8)>) {
     let mut executed = 0usize;
     let mut survivors = Vec::new();
