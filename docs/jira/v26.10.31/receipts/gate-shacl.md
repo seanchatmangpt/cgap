@@ -1,6 +1,9 @@
 # Receipt: gate-shacl
 
-Standing: UNVERIFIED
+Standing: BLOCKED
+
+Reconciled: own evidence records Exit 1 (table Exit row) and table Standing FAILED (exit 1),
+with `Conforms: False` in the evidence block; superseded by gate-shacl-v2.md (exit 0).
 
 | Field | Value |
 |---|---|
