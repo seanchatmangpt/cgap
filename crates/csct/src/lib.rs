@@ -41,16 +41,18 @@ pub const REQUIRED_ROI_X: f64 = 350.0;
 pub fn run_suite() -> Report {
     let mut stages: Vec<StageResult> = Vec::with_capacity(6);
 
-    let seq: [(&str, fn() -> StageResult); 6] = [
-        ("warmer", warmer::warmer),
-        ("reframe", reframe::reframe),
-        ("drowning", drowning::drowning),
-        ("emotional_impact", emotional::emotional_impact),
-        ("new_way", new_way::new_way),
-        ("solution", solution::solution),
+    type StageFn = fn() -> StageResult;
+
+    let seq: [StageFn; 6] = [
+        warmer::warmer,
+        reframe::reframe,
+        drowning::drowning,
+        emotional::emotional_impact,
+        new_way::new_way,
+        solution::solution,
     ];
 
-    for (_i, (_name, f)) in seq.iter().enumerate() {
+    for f in seq {
         let result = f();
         let exit = result.exit;
         stages.push(result);

@@ -253,8 +253,10 @@ mod tests {
         assert_eq!(a.receipt, b.receipt, "deterministic on same inputs");
         assert_ne!(a.receipt, [0u8; 32], "receipt must not be a zero stub");
         // Flipping a parameter must move the receipt (computed, not fixed).
-        let mut p = BaselineParams::default();
-        p.shards = 700;
+        let p = BaselineParams {
+            shards: 700,
+            ..BaselineParams::default()
+        };
         let (mutant_assertions, _) = evaluate(&p);
         let mut buf = Vec::new();
         for x in &mutant_assertions {

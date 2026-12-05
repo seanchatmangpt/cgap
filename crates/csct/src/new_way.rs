@@ -50,50 +50,50 @@ const ASSERTION_BUFFER: &[u8] = b"CSCT-L7-NEW-WAY-CONTRACT-v1";
 /// refusals (GC / dynamic vectors / network serialization) are emitted as
 /// typed refusal assertions and fail the contract unconditionally.
 pub fn evaluate(spec: &ContractSpec, claim: &ArchitectureClaim) -> (Vec<StateAssertion>, bool) {
-    let mut assertions: Vec<StateAssertion> = Vec::new();
-
-    assertions.push(StateAssertion {
-        metric_id: "static_footprint_bytes",
-        observed: claim.static_footprint_bytes as f64,
-        threshold: spec.max_static_footprint_bytes as f64,
-        unit: "bytes",
-        pass: claim.static_footprint_bytes <= spec.max_static_footprint_bytes,
-    });
-    assertions.push(StateAssertion {
-        metric_id: "ingress_ns_per_frame",
-        observed: claim.ingress_ns_per_frame,
-        threshold: spec.max_ingress_ns_per_frame,
-        unit: "ns",
-        pass: claim.ingress_ns_per_frame < spec.max_ingress_ns_per_frame,
-    });
-    assertions.push(StateAssertion {
-        metric_id: "closure_ms_1m",
-        observed: claim.closure_ms_1m,
-        threshold: spec.max_closure_ms_1m,
-        unit: "ms",
-        pass: claim.closure_ms_1m <= spec.max_closure_ms_1m,
-    });
-    assertions.push(StateAssertion {
-        metric_id: "refusal_has_gc",
-        observed: claim.has_gc as u8 as f64,
-        threshold: 0.0,
-        unit: "typed-refusal",
-        pass: !claim.has_gc,
-    });
-    assertions.push(StateAssertion {
-        metric_id: "refusal_uses_dynamic_vectors",
-        observed: claim.uses_dynamic_vectors as u8 as f64,
-        threshold: 0.0,
-        unit: "typed-refusal",
-        pass: !claim.uses_dynamic_vectors,
-    });
-    assertions.push(StateAssertion {
-        metric_id: "refusal_uses_network_serialization",
-        observed: claim.uses_network_serialization as u8 as f64,
-        threshold: 0.0,
-        unit: "typed-refusal",
-        pass: !claim.uses_network_serialization,
-    });
+    let assertions: Vec<StateAssertion> = vec![
+        StateAssertion {
+            metric_id: "static_footprint_bytes",
+            observed: claim.static_footprint_bytes as f64,
+            threshold: spec.max_static_footprint_bytes as f64,
+            unit: "bytes",
+            pass: claim.static_footprint_bytes <= spec.max_static_footprint_bytes,
+        },
+        StateAssertion {
+            metric_id: "ingress_ns_per_frame",
+            observed: claim.ingress_ns_per_frame,
+            threshold: spec.max_ingress_ns_per_frame,
+            unit: "ns",
+            pass: claim.ingress_ns_per_frame < spec.max_ingress_ns_per_frame,
+        },
+        StateAssertion {
+            metric_id: "closure_ms_1m",
+            observed: claim.closure_ms_1m,
+            threshold: spec.max_closure_ms_1m,
+            unit: "ms",
+            pass: claim.closure_ms_1m <= spec.max_closure_ms_1m,
+        },
+        StateAssertion {
+            metric_id: "refusal_has_gc",
+            observed: claim.has_gc as u8 as f64,
+            threshold: 0.0,
+            unit: "typed-refusal",
+            pass: !claim.has_gc,
+        },
+        StateAssertion {
+            metric_id: "refusal_uses_dynamic_vectors",
+            observed: claim.uses_dynamic_vectors as u8 as f64,
+            threshold: 0.0,
+            unit: "typed-refusal",
+            pass: !claim.uses_dynamic_vectors,
+        },
+        StateAssertion {
+            metric_id: "refusal_uses_network_serialization",
+            observed: claim.uses_network_serialization as u8 as f64,
+            threshold: 0.0,
+            unit: "typed-refusal",
+            pass: !claim.uses_network_serialization,
+        },
+    ];
 
     let pass = assertions.iter().all(|a| a.pass);
     (assertions, pass)

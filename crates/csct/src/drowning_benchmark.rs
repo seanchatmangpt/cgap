@@ -11,7 +11,7 @@
 //! - SUT annual     = $1,200/mo -> 1,440,000 ¢ ($14,400)
 //! - gross factor   = 506,863,200 / 1,440,000 = 351 (floor of 351.99)
 //! - net delta      = 506,863,200 - 1,440,000 = 505,423,200 ¢
-//!                    ($5,054,232 exactly)
+//!   ($5,054,232 exactly)
 
 use crate::drowning::{evaluate, Ledger, EXPECTED_MONTHLY_TOTAL_CENTS};
 
@@ -107,7 +107,10 @@ mod tests {
         assert_eq!(rcl.total_monthly_usd().round(), 422_386.0);
         assert_eq!(rcl.annualized_usd().round(), 5_068_632.0);
         let gross_roi = rcl.annualized_usd() / 14_400.0;
-        assert!(gross_roi >= REQUIRED_ROI_FLOOR, "Gross ROI must be >= 350.0x");
+        assert!(
+            gross_roi >= REQUIRED_ROI_FLOOR,
+            "Gross ROI must be >= 350.0x"
+        );
     }
 
     #[test]
@@ -127,7 +130,10 @@ mod tests {
     #[test]
     fn gross_arbitrage_factor_is_351_and_meets_roi_floor() {
         assert_eq!(gross_arbitrage_factor(), 351);
-        assert!(gross_arbitrage_factor() >= REQUIRED_ARBITRAGE_INT_FLOOR, "REQUIRED_ROI_X floor");
+        assert!(
+            gross_arbitrage_factor() >= REQUIRED_ARBITRAGE_INT_FLOOR,
+            "REQUIRED_ROI_X floor"
+        );
     }
 
     #[test]
@@ -140,8 +146,10 @@ mod tests {
         // ANTI-VACUITY mutation: spark 318,873 -> 0. The same evaluate()
         // and the same gross-factor threshold must both flip — the court
         // is non-vacuous only if this mutant fails the verdict.
-        let mut mutant = DrowningLedger::default();
-        mutant.spark_usd = 0.0;
+        let mutant = DrowningLedger {
+            spark_usd: 0.0,
+            ..DrowningLedger::default()
+        };
         assert_eq!(mutant.monthly_total_cents(), 10_351_300);
         assert!(!evaluate(&mutant), "mutant must fail ledger evaluation");
         assert!(!c8_court_verdict(&mutant), "mutant must fail C8 verdict");
@@ -170,7 +178,8 @@ mod sut_decomposition_tests {
         // bumping any one of them changes the annual total (and hence the
         // receipt output via render_cost_decomposition), never just a
         // gate verdict.
-        let bumps: [(&str, fn(&mut SutCostDecomposition)); 5] = [
+        type BumpFn = fn(&mut SutCostDecomposition);
+        let bumps: [(&str, BumpFn); 5] = [
             ("hardware", |d| d.hardware_amortization_usd += 100.0),
             ("power", |d| d.power_usd += 100.0),
             ("network", |d| d.network_usd += 100.0),
@@ -186,7 +195,8 @@ mod sut_decomposition_tests {
                 "bumping '{name}' must move the annual total"
             );
             // And the rendered receipt must move with it.
-            let base_receipt = crate::receipt::render_cost_decomposition(&SutCostDecomposition::canonical());
+            let base_receipt =
+                crate::receipt::render_cost_decomposition(&SutCostDecomposition::canonical());
             let bumped_receipt = crate::receipt::render_cost_decomposition(&d);
             assert_ne!(
                 base_receipt, bumped_receipt,

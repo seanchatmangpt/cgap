@@ -180,8 +180,10 @@ mod tests {
     fn court_flips_on_shards_perturbation() {
         // Anti-vacuity mutation: shave one zero off shards -> total drifts
         // -> evaluate() must return false and the stage must GateFail.
-        let mut mutated = Ledger::default();
-        mutated.shards_usd = 6_403.0;
+        let mutated = Ledger {
+            shards_usd: 6_403.0,
+            ..Ledger::default()
+        };
         assert_eq!(mutated.monthly_total_cents(), 36_475_300);
         assert!(!evaluate(&mutated), "mutated ledger must fail evaluation");
         assert_ne!(mutated.monthly_total_cents(), EXPECTED_MONTHLY_TOTAL_CENTS);
@@ -189,8 +191,10 @@ mod tests {
 
     #[test]
     fn court_flips_on_cross_az_perturbation() {
-        let mut mutated = Ledger::default();
-        mutated.cross_az_usd = 11_276.0;
+        let mutated = Ledger {
+            cross_az_usd: 11_276.0,
+            ..Ledger::default()
+        };
         assert!(!evaluate(&mutated));
     }
 }
