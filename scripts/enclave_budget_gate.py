@@ -138,7 +138,7 @@ def run_tool(cmd, cwd=None):
                               timeout=SUBPROCESS_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as exc:
         fail("sizing tool spawn/timeout failure: %r: %s" % (cmd, exc))
-        raise AssertionError("fail() is noreturn; unreachable")  # noqa: liveness
+        raise AssertionError("fail() is noreturn; unreachable")
     if proc.returncode != 0:
         fail("sizing tool failed (exit %d): %r: %s"
              % (proc.returncode, cmd, (proc.stderr or "").strip()[-300:]))

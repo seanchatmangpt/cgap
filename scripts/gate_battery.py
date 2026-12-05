@@ -92,7 +92,7 @@ def run_gate(name, argv, timeout=GATE_TIMEOUT_S):
         proc = subprocess.run(
             [sys.executable] + argv,
             capture_output=True, timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
+    except subprocess.TimeoutExpired:
         row["exit"] = 124  # timeout, house run_checked convention
         row["tail"] = "TIMEOUT after %ds" % timeout
         return row

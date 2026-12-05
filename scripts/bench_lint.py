@@ -129,7 +129,7 @@ def extract_literals(text):
         try:
             vals.add(float(m.group(0)))
         except ValueError:
-            pass
+            continue
     return vals
 
 VERSION_RE = re.compile(r'\d+\.\d+\.\d+(?:\.\d+)?')  # e.g. v26.11.5
@@ -181,13 +181,20 @@ def _ev(node, env):
         if a is None or b is None:
             return None
         try:
-            if isinstance(node.op, ast.Add): return a + b
-            if isinstance(node.op, ast.Sub): return a - b
-            if isinstance(node.op, ast.Mult): return a * b
-            if isinstance(node.op, ast.Div): return a / b
-            if isinstance(node.op, ast.FloorDiv): return a // b
-            if isinstance(node.op, ast.Mod): return a % b
-            if isinstance(node.op, ast.Pow): return a ** b
+            if isinstance(node.op, ast.Add):
+                return a + b
+            if isinstance(node.op, ast.Sub):
+                return a - b
+            if isinstance(node.op, ast.Mult):
+                return a * b
+            if isinstance(node.op, ast.Div):
+                return a / b
+            if isinstance(node.op, ast.FloorDiv):
+                return a // b
+            if isinstance(node.op, ast.Mod):
+                return a % b
+            if isinstance(node.op, ast.Pow):
+                return a ** b
         except (ZeroDivisionError, OverflowError):
             return None
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
@@ -245,7 +252,6 @@ CMP_RE = re.compile(r'(>=|<=|==|!=|>|<)')
 def lint_file(path, text):
     findings = []  # (line, class, message)
     code, strings = scan_strings_and_strip(text)
-    lines = text.splitlines()
 
     # named consts (file scope)
     const_env = {}
@@ -258,7 +264,6 @@ def lint_file(path, text):
     print_literals_by_fn = {}
 
     for (fs, fe, body) in functions(code):
-        fn_head = code[fs:code.find('{', fs)]
         env = dict(const_env)
         fn_findings = []
 
@@ -282,12 +287,10 @@ def lint_file(path, text):
         for (ms, me, args) in macro_spans(code[fs:fe], 'assert'):
             args = args.replace('assert_eq', '').replace('assert_ne', '')
             total_asserts += 1
-            cond = args.split(',', 1)[0] if '!' in code[fs + ms:fs + ms + 12] else args
             astart = fs + ms
             cond_text = args
             cond_text = CMP_RE.sub(' ', cond_text)
             # strip format-string remainder of the assert message
-            lits = extract_literals(cond_text.split(',')[0] if ',' in cond_text and '"' not in cond_text.split(',')[0] else cond_text.split(',')[0])
             names = re.findall(r'\b[A-Za-z_]\w*\b', cond_text.split(',')[0])
             litvals = extract_literals(cond_text.split(',')[0])
             bound = next(iter(litvals)) if len(litvals) == 1 else None

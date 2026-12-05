@@ -236,7 +236,6 @@ def self_check(root):
     if pick is None:
         pick = cargo_courts[0]
     sys.stderr.write("LEG-C running %s\n" % pick["name"])
-    before = sys.stderr
     run_courts([pick], root)
     sys.stderr.write("SELF-CHECK PASS\n")
     return 0

@@ -102,7 +102,6 @@ def run_config(tag, n, null_every):
     # import (the C-Data import consumes/releases both structs).
     flags = struct_i64(schema_addr, SCHEMA_FLAGS_OFFSET)
     fmt = c_string(schema_addr, SCHEMA_FORMAT_OFFSET)
-    name_ptr = c_string(schema_addr, SCHEMA_NAME_OFFSET)
     w_length = struct_i64(array_addr, ARRAY_LENGTH_OFFSET)
     w_nulls = struct_i64(array_addr, ARRAY_NULL_COUNT_OFFSET)
     w_offset = struct_i64(array_addr, ARRAY_OFFSET_OFF)

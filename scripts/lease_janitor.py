@@ -65,7 +65,7 @@ def dir_size(path: str) -> int:
             try:
                 total += os.lstat(os.path.join(root, f)).st_size
             except OSError:
-                pass
+                continue
     return total
 
 
@@ -78,7 +78,6 @@ def main() -> int:
     args = ap.parse_args()
 
     now = time.time()
-    cutoff = args.active_min * 60
     matched, refused = [], 0
     for name in sorted(os.listdir(args.tmp)):
         path = os.path.join(args.tmp, name)

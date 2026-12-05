@@ -213,7 +213,7 @@ def parse_out(lines):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-check", action="store_true")
-    args = ap.parse_args()
+    ap.parse_args()
     for path in (SUBJECT, COURT):
         if not os.path.exists(path):
             die(2, "SUBJECT MISSING: %s" % path)

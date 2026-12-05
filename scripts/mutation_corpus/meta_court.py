@@ -152,7 +152,8 @@ def main() -> int:
     if args.self_check:
         # Meta-level anti-vacuity: delete one witnessed flip receipt from a
         # temp copy; the court MUST flip to NO-RECEIPT (exit 1 path).
-        import shutil, tempfile
+        import shutil
+        import tempfile
         tmp = tempfile.mkdtemp(prefix="mc-selfcheck-")
         for n in all_receipt_names(cells):
             src = os.path.join(RECEIPTS, n + ".json")

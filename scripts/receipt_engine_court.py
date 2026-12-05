@@ -47,9 +47,6 @@ CRATE = os.path.join(ROOT, "crates", "cgap-receipt")
 RECEIPT = os.path.join(
     ROOT, "docs", "jira", "v26.11.4", "receipts", "bm3-chain-scale-v2.md")
 
-sys.path.insert(0, SCRIPTS)
-import receipt_verbatim_verify as rvv  # noqa: E402
-
 TIMEOUT = 600  # compile-freeze SLA bound for the cargo leg
 
 
@@ -180,6 +177,9 @@ def leg_receipt_corrupt(leg: Leg) -> bool:
             "[SPAN-CURVE] span 50000: best 63.331ms", 1)
         with open(sandbox, "w", encoding="utf-8") as fh:
             fh.write(mutated)
+        if SCRIPTS not in sys.path:
+            sys.path.insert(0, SCRIPTS)
+        import receipt_verbatim_verify as rvv
         hard, skips = rvv.check_receipt(sandbox, ROOT)
         flipped = any(h.startswith("VERBATIM_MISMATCH") for h in hard)
         ok, detail = flip(
@@ -288,12 +288,12 @@ def main() -> int:
     print("restore: " + ("BYTE-EXACT (sha256, all originals)" if restored
                         else "DRIFT DETECTED"))
 
-    for l in legs:
-        print(f"  leg {l.name}: {l.status} {l.detail}")
+    for leg in legs:
+        print(f"  leg {leg.name}: {leg.status} {leg.detail}")
 
     if not restored:
         return 1
-    if all(l.status == "SKIP" for l in legs):
+    if all(leg.status == "SKIP" for leg in legs):
         print("ALL LEGS SKIPPED — court vacuous by definition")
         return 3
     if not ok_all:
