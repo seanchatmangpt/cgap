@@ -22,7 +22,7 @@
 # 3 loud skip. No stock-image fallback: a build failure exits 2 LOUD.
 set -euo pipefail
 
-REPO=/Users/sac/cgap
+REPO="${CGAP_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 AX_DIR=$REPO/courts/ax-testbed
 CTX=/tmp/tc14-ctx
 IMG=cgap-ax-testbed:latest

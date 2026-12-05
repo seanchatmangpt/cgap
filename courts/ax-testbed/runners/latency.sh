@@ -16,7 +16,7 @@
 # (dylib/fixture not built — names the rebuild command, never a vacuous pass).
 set -u
 
-REPO="${CGAP_REPO:-/Users/sac/cgap}"
+REPO="${CGAP_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 WORK="${CGAP_AX5_WORK:-/tmp/ax5-work}"
 COURTS="$REPO/courts/interop-chicago"
 
@@ -67,7 +67,7 @@ log "phase B: regenerate A04 fixtures in-container"
 # the absolute darwin paths to the /repo mount before building in-container.
 cp -R "$FXGEN" "$WORK/fxgen"
 find "$WORK/fxgen" -name Cargo.toml -exec sed -i '' \
-  -e "s|/Users/sac/cgap/crates|/repo/crates|g" {} + 2>/dev/null || true
+  -e "s|${REPO}/crates|/repo/crates|g" {} + 2>/dev/null || true
 "$RT" run --rm \
   -v "$REPO":/repo:ro \
   -v "$WORK":/work \

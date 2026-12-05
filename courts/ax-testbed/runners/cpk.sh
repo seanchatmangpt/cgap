@@ -18,7 +18,7 @@
 #   3  loud skip: dylib / fixtures / go missing — names the rebuild command
 set -u
 
-REPO="${CGAP_REPO:-/Users/sac/cgap}"
+REPO="${CGAP_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 WORK="${CGAP_DOD14_WORK:-/tmp/dod14-work}"
 COURTS="$REPO/courts/interop-chicago"
 DYLIB_DIR=/tmp/ipc3-target/release   # binding's baked darwin -L/-rpath
@@ -68,7 +68,7 @@ if [ -n "$RT" ] && [ -d /tmp/ipc3-fxgen ]; then
   cp -R "$COURTS" "$WORK/src/interop"
   cp -R /tmp/ipc3-fxgen "$WORK/ctx/fxgen"
   find "$WORK/ctx/fxgen" -name Cargo.toml -exec sed -i '' \
-    -e "s|/Users/sac/cgap/crates|/repo/crates|g" {} + 2>/dev/null || true
+    -e "s|${REPO}/crates|/repo/crates|g" {} + 2>/dev/null || true
   if "$RT" run --rm -v "$REPO":/repo:ro -v "$WORK":/work \
        -e CARGO_TARGET_DIR=/work/ctx/target \
        rust:1-bookworm bash -c 'cd /repo && cargo build --release --locked -p cgap-ffi' \

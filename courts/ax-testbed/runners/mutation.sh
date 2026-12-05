@@ -18,7 +18,7 @@
 # [SKIP-MISSING-EXPORT] cgap_ingress_bytes — IPC-0 W5).
 set -u
 
-REPO=/Users/sac/cgap
+REPO="${CGAP_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 COURT_DIR="$REPO/courts/interop-chicago"
 RUNNERS_DIR="$REPO/courts/ax-testbed/runners"
 IMAGE=cgap-ax-testbed

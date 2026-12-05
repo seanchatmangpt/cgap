@@ -14,7 +14,7 @@
 # in the lane receipt.
 set -euo pipefail
 
-ROOT=/Users/sac/cgap
+ROOT="${CGAP_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 SHARED=/tmp/ax4-shared          # lane build-root lease (deleted at end)
 ENGINE=${ENGINE:-docker}
 AX_IMAGE=${AX_IMAGE:-cgap-ax:latest}
@@ -63,7 +63,6 @@ else
   # container. Same test files as darwin (migrate, not re-implement).
   "$ENGINE" run --rm --platform linux/arm64 \
     -v "$SHARED:/opt/cgap:ro" \
-    -v "$ROOT:/Users/sac/cgap:ro" \
     -v "$ROOT/courts/interop-chicago:/work:ro" \
     -e COURTS="$COURTS" \
     golang:1.23-bookworm bash -c '

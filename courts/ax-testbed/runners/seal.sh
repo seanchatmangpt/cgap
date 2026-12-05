@@ -11,7 +11,8 @@
 #   sandbox_class     <- --sandbox arg (default runc; docker Desktop = runc)
 set -eu
 IN=""; OUT=""; SBX="runc"; IMAGE="${IMAGE:-cgap-ax-testbed:ax1}"
-SEAL_DIR="${SEAL_DIR:-/Users/sac/cgap/courts/interop-chicago/cmd/seal_receipt}"
+REPO="${CGAP_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+SEAL_DIR="${SEAL_DIR:-$REPO/courts/interop-chicago/cmd/seal_receipt}"
 while [ $# -gt 0 ]; do
   case "$1" in
     -in) IN="$2"; shift 2;;

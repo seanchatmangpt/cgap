@@ -18,7 +18,7 @@
 # courts DRAFT/LOCAL — never a silent fake container pass.
 set -eu
 
-REPO="${CGAP_REPO:-/Users/sac/cgap}"
+REPO="${CGAP_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 STAGE="$REPO/courts/ax-testbed/docker/cgap-ffi.stage"
 IMG=cgap-ffi:ax3
 IMG_MUT=cgap-ffi:ax3-antivacuity
