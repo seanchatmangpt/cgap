@@ -394,20 +394,33 @@ mod guard_courts {
         // come from a shallow artifact scan near the test binary.
         // BK-3 takeover: the single-artifact scan paired a stale blake3 rlib
         // with the fresh crypto rmeta and died with E0460 (wrong-reason).
-        // Enumerate ALL candidate (rmeta, rlib) pairs from the build dirs:
-        //   - any pair where the mutant COMPILES -> VACUOUS GATE (hard fail)
-        //   - any pair rejecting with E0599/E0433 -> law witnessed, take it
-        //   - pairs dying with stale-metadata E0460 -> unusable, skipped
-        // No usable pair -> wrong-reason death (fail closed).
-        let build_root =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/build");
+        // Enumerate ALL candidate (rmeta, blake3 rlib, zeroize rlib) triples
+        // from the build dirs (falling back to deps/):
+        //   - any triple where the mutant COMPILES -> VACUOUS GATE (hard fail)
+        //   - any triple rejecting with E0599/E0433 -> law witnessed, take it
+        //   - triples dying with stale-metadata E0460 -> unusable, skipped
+        // No usable triple -> wrong-reason death (fail closed).
+        let build_root = std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.ancestors()
+                    .nth(4)
+                    .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("build"))
+                    .map(|p| p.to_path_buf())
+            })
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../target/debug/build")
+            });
+        let deps_dir = build_root.parent().map(|p| p.join("deps"));
         let mut cryptos = std::vec::Vec::new();
         let mut blakes = std::vec::Vec::new();
+        let mut zeroizes = std::vec::Vec::new();
         for (crate_dir, name, ext, out) in [
             ("cgap-crypto", "libcgap_crypto", ".rmeta", &mut cryptos),
             ("cgap-blake3", "libcgap_blake3", ".rlib", &mut blakes),
+            ("zeroize", "libzeroize", ".rlib", &mut zeroizes),
         ] {
-            let _ = crate_dir;
             for h in std::fs::read_dir(build_root.join(crate_dir))
                 .into_iter()
                 .flatten()
@@ -421,18 +434,28 @@ mod guard_courts {
                         out.push(p);
                     }
                 }
-                let _ = name;
-                let _ = ext;
+            }
+            if out.is_empty() {
+                if let Some(ref deps) = deps_dir {
+                    for e in std::fs::read_dir(deps).into_iter().flatten().flatten() {
+                        let p = e.path();
+                        let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                        if n.starts_with(name) && n.ends_with(ext) {
+                            out.push(p);
+                        }
+                    }
+                }
             }
             out.sort();
         }
         assert!(
-            !cryptos.is_empty() && !blakes.is_empty(),
-            "AE8 SETUP DEATH: no cgap_crypto rmeta / cgap_blake3 rlib under \
+            !cryptos.is_empty() && !blakes.is_empty() && !zeroizes.is_empty(),
+            "AE8 SETUP DEATH: no cgap_crypto rmeta / cgap_blake3 rlib / zeroize rlib under \
              {} — run cargo build first",
             build_root.display()
         );
         let mutant = std::env::temp_dir().join("ae8_guard_mutant.rs");
+        let mutant_out = std::env::temp_dir().join("libae8_guard_mutant.rmeta");
         std::fs::write(
             &mutant,
             "fn main() {\n\
@@ -448,24 +471,31 @@ mod guard_courts {
         let mut saw_reject = false;
         for crypto in &cryptos {
             for blake3 in &blakes {
-                let out = std::process::Command::new("rustc")
-                    .arg("--edition=2021")
-                    .arg("--emit=metadata")
-                    .arg("--crate-type=lib")
-                    .arg(format!("--extern=cgap_crypto={}", crypto.display()))
-                    .arg(format!("--extern=cgap_blake3={}", blake3.display()))
-                    .arg("-L")
-                    .arg(format!("dependency={}", crypto.parent().unwrap().display()))
-                    .arg("-L")
-                    .arg(format!("dependency={}", blake3.parent().unwrap().display()))
-                    .arg(&mutant)
-                    .output()
-                    .expect("spawn rustc for mutant");
-                let stderr = std::string::String::from_utf8_lossy(&out.stderr);
-                if out.status.success() {
-                    saw_vacuous = Some(stderr.into_owned());
-                } else if stderr.contains("E0599") || stderr.contains("E0433") {
-                    saw_reject = true;
+                for zeroize in &zeroizes {
+                    let out = std::process::Command::new("rustc")
+                        .arg("--edition=2021")
+                        .arg("--emit=metadata")
+                        .arg("--crate-type=lib")
+                        .arg(format!("--extern=cgap_crypto={}", crypto.display()))
+                        .arg(format!("--extern=cgap_blake3={}", blake3.display()))
+                        .arg(format!("--extern=zeroize={}", zeroize.display()))
+                        .arg("-L")
+                        .arg(format!("dependency={}", crypto.parent().unwrap().display()))
+                        .arg("-L")
+                        .arg(format!("dependency={}", blake3.parent().unwrap().display()))
+                        .arg("-L")
+                        .arg(format!("dependency={}", zeroize.parent().unwrap().display()))
+                        .arg("-o")
+                        .arg(&mutant_out)
+                        .arg(&mutant)
+                        .output()
+                        .expect("spawn rustc for mutant");
+                    let stderr = std::string::String::from_utf8_lossy(&out.stderr);
+                    if out.status.success() {
+                        saw_vacuous = Some(stderr.into_owned());
+                    } else if stderr.contains("E0599") || stderr.contains("E0433") {
+                        saw_reject = true;
+                    }
                 }
             }
         }
@@ -477,11 +507,12 @@ mod guard_courts {
         );
         assert!(
             saw_reject,
-            "AE8 WRONG-REASON DEATH: no usable (rmeta, rlib) pair rejected \
+            "AE8 WRONG-REASON DEATH: no usable (rmeta, blake3 rlib, zeroize rlib) triple rejected \
              the mutant with an E0599/E0433-style method-resolution signature"
         );
         let _ = std::fs::remove_file(&control);
         let _ = std::fs::remove_file(&mutant);
+        let _ = std::fs::remove_file(&mutant_out);
     }
 
     /// Locates a built crate artifact (`name` + `ext`, e.g.
