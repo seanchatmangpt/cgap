@@ -123,8 +123,8 @@ fn projected_columns_rederive_chain() {
     // recomputed over the LIVE committed bytes, matched to projected.
     let license_bytes = root_license().to_bytes();
     let mut running = genesis;
-    for i in 0..n {
-        let block_bytes = blocks[i].bytes();
+    for (i, (block, receipt)) in blocks.iter().zip(chain.receipts().iter()).enumerate().take(n) {
+        let block_bytes = block.bytes();
         let mut input = Vec::with_capacity(32 + block_bytes.len() + 80);
         input.extend_from_slice(&running);
         input.extend_from_slice(block_bytes);
@@ -132,7 +132,7 @@ fn projected_columns_rederive_chain() {
         let link = hash(&input);
         assert_eq!(unhex(rdig.row(i)), link, "link law at {i}");
         assert_eq!(unhex(bdig.row(i)), hash(block_bytes));
-        assert_eq!(chain.receipts()[i].hash, link);
+        assert_eq!(receipt.hash, link);
         running = link;
     }
 

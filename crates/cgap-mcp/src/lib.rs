@@ -265,6 +265,7 @@ fn echo(ring: &mut WireRing, message: &[u8]) -> Result<(u32, Vec<u8>), WireError
 fn wire_error_data(e: &WireError) -> Json {
     let kind = match e {
         WireError::FrameTooLarge { .. } => "FrameTooLarge",
+        WireError::BudgetTooSmall { .. } => "BudgetTooSmall",
         WireError::CrcMismatch { .. } => "CrcMismatch",
         WireError::StaleOrdinal { .. } => "StaleOrdinal",
         WireError::BadMagic { .. } => "BadMagic",

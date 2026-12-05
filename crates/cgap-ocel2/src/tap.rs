@@ -296,7 +296,7 @@ impl TapEvent {
     /// Project the row back onto X6's shape (round-trip seam).
     #[must_use]
     #[cfg(test)]
-    pub(crate) fn to_x6(&self) -> AoqEventRow {
+    pub(crate) fn to_x6(self) -> AoqEventRow {
         AoqEventRow {
             ordinal: self.ordinal,
             state: self.state,
