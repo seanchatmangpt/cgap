@@ -122,12 +122,16 @@ fn git_sha_in(repo_dir: Option<&str>) -> Result<String, ReceiptError> {
 fn load_avg() -> (String, String, String) {
     let parse3 = |text: &str| -> Option<(String, String, String)> {
         let nums: Vec<&str> = text
-            .split(|c: char| c == ' ' || c == '\t')
+            .split([' ', '\t'])
             .map(str::trim)
             .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.'))
             .collect();
         if nums.len() >= 3 {
-            Some((nums[0].to_string(), nums[1].to_string(), nums[2].to_string()))
+            Some((
+                nums[0].to_string(),
+                nums[1].to_string(),
+                nums[2].to_string(),
+            ))
         } else {
             None
         }
@@ -367,8 +371,7 @@ mod courts {
             return;
         }
         let err = ReceiptHeader::capture("p", "t", None, Some("/tmp"))
-            .err()
-            .expect("capture from a non-repo dir must refuse");
+            .expect_err("capture from a non-repo dir must refuse");
         assert!(matches!(err, ReceiptError::GitIdentityMissing(_)), "{err}");
     }
 
@@ -403,9 +406,13 @@ mod courts {
             // live surface is the release arm.
             return;
         }
-        let h = ReceiptHeader::capture("cgap-receipt-selftest", "cargo-test", None,
-                                       Some(env!("CARGO_MANIFEST_DIR")))
-            .expect("release capture must succeed on a git host");
+        let h = ReceiptHeader::capture(
+            "cgap-receipt-selftest",
+            "cargo-test",
+            None,
+            Some(env!("CARGO_MANIFEST_DIR")),
+        )
+        .expect("release capture must succeed on a git host");
         assert_eq!(h.git_sha.len(), 40);
         assert!(h.git_sha.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(h.cores >= 1);

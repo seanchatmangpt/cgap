@@ -112,15 +112,26 @@ pub struct FleetNode {
 impl FleetNode {
     /// Mint a node in the Commissioned state.
     pub fn new(id: NodeId) -> Self {
-        FleetNode { id, state: NodeState::Commissioned, log: Vec::new(), chain_tip: 0xcbf29ce4_8422_2325 }
+        FleetNode {
+            id,
+            state: NodeState::Commissioned,
+            log: Vec::new(),
+            chain_tip: 0xcbf2_9ce4_8422_2325,
+        }
     }
 
     /// Stable identity.
-    pub fn id(&self) -> NodeId { self.id }
+    pub fn id(&self) -> NodeId {
+        self.id
+    }
     /// Current lifecycle state.
-    pub fn state(&self) -> NodeState { self.state }
+    pub fn state(&self) -> NodeState {
+        self.state
+    }
     /// Receipted transition log (forensics is replay).
-    pub fn transition_log(&self) -> &[(u64, Transition, u64)] { &self.log }
+    pub fn transition_log(&self) -> &[(u64, Transition, u64)] {
+        &self.log
+    }
 
     /// Apply a transition. Legal transitions mutate final state and
     /// append a hash-chained event; illegal ones return a typed refusal
@@ -150,10 +161,7 @@ impl FleetNode {
             // RmaRetire from Commissioned/Healthy.
             _ => return Err(FleetRefusal::RetireFromWrongState(self.state)),
         };
-        self.chain_tip = self
-            .chain_tip
-            .wrapping_mul(0x100000001b3)
-            ^ chain_hash(&t);
+        self.chain_tip = self.chain_tip.wrapping_mul(0x100000001b3) ^ chain_hash(&t);
         self.log.push((self.log.len() as u64, t, self.chain_tip));
         self.state = next;
         Ok(next)
@@ -194,7 +202,11 @@ pub struct Fleet {
 
 impl Fleet {
     /// Empty fleet register.
-    pub fn new() -> Self { Fleet { nodes: Default::default() } }
+    pub fn new() -> Self {
+        Fleet {
+            nodes: Default::default(),
+        }
+    }
 
     /// Commission a node into the register (initial state Commissioned).
     pub fn commission(&mut self, id: NodeId) -> Result<(), FleetRefusal> {

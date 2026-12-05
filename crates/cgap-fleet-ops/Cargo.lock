@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "cgap-fleet-ops"
-version = "26.11.2"
+version = "26.11.17"
