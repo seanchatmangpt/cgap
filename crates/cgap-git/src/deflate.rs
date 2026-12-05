@@ -313,13 +313,11 @@ fn lz77_tokens_into(
         if best_len >= MIN_MATCH {
             tokens.push(Token::Match(best_len as u16, best_dist));
             // insert the covered positions so later matches can chain them
-            // hash-chain insertion indexes two arrays (prev, head); keep
-            // the indexed form for bounds-check elision in this hot path
-            #[allow(clippy::needless_range_loop)]
-            for k in (i + 1)..(i + best_len) {
-                if k + MIN_MATCH <= data.len() {
+            let end = core::cmp::min(i + best_len, data.len() + 1 - MIN_MATCH);
+            if i + 1 < end {
+                for (k, prev_slot) in (i + 1..).zip(prev[(i + 1)..end].iter_mut()) {
                     let h = hash3(data, k);
-                    prev[k] = head[h];
+                    *prev_slot = head[h];
                     head[h] = k as i32;
                 }
             }

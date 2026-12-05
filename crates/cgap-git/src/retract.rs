@@ -398,7 +398,7 @@ pub fn revert_cascade(
     out: &mut [u32],
 ) -> Result<u32, RetractError> {
     let words = derived_deps.len();
-    check_revert_inputs(
+    check_revert_inputs(RevertInputs {
         derived_deps,
         del_mask,
         alt_support,
@@ -408,7 +408,7 @@ pub fn revert_cascade(
         purged,
         keep,
         worklist,
-    )?;
+    })?;
     let tail = seed_roots(del_mask, facts, words, purged, worklist)?;
     let mut head = 0usize;
     let mut tail = tail;
@@ -421,7 +421,7 @@ pub fn revert_cascade(
         &mut head,
         &mut tail,
     )?;
-    finish_revert(
+    finish_revert(FinishRevert {
         derived_deps,
         del_mask,
         alt_support,
@@ -430,22 +430,34 @@ pub fn revert_cascade(
         keep,
         base,
         out,
-    )
+    })
+}
+
+struct RevertInputs<'a> {
+    derived_deps: &'a [u64],
+    del_mask: &'a [u64],
+    alt_support: &'a [u32],
+    facts: usize,
+    counts: &'a [u32],
+    adj: &'a [u32],
+    purged: &'a [u64],
+    keep: &'a [u64],
+    worklist: &'a [u32],
 }
 
 /// Up-front release-mode validation shared by the hot path and its mutant.
-#[allow(clippy::too_many_arguments)]
-fn check_revert_inputs(
-    derived_deps: &[u64],
-    del_mask: &[u64],
-    alt_support: &[u32],
-    facts: usize,
-    counts: &[u32],
-    adj: &[u32],
-    purged: &[u64],
-    keep: &[u64],
-    worklist: &[u32],
-) -> Result<(), RetractError> {
+fn check_revert_inputs(inputs: RevertInputs<'_>) -> Result<(), RetractError> {
+    let RevertInputs {
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        counts,
+        adj,
+        purged,
+        keep,
+        worklist,
+    } = inputs;
     let words = derived_deps.len();
     if worklist.len() < facts {
         return Err(RetractError::WorklistCapacity {
@@ -511,18 +523,29 @@ fn seed_roots(
     Ok(tail)
 }
 
-/// keep = static SWAR keep pass AND-ed with !purged, then compaction.
-#[allow(clippy::too_many_arguments)]
-fn finish_revert(
-    derived_deps: &[u64],
-    del_mask: &[u64],
-    alt_support: &[u32],
+struct FinishRevert<'a> {
+    derived_deps: &'a [u64],
+    del_mask: &'a [u64],
+    alt_support: &'a [u32],
     facts: usize,
-    purged: &[u64],
-    keep: &mut [u64],
+    purged: &'a [u64],
+    keep: &'a mut [u64],
     base: u32,
-    out: &mut [u32],
-) -> Result<u32, RetractError> {
+    out: &'a mut [u32],
+}
+
+/// keep = static SWAR keep pass AND-ed with !purged, then compaction.
+fn finish_revert(args: FinishRevert<'_>) -> Result<u32, RetractError> {
+    let FinishRevert {
+        derived_deps,
+        del_mask,
+        alt_support,
+        facts,
+        purged,
+        keep,
+        base,
+        out,
+    } = args;
     let words = derived_deps.len();
     let keep = &mut keep[..words];
     try_keep_mask_swar(derived_deps, del_mask, alt_support, facts, keep)?;
@@ -752,7 +775,7 @@ pub fn revert_cascade_mutant_one_step(
     out: &mut [u32],
 ) -> Result<u32, RetractError> {
     let words = derived_deps.len();
-    check_revert_inputs(
+    check_revert_inputs(RevertInputs {
         derived_deps,
         del_mask,
         alt_support,
@@ -762,11 +785,11 @@ pub fn revert_cascade_mutant_one_step(
         purged,
         keep,
         worklist,
-    )?;
+    })?;
     let tail = seed_roots(del_mask, facts, words, purged, worklist)?;
     // THE SUPPRESSED STEP: exactly one cascade round, no fixpoint loop.
     let _ = cascade_step(alt_support, counts, adj, purged, worklist, 0, tail)?;
-    finish_revert(
+    finish_revert(FinishRevert {
         derived_deps,
         del_mask,
         alt_support,
@@ -775,5 +798,5 @@ pub fn revert_cascade_mutant_one_step(
         keep,
         base,
         out,
-    )
+    })
 }

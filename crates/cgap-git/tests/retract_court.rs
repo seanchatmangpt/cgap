@@ -10,17 +10,13 @@
 //! shipped engine), assert final state (survivor set-equality, orphan
 //! counts), no mocks. Every court names its anti-vacuity mutation.
 
-#[path = "../src/retract.rs"]
-#[allow(dead_code)]
-mod retract;
-
 /// The REAL DRed engine, included verbatim (std test crate; dred.rs is
 /// std-prelude-shaped and cannot compile inside no_std cgap-git proper).
 #[path = "../../cgap-storage/src/dred.rs"]
 #[allow(dead_code)]
 mod dred_real;
 
-use retract::{
+use cgap_git::retract::{
     build_csr, cascade_oracle_rounds, compact_lanes, count_orphans, keep_mask_swar,
     project_delta_roots, revert_cascade, revert_cascade_mutant_one_step, splitmix64, RetractError,
     CORPUS_SEED,

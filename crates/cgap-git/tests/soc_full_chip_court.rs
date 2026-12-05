@@ -43,8 +43,6 @@ use object_store::{ObjectKind, ObjectStore};
 
 /// Exact SoC SRAM: 131,072 bytes, page-aligned.
 const SRAM_BYTES: usize = 131_072;
-#[allow(dead_code)] // reserved: SRAM page-granularity stage not wired in this court
-const SRAM_PAGE: usize = 4096;
 const FACTS_TOTAL: usize = 1_000_000;
 /// 1,365-fact window (pack_demux::FACT_WINDOW, coprime stride).
 const WINDOW: usize = pack_demux::FACT_WINDOW;
@@ -218,7 +216,6 @@ fn serialize_window(
 // ---------------------------------------------------------------------------
 
 #[derive(Debug)]
-#[allow(dead_code)] // payload fields are diagnostic context; courts match on variant only
 enum StageError {
     Ring(ingress_ring::IngressError),
     Demux(pack_demux::DemuxError),
@@ -228,6 +225,21 @@ enum StageError {
     Egress(egress_ring::EgressError),
     ChecksumMismatch,
     RingFidelity,
+}
+
+impl core::fmt::Display for StageError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            StageError::Ring(e) => write!(f, "ring: {e:?}"),
+            StageError::Demux(e) => write!(f, "demux: {e:?}"),
+            StageError::Store(e) => write!(f, "store: {e:?}"),
+            StageError::Tree(e) => write!(f, "tree: {e:?}"),
+            StageError::Delta(e) => write!(f, "delta: {e:?}"),
+            StageError::Egress(e) => write!(f, "egress: {e:?}"),
+            StageError::ChecksumMismatch => write!(f, "checksum mismatch"),
+            StageError::RingFidelity => write!(f, "ring fidelity mismatch"),
+        }
+    }
 }
 
 impl From<egress_ring::EgressError> for StageError {
@@ -516,7 +528,11 @@ fn soc_full_chip_court() {
             open_window();
             let verdict = run_pipeline(&mut sram, &mut out);
             let allocs = close_window();
-            assert!(verdict.is_ok(), "pipeline refused: {verdict:?}");
+            assert!(
+                verdict.is_ok(),
+                "pipeline refused: {}",
+                verdict.as_ref().unwrap_err()
+            );
             assert_eq!(allocs, 0, "heap allocations inside the pipeline window");
             // Isolated-demux zero-alloc claim (moved here from
             // pack_demux_court c7 per cull-03 flag 2, lane TC-04): a fresh

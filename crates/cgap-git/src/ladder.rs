@@ -17,8 +17,6 @@
 //! be refused by the caller ([`crate::idx_read::IdxV2::lookup`] returns
 //! `GitError::TooManyObjects`).
 
-#![allow(clippy::needless_range_loop)]
-
 /// Number of ladder stages (displacements 2^15 … 2^0).
 pub const LADDER_STAGES: u32 = 16;
 
@@ -73,9 +71,9 @@ fn fold(lt: &mut u32, eq: &mut u32, lt_byte: u32, eq_byte: u32) {
 pub fn oid_lt_eq(a: &[u8; 20], t: &[u8; 20]) -> (u32, u32) {
     let mut lt = 0u32;
     let mut eq = 0xFFFF_FFFFu32;
-    for i in 0..20 {
-        let x = a[i] as u32;
-        let y = t[i] as u32;
+    for (&ab, &tb) in a.iter().zip(t.iter()) {
+        let x = ab as u32;
+        let y = tb as u32;
         let ne = x ^ y;
         // per-byte unsigned less-than: borrow-out of x - y
         let lt_byte = ((x ^ y ^ x.wrapping_sub(y)) >> 8) & 1;
@@ -98,8 +96,8 @@ pub fn oid_lt_mask(a: &[u8; 20], t: &[u8; 20]) -> u32 {
 #[inline(always)]
 pub fn ct_eq_oid(a: &[u8; 20], t: &[u8; 20]) -> u32 {
     let mut diff = 0u32;
-    for i in 0..20 {
-        diff |= (a[i] ^ t[i]) as u32;
+    for (&ab, &tb) in a.iter().zip(t.iter()) {
+        diff |= (ab ^ tb) as u32;
     }
     0u32.wrapping_sub((diff == 0) as u32)
 }

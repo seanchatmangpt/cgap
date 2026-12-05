@@ -186,7 +186,6 @@ fn court_field_cap_distinct_from_frame_cap() {
 
 // ---------- helpers ----------
 
-#[allow(dead_code)]
 fn owned(s: &str) -> std::string::String {
     std::string::String::from(s)
 }

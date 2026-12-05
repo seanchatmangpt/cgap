@@ -267,8 +267,6 @@ struct GitPackObject {
     oid: String,
     kind: String,
     size: u64,
-    #[allow(dead_code)]
-    size_in_pack: u64,
     offset: u64,
 }
 
@@ -282,7 +280,7 @@ fn parse_verify_pack(stdout: &[u8]) -> Vec<GitPackObject> {
         if t.len() < 5 || t[0].len() != 40 || !t[0].bytes().all(|b| b.is_ascii_hexdigit()) {
             continue;
         }
-        let (Ok(size), Ok(sip), Ok(off)) = (
+        let (Ok(size), Ok(_sip), Ok(off)) = (
             t[2].parse::<u64>(),
             t[3].parse::<u64>(),
             t[4].parse::<u64>(),
@@ -293,7 +291,6 @@ fn parse_verify_pack(stdout: &[u8]) -> Vec<GitPackObject> {
             oid: t[0].to_string(),
             kind: t[1].to_string(),
             size,
-            size_in_pack: sip,
             offset: off,
         });
     }
@@ -314,11 +311,11 @@ fn guard<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     })
 }
 
+type BlobPair = ([u8; 20], Vec<u8>);
+
 /// Build (oid, content) pairs, deduped by git OID, preserving first-seen
 /// order. Returns (pairs, dropped_duplicate_count).
-// Test-local dedupe tuple contract; kept inline by design.
-#[allow(clippy::type_complexity)]
-fn dedupe_blobs(blobs: &[Vec<u8>]) -> (Vec<([u8; 20], Vec<u8>)>, usize) {
+fn dedupe_blobs(blobs: &[Vec<u8>]) -> (Vec<BlobPair>, usize) {
     let total = blobs.len();
     let mut seen = std::collections::HashSet::new();
     let mut pairs = Vec::with_capacity(total);

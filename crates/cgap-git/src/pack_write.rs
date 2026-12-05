@@ -361,20 +361,17 @@ pub fn write_idx_v2(
     Ok(out)
 }
 
+/// Bundled pack bytes, idx bytes, and per-object entries returned by
+/// [`build_pack_and_idx`].
+pub type PackAndIdx = (
+    alloc::vec::Vec<u8>,
+    alloc::vec::Vec<u8>,
+    alloc::vec::Vec<IdxEntry>,
+);
+
 /// Build pack + idx + the per-object `(oid, offset, crc)` table from blob
 /// contents in one pass. This is the primary entry point.
-// Tuple result is the pack/idx contract; kept inline by design.
-#[allow(clippy::type_complexity)]
-pub fn build_pack_and_idx(
-    blobs: &[&[u8]],
-) -> Result<
-    (
-        alloc::vec::Vec<u8>,
-        alloc::vec::Vec<u8>,
-        alloc::vec::Vec<IdxEntry>,
-    ),
-    GitError,
-> {
+pub fn build_pack_and_idx(blobs: &[&[u8]]) -> Result<PackAndIdx, GitError> {
     let pack = write_pack_v2(blobs)?;
     // Min-length guard: a v2 pack is >= 12-byte header + 20-byte trailer.
     // write_pack_v2 guarantees this by construction; refuse typed rather
@@ -581,20 +578,17 @@ pub fn parse_pack_v2(pack: &[u8]) -> Result<alloc::vec::Vec<ParsedObject>, GitEr
     Ok(objs)
 }
 
+/// Parsed v2 `.idx` columns `(oids, crcs, offsets)` returned by
+/// [`parse_idx_v2`].
+pub type ParsedIdxV2 = (
+    alloc::vec::Vec<Oid>,
+    alloc::vec::Vec<u32>,
+    alloc::vec::Vec<u32>,
+);
+
 /// Parse a v2 `.idx`: verify magic, version, both trailing checksums, fan-out
 /// monotonicity, OID sort order, and return `(oids, crcs, offsets)`.
-// Tuple result is the idx parse contract; kept inline by design.
-#[allow(clippy::type_complexity)]
-pub fn parse_idx_v2(
-    idx: &[u8],
-) -> Result<
-    (
-        alloc::vec::Vec<Oid>,
-        alloc::vec::Vec<u32>,
-        alloc::vec::Vec<u32>,
-    ),
-    GitError,
-> {
+pub fn parse_idx_v2(idx: &[u8]) -> Result<ParsedIdxV2, GitError> {
     if idx.len() < 1032 + 40 {
         return Err(GitError::Truncated);
     }
