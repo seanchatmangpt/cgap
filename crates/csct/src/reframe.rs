@@ -123,17 +123,6 @@ pub fn evaluate(params: &BaselineParams) -> (Vec<StateAssertion>, bool) {
     (assertions, all_pass)
 }
 
-/// Collapse an f64 to a finite positive value for observation only (digest
-/// stability for infinite ratios on degenerate inputs).
-#[allow(dead_code)]
-fn at_least_positive(x: f64) -> f64 {
-    if x.is_finite() && x > 0.0 {
-        x
-    } else {
-        f64::MIN_POSITIVE
-    }
-}
-
 /// Stage 2 entry point per the frozen contract.
 pub fn reframe() -> StageResult {
     let start = std::time::Instant::now();

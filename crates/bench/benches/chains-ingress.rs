@@ -416,9 +416,6 @@ struct Pool {
     digest_fold: u64,
     /// Chain-admitted, NON-escalated frames' prefilter mix fold (lever L1).
     prefilter_fold: u64,
-    /// Chain-admitted windows (cross-check basis; not iterated by a leg).
-    #[allow(dead_code)]
-    admitted: Vec<(u32, u32)>,
     /// L1 escalated subset (chain-admitted AND escalate): stage-3 digest
     /// bench windows. May be empty on this corpus (receipt-recorded).
     escalated: Vec<(u32, u32)>,
@@ -547,7 +544,6 @@ fn build_pool(seed: u64, n: usize) -> Pool {
         dam_fold,
         digest_fold,
         prefilter_fold,
-        admitted,
         escalated,
         clean,
     }
