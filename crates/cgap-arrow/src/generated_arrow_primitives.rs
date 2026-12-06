@@ -94,11 +94,12 @@ pub struct ArrayKindSpec {
 }
 
 /// The modeled import entrypoints: signatures + mapped error families.
-
-/// - `cgap_import_array`: `pub unsafe fn cgap_import_array(array: *mut ArrowArray, schema: *const ArrowSchema) -> i32`; maps FormatMismatch,InvalidFormat,MissingBuffer,BufferTooShort,Misaligned,NegativeLength.
-
-/// - `cgap_import_schema`: `pub unsafe fn cgap_import_schema(schema: *const ArrowSchema) -> i32`; maps InvalidFormat.
-
+///
+/// - `cgap_import_array`: `pub unsafe fn cgap_import_array(array: *mut ArrowArray, schema: *const ArrowSchema) -> i32`;
+///   maps FormatMismatch,InvalidFormat,MissingBuffer,BufferTooShort,Misaligned,NegativeLength.
+/// - `cgap_import_schema`: `pub unsafe fn cgap_import_schema(schema: *const ArrowSchema) -> i32`;
+///   maps InvalidFormat.
+///
 /// Import the foreign `ArrowSchema`: validate the format string (null /
 /// non-UTF-8 refuse with `INVALID_FORMAT`). Typed seam: child/dictionary
 /// schema walks are cgap hand-law (see `foreign.rs`).

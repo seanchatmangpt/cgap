@@ -91,13 +91,13 @@ pub fn build_dictionary() -> Result<StatusDictionary, DictionaryError> {
 
     // Buffer 0: validity — 9 slots -> 2 bytes (0x01FF), padded to 64.
     let validity_bytes = n_slots.div_ceil(8);
-    let mut validity = Buf::new(pad64(validity_bytes));
+    let mut validity = Buf::new_zeroed(pad64(validity_bytes));
     for i in 0..n_slots {
         validity.as_mut_slice()[i / 8] |= 1 << (i % 8);
     }
 
     // Buffer 1: indices — N x u32 LE, padded to 64.
-    let mut indices = Buf::new(pad64(n_slots * 4));
+    let mut indices = Buf::new_zeroed(pad64(n_slots * 4));
     for (i, slot) in indices.as_mut_slice()[..n_slots * 4]
         .chunks_exact_mut(4)
         .enumerate()
@@ -117,7 +117,7 @@ pub fn build_dictionary() -> Result<StatusDictionary, DictionaryError> {
         offsets.push(total as u32);
     }
     let header_bytes = (n_slots + 1) * 4;
-    let mut values = Buf::new(pad64(header_bytes + total));
+    let mut values = Buf::new_zeroed(pad64(header_bytes + total));
     {
         let v = values.as_mut_slice();
         for (i, o) in offsets.iter().enumerate() {
@@ -259,6 +259,25 @@ mod tests {
         assert_eq!(v[40 + 101], 0, "pad region starts past data end");
     }
 
+    /// Determinism court: two builds are byte-identical in every padded
+    /// buffer, and the padding tails are zero. Mutant kill: build any
+    /// buffer with `Buf::new` (uninitialised tail) and tails/bytes diverge.
+    #[test]
+    fn build_dictionary_is_byte_deterministic() {
+        let a = build_dictionary().expect("frozen band builds");
+        let b = build_dictionary().expect("frozen band builds");
+        assert_eq!(a.validity.as_slice(), b.validity.as_slice());
+        assert_eq!(a.indices.as_slice(), b.indices.as_slice());
+        assert_eq!(a.values.as_slice(), b.values.as_slice());
+        assert_eq!(a.name_lengths, b.name_lengths);
+
+        // Zero tails: validity used 2 bytes, indices 36, values 40 + 101.
+        assert!(a.validity.as_slice()[2..].iter().all(|&x| x == 0));
+        assert!(a.indices.as_slice()[9 * 4..].iter().all(|&x| x == 0));
+        assert!(a.values.as_slice()[40 + 101..].iter().all(|&x| x == 0));
+        assert!(b.values.as_slice()[40 + 101..].iter().all(|&x| x == 0));
+    }
+
     /// Typed refusal: a band away from 9 entries is refused, never built.
     #[test]
     fn band_size_law_is_typed() {
@@ -279,7 +298,7 @@ mod tests {
         let mut hostile = StatusDictionary {
             validity: Buf::new_zeroed(pad64(2)),
             indices: Buf::new_zeroed(pad64(9 * 4)),
-            values: Buf::new(band_len),
+            values: Buf::new_zeroed(band_len),
             name_lengths: alloc::vec![0u32; 9],
         };
         hostile.values.as_mut_slice()[4..8].copy_from_slice(&u32::MAX.to_le_bytes());

@@ -440,7 +440,12 @@ fn ctq04_variance() -> (String, f64) {
         });
     }
     let cols = transpose(&aos);
-    assert_eq!(cols.untranspose(), aos, "roundtrip lossless");
+    assert_eq!(
+        cols.try_untranspose()
+            .expect("untranspose: equal-length columns from transpose"),
+        aos,
+        "roundtrip lossless"
+    );
     let needle: u32 = aos[N / 2].s_id;
     let mut out = vec![0u32; N + 1];
 

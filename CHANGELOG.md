@@ -8,6 +8,12 @@ transcribed from the v26.10.29 receipt docs (`docs/RECEIPTS.md`,
 `docs/BENCH_FLOORS.json`); conflicts between receipt docs are listed in the
 release notes' Discrepancies section, not reconciled here.
 
+## [26.12.5] - 2026-12-05
+
+Workspace version bump 26.11.17 -> 26.12.5 (`Cargo.toml:51`). Charter:
+`docs/jira/v26.12.5/charter`. Lane R3 receipt pending coordinator gate
+(`cargo check --workspace --locked`); standing UNVERIFIED until run.
+
 ## [26.11.5] - 2026-11-04
 
 Workspace version retarget (SD-4); wave content under [26.11.4].

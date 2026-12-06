@@ -38,36 +38,50 @@ pub struct QuadColumns {
     pub digest: Vec<u8>,
 }
 
-/// Allocate a `Vec<T>` with capacity exactly `len` and length `len`, with
-/// contents UNINITIALIZED. Every slot is written by the caller before any
-/// read; all element types here are plain old data (no drop glue), so an
-/// unwound partial fill has no drop obligations. This removes the
+/// Allocate an EMPTY `Vec<T>` with capacity exactly `len`. Callers write the
+/// spare capacity through raw pointers and call `set_len` only after every
+/// slot is written; all element types here are plain old data (no drop
+/// glue), so an unwound partial fill has no drop obligations. This removes the
 /// per-element growth/capacity branch chain that `push`/`extend` inlines
 /// into the kernel body (the dominant banned-opcode source in the prior
 /// revision).
-// Allowed: deliberate uninitialized-reserve pattern — the Safety comment
-// below records why (full write-before-read, T: Copy, no drop glue).
-#[allow(clippy::uninit_vec)]
+// B1: now returns an EMPTY Vec at capacity `len`; callers write spare
+// capacity through raw pointers and `set_len` only after the full loop.
 #[inline]
 fn col<T: Copy>(len: usize) -> Vec<T> {
-    let mut v = Vec::with_capacity(len);
-    // Safety: capacity is exactly `len`; slots are written in full by the
-    // caller before any read; T: Copy has no drop glue.
-    unsafe { v.set_len(len) };
-    v
+    Vec::with_capacity(len)
 }
 
 impl QuadColumns {
-    /// SoA -> AoS, the exact inverse of [`transpose`].
-    pub fn untranspose(&self) -> Vec<Quad64> {
+    /// SoA -> AoS (exact inverse of [`transpose`]) with release-mode
+    /// column-length validation.
+    pub fn try_untranspose(&self) -> Result<Vec<Quad64>, UntransposeError> {
         let len = self.s_id.len();
-        debug_assert_eq!(self.p_id.len(), len);
-        debug_assert_eq!(self.o_id.len(), len);
-        debug_assert_eq!(self.g_id.len(), len);
-        debug_assert_eq!(self.t_ns.len(), len);
-        debug_assert_eq!(self.vector_clock.len(), len);
-        debug_assert_eq!(self.policy_mask.len(), len);
-        debug_assert_eq!(self.digest.len(), len * 32);
+        let cols = [
+            ("p_id", self.p_id.len()),
+            ("o_id", self.o_id.len()),
+            ("g_id", self.g_id.len()),
+            ("t_ns", self.t_ns.len()),
+            ("vector_clock", self.vector_clock.len()),
+            ("policy_mask", self.policy_mask.len()),
+        ];
+        for (column, actual) in cols {
+            if actual != len {
+                return Err(UntransposeError::ColumnLenMismatch {
+                    column,
+                    expected: len,
+                    actual,
+                });
+            }
+        }
+        let dlen = len.checked_mul(32).ok_or(UntransposeError::LenOverflow)?;
+        if self.digest.len() != dlen {
+            return Err(UntransposeError::ColumnLenMismatch {
+                column: "digest",
+                expected: dlen,
+                actual: self.digest.len(),
+            });
+        }
 
         // Exact-capacity allocation + raw writes: no `vec![elem; len]`
         // (its monomorphized `extend_with` is an in-scope, branchy symbol).
@@ -81,24 +95,53 @@ impl QuadColumns {
         let mp = self.policy_mask.as_ptr();
         let dp = self.digest.as_ptr();
         // Safety: every source pointer has exactly `len` live elements
-        // (debug-asserted above); `out` has `len` writable slots.
+        // (validated above); `out` has `len` writable slots.
         unsafe {
             let o = out.as_mut_ptr();
             for i in 0..len {
+                let r = o.add(i);
                 let d = dp.add(i * 32);
-                ptr::copy_nonoverlapping(d, (*o.add(i)).inline_digest.as_mut_ptr(), 32);
-                let r = &mut *o.add(i);
-                r.s_id = *sp.add(i);
-                r.p_id = *pp.add(i);
-                r.o_id = *op.add(i);
-                r.g_id = *gp.add(i);
-                r.t_ns = *tp.add(i);
-                r.vector_clock = *vp.add(i);
-                r.policy_mask = *mp.add(i);
+                let dst = ptr::addr_of_mut!((*r).inline_digest).cast::<u8>();
+                ptr::copy_nonoverlapping(d, dst, 32);
+                ptr::addr_of_mut!((*r).s_id).write(*sp.add(i));
+                ptr::addr_of_mut!((*r).p_id).write(*pp.add(i));
+                ptr::addr_of_mut!((*r).o_id).write(*op.add(i));
+                ptr::addr_of_mut!((*r).g_id).write(*gp.add(i));
+                ptr::addr_of_mut!((*r).t_ns).write(*tp.add(i));
+                ptr::addr_of_mut!((*r).vector_clock).write(*vp.add(i));
+                ptr::addr_of_mut!((*r).policy_mask).write(*mp.add(i));
             }
+            // Safety (set_len):
+            // 1. Capacity: `out` came from `col(len)` =
+            //    `Vec::with_capacity(len)`, so len <= capacity.
+            // 2. Init: the loop above runs i in 0..len and writes
+            //    inline_digest (32 bytes), s_id, p_id, o_id, g_id, t_ns,
+            //    vector_clock and policy_mask for every i, so all `len`
+            //    records have every named field initialised.
+            // 3. Padding: Quad64 is repr(C, align(64)) with fields at
+            //    0x00..0x40 and a build-time size_of == 64 assert
+            //    (layout.rs), so today it has no padding bytes. Were a
+            //    field change to introduce padding, it has no validity
+            //    invariant and Quad64 is Copy (no drop glue), so leaving
+            //    it uninit is sound provided no reader views Quad64 as
+            //    raw initialised bytes: seal/hash/IPC paths must read
+            //    named fields (or a layout with zero padding), never
+            //    padding.
+            out.set_len(len);
         }
-        out
+        Ok(out)
     }
+}
+
+/// Column-length inconsistency reported by [`QuadColumns::try_untranspose`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UntransposeError {
+    ColumnLenMismatch {
+        column: &'static str,
+        expected: usize,
+        actual: usize,
+    },
+    LenOverflow,
 }
 
 /// AoS -> SoA transpose. Exact-capacity output columns plus a single
@@ -131,24 +174,32 @@ pub fn transpose(aos: &[Quad64]) -> QuadColumns {
         let d = out.digest.as_mut_ptr();
         for i in 0..len {
             let r = &*src.add(i);
-            *s.add(i) = r.s_id;
-            *p.add(i) = r.p_id;
-            *o.add(i) = r.o_id;
-            *g.add(i) = r.g_id;
-            *t.add(i) = r.t_ns;
-            *v.add(i) = r.vector_clock;
-            *m.add(i) = r.policy_mask;
+            s.add(i).write(r.s_id);
+            p.add(i).write(r.p_id);
+            o.add(i).write(r.o_id);
+            g.add(i).write(r.g_id);
+            t.add(i).write(r.t_ns);
+            v.add(i).write(r.vector_clock);
+            m.add(i).write(r.policy_mask);
             // Digest is 8-byte aligned (offset 32 in a 64-byte record), so a
             // fixed 4x u64 copy replaces ptr::copy_nonoverlapping — the call
             // form inlines to a memcpy expansion whose remainder check emits
             // a branch (cbz); the fixed copy is straight-line.
             let dw = d.cast::<u64>().add(i * 4);
             let rw = (r as *const Quad64).cast::<u64>().add(4);
-            *dw = *rw;
-            *dw.add(1) = *rw.add(1);
-            *dw.add(2) = *rw.add(2);
-            *dw.add(3) = *rw.add(3);
+            dw.write(*rw);
+            dw.add(1).write(*rw.add(1));
+            dw.add(2).write(*rw.add(2));
+            dw.add(3).write(*rw.add(3));
         }
+        out.s_id.set_len(len);
+        out.p_id.set_len(len);
+        out.o_id.set_len(len);
+        out.g_id.set_len(len);
+        out.t_ns.set_len(len);
+        out.vector_clock.set_len(len);
+        out.policy_mask.set_len(len);
+        out.digest.set_len(len * 32);
     }
 
     out
@@ -194,7 +245,7 @@ mod tests {
             let cols = transpose(&aos);
             assert_eq!(cols.s_id.len(), len);
             assert_eq!(cols.digest.len(), len * 32);
-            assert_eq!(cols.untranspose(), aos);
+            assert_eq!(cols.try_untranspose().expect("equal-length columns"), aos);
         }
     }
 
@@ -210,7 +261,10 @@ mod tests {
         let cols = transpose(&[]);
         assert!(cols.s_id.is_empty());
         assert!(cols.digest.is_empty());
-        assert!(cols.untranspose().is_empty());
+        assert!(cols
+            .try_untranspose()
+            .expect("equal-length columns")
+            .is_empty());
     }
 
     #[test]
@@ -219,6 +273,135 @@ mod tests {
         let cols = transpose(&aos);
         assert_eq!(cols.s_id[8], aos[8].s_id);
         assert_eq!(cols.t_ns[8], aos[8].t_ns);
-        assert_eq!(cols.untranspose(), aos);
+        assert_eq!(cols.try_untranspose().expect("equal-length columns"), aos);
     }
+}
+
+#[cfg(test)]
+mod untranspose_len_tests {
+    use super::*;
+
+    fn zero_quad() -> Quad64 {
+        // Safety: Quad64 is plain-old-data; all-zero is a valid value.
+        unsafe { core::mem::zeroed() }
+    }
+
+    #[test]
+    fn untranspose_rejects_mismatched_column_lengths() {
+        let mut c = transpose(&[zero_quad(); 5]);
+        assert!(c.try_untranspose().is_ok());
+        c.p_id.pop();
+        assert!(matches!(
+            c.try_untranspose(),
+            Err(UntransposeError::ColumnLenMismatch {
+                column: "p_id",
+                expected: 5,
+                actual: 4
+            })
+        ));
+        let mut d = transpose(&[zero_quad(); 5]);
+        d.digest.pop();
+        assert!(matches!(
+            d.try_untranspose(),
+            Err(UntransposeError::ColumnLenMismatch {
+                column: "digest",
+                expected: 160,
+                actual: 159
+            })
+        ));
+    }
+
+    fn mismatch(c: &QuadColumns, column: &'static str, expected: usize, actual: usize) {
+        assert_eq!(
+            c.try_untranspose(),
+            Err(UntransposeError::ColumnLenMismatch {
+                column,
+                expected,
+                actual
+            }),
+            "column {column}"
+        );
+    }
+
+    #[test]
+    fn each_non_sid_column_too_long_and_too_short() {
+        type Grow = fn(&mut QuadColumns);
+        type Shrink = fn(&mut QuadColumns);
+        let cases: [(&'static str, Grow, Shrink); 6] = [
+            (
+                "p_id",
+                |c| c.p_id.push(0),
+                |c| {
+                    c.p_id.pop();
+                },
+            ),
+            (
+                "o_id",
+                |c| c.o_id.push(0),
+                |c| {
+                    c.o_id.pop();
+                },
+            ),
+            (
+                "g_id",
+                |c| c.g_id.push(0),
+                |c| {
+                    c.g_id.pop();
+                },
+            ),
+            (
+                "t_ns",
+                |c| c.t_ns.push(0),
+                |c| {
+                    c.t_ns.pop();
+                },
+            ),
+            (
+                "vector_clock",
+                |c| c.vector_clock.push(0),
+                |c| {
+                    c.vector_clock.pop();
+                },
+            ),
+            (
+                "policy_mask",
+                |c| c.policy_mask.push(0),
+                |c| {
+                    c.policy_mask.pop();
+                },
+            ),
+        ];
+        for (name, grow, shrink) in cases {
+            let mut c = transpose(&[zero_quad(); 5]);
+            grow(&mut c);
+            mismatch(&c, name, 5, 6);
+            let mut c = transpose(&[zero_quad(); 5]);
+            shrink(&mut c);
+            mismatch(&c, name, 5, 4);
+        }
+    }
+
+    #[test]
+    fn short_s_id_is_reported_against_the_new_expected_len() {
+        // s_id defines `len`; shrinking it makes every other column "too long".
+        let mut c = transpose(&[zero_quad(); 5]);
+        c.s_id.pop();
+        mismatch(&c, "p_id", 4, 5);
+    }
+
+    #[test]
+    fn digest_too_long_and_too_short() {
+        let mut c = transpose(&[zero_quad(); 5]);
+        c.digest.push(0);
+        mismatch(&c, "digest", 160, 161);
+        let mut c = transpose(&[zero_quad(); 5]);
+        c.digest.pop();
+        mismatch(&c, "digest", 160, 159);
+    }
+
+    // LenOverflow is NOT constructible here: it needs s_id.len() > usize::MAX/32
+    // while every other column matches that length. Vec<u32> of that length
+    // cannot exist (allocation limit isize::MAX bytes), and the six equal-length
+    // columns would be required to hold it too. Unreachable without UB, so no
+    // court is written rather than a vacuous one.
 }

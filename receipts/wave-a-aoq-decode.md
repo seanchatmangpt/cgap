@@ -2,6 +2,17 @@
 
 Standing: UNVERIFIED
 
+```
+# header minted lane R1; verification NOT re-run (build/test gates refused for subagents; coordinator runs them). Standing stays UNVERIFIED.
+plane: lane-r1-header-only
+git-sha: efa9126cbb9a59f5f885861af7985bea55c2973d
+target-binary: cgap-aoq
+build-profile: release
+cores: 16
+load-avg: 41.20 56.98 55.63
+utc: 2026-12-05T19:09:14Z
+```
+
 ## Subject
 
 `/Users/sac/cgap/crates/cgap-aoq/src/codec.rs` `decode`, plus the error enum.

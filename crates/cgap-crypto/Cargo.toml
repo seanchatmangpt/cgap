@@ -21,10 +21,7 @@ license-file = "../../LICENSE.md"
 # engine in `src/chatman.rs` binds cgap-blake3's public `compress_scalar`
 # + chunk/parent/root flags. cgap-blake3 itself exposes NO keyed API (its
 # external-vector test says so loudly); the keyed mode lives here.
-cgap-blake3 = { path = "../cgap-blake3", version = "26.11.5" }
-# R3-02: wipe secret key material on drop. no_std/wasm-friendly (no default
-# features); Cargo.lock already resolves zeroize 1.9.1.
-zeroize = { version = "1", default-features = false }
+cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
 
 [features]
 # decaps-only: soft gate (keygen/encaps dead_code-allowed) for the
@@ -38,6 +35,8 @@ name = "primitives"
 harness = false
 
 [dev-dependencies]
+# lease.rs AE8 court scans for a zeroize rlib; dev-only (not runtime).
+zeroize = { version = "1", default-features = false }
 # BM-9: exact-at-authoring-time pin (same law as crates/bench: `cargo search
 # divan` 2026-11-01 -> 0.1.21; exact only, a caret pin drifts silently).
 divan = "=0.1.21"
@@ -46,7 +45,7 @@ divan = "=0.1.21"
 cgap-aoq = { path = "../cgap-aoq" }
 # Courts compute Merkle leaves/parents and cross-check digests against the
 # real unkeyed kernel (Chicago: real collaborators, no mocks).
-cgap-blake3 = { path = "../cgap-blake3", version = "26.11.5" }
+cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
 # AB-4 (PG-A3): RFC 8439 cross-check court — the REAL RustCrypto
 # chacha20poly1305 validates the local donna kernel byte-for-byte, both
 # directions. DEV-ONLY: the lib dependency surface stays zero-dep.

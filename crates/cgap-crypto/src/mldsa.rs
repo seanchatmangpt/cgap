@@ -34,6 +34,60 @@
 
 use crate::fips202::{Shake128, Shake256, Sponge};
 
+/// In-tree secret wipe (volatile writes + compiler fence); replaces the
+/// external `zeroize` runtime dep (boundary_gate --deps E=0).
+mod wipe {
+    use core::ops::{Deref, DerefMut};
+    use core::sync::atomic::{compiler_fence, Ordering};
+
+    pub trait Wipe {
+        fn wipe(&mut self);
+    }
+    impl Wipe for u8 {
+        fn wipe(&mut self) {
+            *self = 0;
+            core::hint::black_box(&*self);
+            compiler_fence(Ordering::SeqCst);
+        }
+    }
+    impl Wipe for i32 {
+        fn wipe(&mut self) {
+            *self = 0;
+            core::hint::black_box(&*self);
+            compiler_fence(Ordering::SeqCst);
+        }
+    }
+    impl<T: Wipe, const M: usize> Wipe for [T; M] {
+        fn wipe(&mut self) {
+            for x in self.iter_mut() {
+                x.wipe();
+            }
+        }
+    }
+    pub struct Zeroizing<T: Wipe>(T);
+    impl<T: Wipe> Zeroizing<T> {
+        pub fn new(v: T) -> Self {
+            Zeroizing(v)
+        }
+    }
+    impl<T: Wipe> Deref for Zeroizing<T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            &self.0
+        }
+    }
+    impl<T: Wipe> DerefMut for Zeroizing<T> {
+        fn deref_mut(&mut self) -> &mut T {
+            &mut self.0
+        }
+    }
+    impl<T: Wipe> Drop for Zeroizing<T> {
+        fn drop(&mut self) {
+            self.0.wipe();
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Parameters (FIPS 204 Table 2, ML-DSA-65)
 // ---------------------------------------------------------------------------
@@ -446,11 +500,11 @@ pub fn use_hint(a: i32, h: i32) -> i32 {
 /// H(ξ || 0x00, 64) and expanded s1/s2 from K — both diverged from FIPS 204
 /// final; the KAT court above is the fence.
 pub fn derive_key_seeds(xi: &[u8; 32]) -> ([u8; 32], [u8; 64], [u8; 32]) {
-    let mut input = zeroize::Zeroizing::new([0u8; 34]);
+    let mut input = wipe::Zeroizing::new([0u8; 34]);
     input[..32].copy_from_slice(xi);
     input[32] = K as u8;
     input[33] = L as u8;
-    let mut out = zeroize::Zeroizing::new([0u8; 128]);
+    let mut out = wipe::Zeroizing::new([0u8; 128]);
     let mut s = Shake256::instance();
     s.absorb(&input[..]);
     s.squeeze_into(&mut out[..]);
@@ -470,7 +524,7 @@ pub fn derive_key_seeds(xi: &[u8; 32]) -> ([u8; 32], [u8; 64], [u8; 32]) {
 /// `sign_kat_byte_exact_vs_nist_acvp`). Alloc-free fixed staging buffer
 /// (the sign-side alloc census proves 0; a Vec here would break it).
 pub fn derive_rho_prime(k_seed: &[u8; 32], mu: &[u8; 64], rnd: &[u8; 32]) -> [u8; 64] {
-    let mut input = zeroize::Zeroizing::new([0u8; 32 + 32 + MU_BYTES]);
+    let mut input = wipe::Zeroizing::new([0u8; 32 + 32 + MU_BYTES]);
     input[..32].copy_from_slice(k_seed);
     input[32..64].copy_from_slice(rnd);
     input[64..].copy_from_slice(mu);
@@ -724,7 +778,7 @@ pub struct SignKeyInternal {
     pub t0: [[i32; N]; K],
 }
 
-/// Secret key material is overwritten on drop (R3-02). `zeroize` uses
+/// Secret key material is overwritten on drop (R3-02). the in-tree `wipe` helper uses
 /// volatile writes plus a compiler fence, so the wipe is not optimized away.
 /// Covered: the struct's own fields on drop; inside this module the
 /// temporaries of `sign_internal` (rho', NTT-domain s1/s2/t0, y, yhat, c*s1
@@ -739,12 +793,12 @@ pub struct SignKeyInternal {
 /// the mask and s2) are not wiped.
 impl Drop for SignKeyInternal {
     fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.rho.zeroize();
-        self.k_seed.zeroize();
-        self.s1.zeroize();
-        self.s2.zeroize();
-        self.t0.zeroize();
+        use wipe::Wipe;
+        self.rho.wipe();
+        self.k_seed.wipe();
+        self.s1.wipe();
+        self.s2.wipe();
+        self.t0.wipe();
     }
 }
 
@@ -756,9 +810,9 @@ impl SignKeyInternal {
     /// from-seed construction of t0 lands with the phase-3 keygen/serialize
     /// surface. This constructor takes t0 explicitly for the sign-loop lane.
     pub fn from_seed_and_t0(xi: &[u8; 32], mut t0: [[i32; N]; K]) -> SignKeyInternal {
-        use zeroize::Zeroize;
+        use wipe::Wipe;
         let (rho, sigma, k_seed) = derive_key_seeds(xi);
-        let sigma = zeroize::Zeroizing::new(sigma);
+        let sigma = wipe::Zeroizing::new(sigma);
         let mut s1 = [[0i32; N]; L];
         let mut s2 = [[0i32; N]; K];
         for (j, p) in s1.iter_mut().enumerate() {
@@ -775,9 +829,9 @@ impl SignKeyInternal {
             t0,
         };
         // The by-value parameter and the local s1/s2 are Copy: wipe the originals.
-        t0.zeroize();
-        s1.zeroize();
-        s2.zeroize();
+        t0.wipe();
+        s1.wipe();
+        s2.wipe();
         sk
     }
 }
@@ -803,7 +857,7 @@ pub fn sign_internal(
     rnd: &[u8; 32],
 ) -> Result<SignatureParts, SignAbortLimit> {
     // Secret temporaries are Zeroizing: wiped on every return path.
-    use zeroize::Zeroizing;
+    use wipe::Zeroizing;
     let rhoprime = Zeroizing::new(derive_rho_prime(&sk.k_seed, mu, rnd));
     // NTT-domain secrets (rebuilt per call, ref flow).
     let mut s1hat = Zeroizing::new([[0i32; N]; L]);
@@ -1207,7 +1261,7 @@ pub fn signing_key_from_dk(dk: &[u8; SK_BYTES]) -> SignKeyInternal {
     let mut s2 = [[0i32; N]; K];
     let mut t0 = [[0i32; N]; K];
     for p in &mut s1 {
-        let mut buf = zeroize::Zeroizing::new([0u8; S_POLY_BYTES]);
+        let mut buf = wipe::Zeroizing::new([0u8; S_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + S_POLY_BYTES]);
         bitunpack(&buf[..], ETA, -(ETA as i32), p);
         // FIPS 204 decode: z = eta - nibble; the generic unpack yields
@@ -1218,7 +1272,7 @@ pub fn signing_key_from_dk(dk: &[u8; SK_BYTES]) -> SignKeyInternal {
         idx += S_POLY_BYTES;
     }
     for p in &mut s2 {
-        let mut buf = zeroize::Zeroizing::new([0u8; S_POLY_BYTES]);
+        let mut buf = wipe::Zeroizing::new([0u8; S_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + S_POLY_BYTES]);
         bitunpack(&buf[..], ETA, -(ETA as i32), p);
         for c in p.iter_mut() {
@@ -1227,7 +1281,7 @@ pub fn signing_key_from_dk(dk: &[u8; SK_BYTES]) -> SignKeyInternal {
         idx += S_POLY_BYTES;
     }
     for p in &mut t0 {
-        let mut buf = zeroize::Zeroizing::new([0u8; T0_POLY_BYTES]);
+        let mut buf = wipe::Zeroizing::new([0u8; T0_POLY_BYTES]);
         buf.copy_from_slice(&dk[idx..idx + T0_POLY_BYTES]);
         bitunpack(&buf[..], T0_BITS, -(1 << (D - 1)), p);
         // W56 (2026-11-28): invert the 13-bit t0 fold. Power2Round lawfully

@@ -1,7 +1,7 @@
 # cgap
 
 Sovereign `#![no_std]` columnar/deductive substrate; 26-member root
-workspace at 26.11.17 by `cargo metadata` (24 `crates/` members + 2
+workspace at 26.12.5 by `cargo metadata` (24 `crates/` members + 2
 ontology packs); registry census (zd-119, 2026-11-04): cgap-aoq is
 NAME-FREE (first-publish candidate), wasm-footprint max 26.11.1, all
 other censused publish=true crates at 26.11.2, 26.11.3 free everywhere

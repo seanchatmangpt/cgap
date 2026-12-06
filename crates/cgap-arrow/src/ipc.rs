@@ -916,7 +916,6 @@ fn unhex32(s: &str) -> Option<[u8; 32]> {
 // `cgap:body_blake3` is the body tamper tier (replaces the legacy
 // padding-slot digest); `cgap:schema_blake3` keeps the expected_schema
 // seam (blake3 over the pre-ancillary schema region, pass 1).
-
 /// Emit an fb window: Message flatbuffer + body, framed per the variable
 /// metadata_size law. `schema_meta` is the caller's schema custom_metadata
 /// (<= 62 pairs); the ancillary keys are appended by the emitter.

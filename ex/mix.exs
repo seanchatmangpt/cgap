@@ -3,7 +3,7 @@ defmodule CgapEx.MixProject do
 
   use Mix.Project
 
-  @version "26.11.17"
+  @version "26.12.5"
 
   def project do
     [

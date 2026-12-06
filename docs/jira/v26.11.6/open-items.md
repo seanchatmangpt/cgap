@@ -1,11 +1,15 @@
 # Open items — cgap v26.11.6
 
-Standing: PARTIAL
+Standing: UNVERIFIED
 
 Open items register for the cgap side of the v26.11.6 milestone. Census date
 2026-11-06, lane R-CGCLOSE.
 
 ## OI-1 — Untracked v26.11.6 artifacts need a landing decision
+
+STATUS: CLOSED (2026-12-05). All three files are tracked at HEAD and the
+consumer is wired as a `[[bin]]` in `crates/bench/Cargo.toml:178`.
+(UNVERIFIED until the coordinator runs the court.)
 
 `crates/bench/src/bin/cgap_e2e_consumer.rs`,
 `reports/e2e_cross_subsystem_receipt.json`,
@@ -33,6 +37,10 @@ L2 leg asserting `0x4347A009`. Divergence flipped to CLOSED in
 `docs/jira/v26.11.4/KNOWN_DIVERGENCES.md`.
 
 ## OI-4 — e2e receipt conservation asymmetry worth a look (LOW)
+
+STATUS: CLOSED (2026-12-05). `scripts/courts/court_e2e_arcus_cgap_smalt.sh:107-110`
+asserts the admission ratio band 0.05..0.95. (UNVERIFIED until the
+coordinator runs the court.)
 
 `reports/e2e_cross_subsystem_receipt.json`: `admitted == pruned + cleared`
 holds (355,824 == 355,468 + 356), but the producer refused 644,176/1,000,000

@@ -123,7 +123,7 @@ doctor-info:
 #   aoq-check: cold `cargo check` (isolated target dir) with wall-clock
 #     recording — the build-time budget gate (budget from aoq1_bench_court).
 #   aoq-gate: purity gate + codec court (AB-1 owned courts).
-# Exit classes: 0 GREEN / 1 RED / 3 loud [SKIP] (riscv32imc absent).
+# Exit classes: 0 GREEN / 1 RED / 3 loud [SKIP] (riscv32imc-unknown-none-elf absent).
 ROOT_AOQ := justfile_directory()
 aoq-check:
     #!/bin/bash
@@ -149,12 +149,13 @@ aoq-gate:
     CARGO_TARGET_DIR="$ROOT/target-aoq-lane" cargo check -p cgap-aoq \
       --target wasm32-unknown-unknown
     SKIPPED=0
-    if rustup target list --installed | grep -q '^riscv32imc$'; then
+    RV=riscv32imc-unknown-none-elf
+    if rustup target list --installed | grep -qx "$RV"; then
       CARGO_TARGET_DIR="$ROOT/target-aoq-lane" cargo check -p cgap-aoq \
-        --target riscv32imc
+        --target "$RV"
     else
       SKIPPED=1
-      echo "[SKIP] riscv32imc target not installed (loud skip, exit class 3)"
+      echo "[SKIP] $RV target not installed (loud skip, exit class 3)"
     fi
     if [ "$SKIPPED" -eq 1 ] && [ "${CGAP_REQUIRE_RISCV:-0}" = "1" ]; then
       echo "aoq-gate LOUD_SKIP: riscv32imc required (CGAP_REQUIRE_RISCV=1) but target missing" >&2

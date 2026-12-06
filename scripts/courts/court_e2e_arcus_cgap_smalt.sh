@@ -27,6 +27,33 @@ echo "Mode: Continuous Zero-Copy Arrow Ingress & Clearing (${FRAMES} frames)"
 echo "================================================================================"
 
 # ------------------------------------------------------------------------------
+# PREFLIGHT (OI-4): absent binaries => loud typed skip exit 3, never 127
+# ------------------------------------------------------------------------------
+CGAP_BIN="${CGAP_ROOT}/target/debug/cgap_e2e_consumer"
+ARCUS_BIN="${ARCUS_ROOT}/bin/arcus_e2e_producer"
+
+if [[ ! -x "${ARCUS_BIN}" ]] && command -v go >/dev/null 2>&1 \
+   && [[ -d "${ARCUS_ROOT}/cmd/arcus_e2e_producer" ]]; then
+    echo "[preflight] attempting go build of arcus producer..."
+    ( cd "${ARCUS_ROOT}" && mkdir -p bin \
+      && go build -o bin/arcus_e2e_producer ./cmd/arcus_e2e_producer ) \
+      || echo "[preflight] go build failed; continuing to missing-check" >&2
+fi
+
+MISSING=()
+[[ -x "${CGAP_BIN}" ]] || MISSING+=("cgap consumer ${CGAP_BIN}")
+[[ -x "${ARCUS_BIN}" ]] || MISSING+=("arcus producer ${ARCUS_BIN}")
+command -v mix >/dev/null 2>&1 || MISSING+=("mix (elixir)")
+[[ -d "${SMALT_ROOT}" ]] || MISSING+=("smalt root ${SMALT_ROOT}")
+
+if [[ ${#MISSING[@]} -gt 0 ]]; then
+    _list=""
+    for _m in "${MISSING[@]}"; do _list="${_list:+${_list}, }${_m}"; done
+    echo "COURT-SKIP[E2E-BINARIES-ABSENT]: ${_list}; build with \`cd arcus && go build -o bin/arcus_e2e_producer ./...\`" >&2
+    exit 3
+fi
+
+# ------------------------------------------------------------------------------
 # PASS 1: Nominal Pipeline Run
 # ------------------------------------------------------------------------------
 echo "--- PASS 1: NOMINAL CONTINUOUS INGRESS & CLEARING ---"
@@ -76,6 +103,11 @@ assert sent == (admitted + refused), f'Ingress conservation broken: {sent} != {a
 assert admitted == (pruned + cleared), f'Processing conservation broken: {admitted} != {pruned} + {cleared}'
 assert admitted > 0, 'Zero frames admitted'
 assert cleared > 0, 'Zero frames cleared'
+# OI-4 admission ratio band: receipt witness 355,824/1,000,000 = ~0.356;
+# saturation refusal varies by host, so the band is wide: [0.05, 0.95].
+ratio = admitted / sent
+print(f'  Admit Ratio:    {ratio:.4f} (band 0.05..0.95)')
+assert 0.05 <= ratio <= 0.95, f'Admission ratio {ratio:.4f} outside band [0.05, 0.95]'
 print('[PASS 1 WITNESS]: Nominal conservation verified.')
 "
 

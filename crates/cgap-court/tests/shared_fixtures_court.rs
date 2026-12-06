@@ -18,10 +18,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn repo_root() -> PathBuf {
-    // tests/ sits at crates/cgap-court/tests/ under the repo root.
+    // CARGO_MANIFEST_DIR = <root>/crates/cgap-court; two parents = repo root.
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
         .parent()
         .unwrap()
         .parent()
@@ -88,6 +86,24 @@ fn scan_tree(root: &Path) -> Vec<Finding> {
     out
 }
 
+/// Enumerate the same crates/*/tests/*.rs set scan_tree visits.
+fn list_test_files(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(root.join("crates")).expect("crates dir") {
+        let tests = entry.expect("crates entry").path().join("tests");
+        if !tests.is_dir() {
+            continue;
+        }
+        for t in fs::read_dir(&tests).expect("tests dir") {
+            let p = t.expect("tests entry").path();
+            if p.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
 fn scan_file(path: &Path, out: &mut Vec<Finding>) {
     let text = fs::read_to_string(path).expect("read test file");
     let name = path
@@ -105,6 +121,18 @@ fn scan_file(path: &Path, out: &mut Vec<Finding>) {
 /// THE COURT: zero fixed-shared-write /tmp patterns in the tree.
 #[test]
 fn court_zero_fixed_shared_write_tmp_dirs_in_tree() {
+    // Anti-vacuity: the scan set must be non-empty and include this court.
+    let visited = list_test_files(&repo_root());
+    assert!(
+        !visited.is_empty(),
+        "[VACUOUS SCAN] zero crates/*/tests/*.rs files visited"
+    );
+    assert!(
+        visited
+            .iter()
+            .any(|p| p.file_name().and_then(|n| n.to_str()) == Some("shared_fixtures_court.rs")),
+        "[VACUOUS SCAN] scan set lacks this court file; wrong scan set"
+    );
     let findings = scan_tree(&repo_root());
     assert!(
         findings.is_empty(),

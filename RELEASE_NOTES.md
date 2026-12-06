@@ -1,5 +1,11 @@
 # Release Notes — cgap v26.10.29
 
+## v26.12.5 (2026-12-05)
+
+Workspace version bump 26.11.17 -> 26.12.5 (`Cargo.toml:51`); charter at
+`docs/jira/v26.12.5/charter`. Cargo.lock regeneration and the workspace
+check are pending the coordinator gate (UNVERIFIED).
+
 Release v26.10.29, dated 2026-10-29 (`docs/DFLSS_CHARTER.md`, version table).
 
 Sources for every number in this document: `docs/RECEIPTS.md`,

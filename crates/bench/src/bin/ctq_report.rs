@@ -317,7 +317,9 @@ fn ctq04_transpose_variance() -> (String, bool) {
 
     // One correctness pass: transpose -> untranspose must round-trip.
     let cols = transpose(&aos);
-    let back = cols.untranspose();
+    let back = cols
+        .try_untranspose()
+        .expect("untranspose: equal-length columns from transpose");
     assert_eq!(back, aos, "transpose roundtrip must be lossless");
 
     // Lookup: filter s_id (via layout-independent u32 column) with the

@@ -17,7 +17,7 @@
 
 [package]
 name = "cgap-receipt"
-version = "26.11.17"
+version = "26.12.5"
 edition = "2021"
 publish = false
 license-file = "../../LICENSE.md"

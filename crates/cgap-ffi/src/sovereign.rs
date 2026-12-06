@@ -4953,3 +4953,42 @@ mod wave_gap1_courts {
         fs::remove_dir_all(&dir).expect("dylib court lease cleanup");
     }
 }
+
+// KD-COVERS: KD-7
+#[cfg(test)]
+mod kd7_internal_symbol_court {
+    use super::P28_INVARIANT_CHECK_UNSUPPORTED;
+
+    const SYMBOL: &str = "_cgap_p28_invariant_check";
+
+    /// The real court: reads the header at `path` and reports a leak.
+    fn header_leaks_symbol(path: &std::path::Path) -> bool {
+        std::fs::read_to_string(path)
+            .expect("header readable")
+            .contains(SYMBOL)
+    }
+
+    fn real_header() -> std::path::PathBuf {
+        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../include/cgap.h"))
+    }
+
+    #[test]
+    fn header_never_declares_invariant_check() {
+        assert!(!header_leaks_symbol(&real_header()), "KD-7: {SYMBOL} leaked into include/cgap.h");
+        assert!(P28_INVARIANT_CHECK_UNSUPPORTED.contains(SYMBOL));
+    }
+
+    // Anti-vacuity: the same court fn goes red on a mutated /tmp copy.
+    #[test]
+    fn detector_flips_on_injected_symbol() {
+        let mut text = std::fs::read_to_string(real_header()).expect("header readable");
+        text.push_str("\nint32_t _cgap_p28_invariant_check(void);\n");
+        let dir = std::env::temp_dir().join(format!("kd7-court-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mk tmp");
+        let mutated = dir.join("cgap.h");
+        std::fs::write(&mutated, text).expect("write mutated header");
+        let flipped = header_leaks_symbol(&mutated);
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert!(flipped, "court failed to flip on injected symbol");
+    }
+}

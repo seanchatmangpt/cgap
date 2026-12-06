@@ -923,6 +923,50 @@ def gap_flip_check():
     return 0
 
 
+GITSHA_RE = re.compile(r"^git-sha:\s*[0-9a-f]{40}\s*$", re.MULTILINE)
+
+
+def gitsha_scan(root, rel="receipts"):
+    """RECEIPT-GITSHA-001: every top-level receipts/*.md needs git-sha."""
+    out = []
+    d = os.path.join(root, rel)
+    if not os.path.isdir(d):
+        return out
+    for e in sorted(os.listdir(d)):
+        p = os.path.join(d, e)
+        if not (e.endswith(".md") and os.path.isfile(p)):
+            continue
+        with open(p, "r", errors="replace") as f:
+            txt = f.read()
+        if not GITSHA_RE.search(txt):
+            out.append({"rule": "RECEIPT-GITSHA-001",
+                        "file": os.path.relpath(p, root),
+                        "reason": "missing 'git-sha: <40-hex>' line"})
+    return out
+
+
+def gitsha_check():
+    """Poison fixture: sha-less receipt MUST flag; sha-bearing MUST pass."""
+    import shutil
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="receipt_lint_gitsha_")
+    try:
+        os.makedirs(os.path.join(tmp, "receipts"))
+        with open(os.path.join(tmp, "receipts", "bad.md"), "w") as f:
+            f.write("# bad\n\nStanding: UNVERIFIED\n")
+        with open(os.path.join(tmp, "receipts", "good.md"), "w") as f:
+            f.write("# good\n\ngit-sha: " + "a" * 40 + "\n")
+        found = gitsha_scan(tmp)
+        if [x["file"] for x in found] != ["receipts/bad.md"]:
+            sys.stderr.write("VACUOUS GATE: git-sha poison fixture "
+                             "not flagged exactly: %r\n" % found)
+            return 1
+        print("RECEIPT-LINT GITSHA SELF-CHECK: PASS")
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def self_check():
     """Non-vacuity arm: claim-less fixture in /tmp MUST fail."""
     import shutil
@@ -970,6 +1014,9 @@ def self_check():
         rc_gap = gap_flip_check()
         if rc_gap != 0:
             return rc_gap
+        rc_sha = gitsha_check()
+        if rc_sha != 0:
+            return rc_sha
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1021,6 +1068,8 @@ def main(argv=None):
     for d in docs:
         findings.extend(lint_doc(d, root))
     struct = lane_rule_scan(docs, root)
+    if not args.dir:
+        struct.extend(gitsha_scan(root))
     for p in docs:
         if doc_receipt_scope(p):
             struct.extend(doc_receipt_scan(p, root))
