@@ -147,3 +147,6 @@ pub use views::{ViewError, ViewVec, ViewVecBuilder};
 
 // v26.11.1 moonshot lanes (coordinator-scaffolded, additive only):
 // slab + bitmask are declared in the embedded-surface block above.
+
+// AOQ4 v26.12.8 (lane L18): B-band status table, sibling of status_band.
+pub mod status_band_v4;

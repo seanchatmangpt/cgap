@@ -35,7 +35,7 @@ struct Registered {
 
 /// Registered modules of the lib target (must match src/lib.rs `pub mod`,
 /// cfg'd or not — the file-walk counts on-disk sources regardless of cfg).
-const REGISTERED: [Registered; 15] = [
+const REGISTERED: [Registered; 18] = [
     Registered {
         name: "aead.rs",
         exempt: &[],
@@ -129,6 +129,24 @@ const REGISTERED: [Registered; 15] = [
         exempt: &[(
             "alloc::",
             "pqc feature is alloc-using by design; default build remains zero-alloc",
+        )],
+    },
+    // [AOQ4 v26.12.8 wave-3 integrate] aoq4_header.rs / aoq4_kdf.rs are core-only: strict default.
+    Registered {
+        name: "aoq4_header.rs",
+        exempt: &[],
+    },
+    Registered {
+        name: "aoq4_kdf.rs",
+        exempt: &[],
+    },
+    // nullifier_dir_store.rs is cfg'd behind `nullifier-fs` (std fs + fsync by design, same
+    // gating precedent as cert/pqc); the DEFAULT build excludes it and stays core-only.
+    Registered {
+        name: "nullifier_dir_store.rs",
+        exempt: &[(
+            "std::",
+            "nullifier-fs feature uses std fs + fsync by design; default build stays core-only",
         )],
     },
 ];

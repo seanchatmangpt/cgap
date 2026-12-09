@@ -1,0 +1,306 @@
+# AOQ4 v26.12.8 normative vocabulary (lane L01 ontology)
+# Namespace https://fmam.dev/ns/aoq/v4#. Passes FM-LAW-013 (F/gates/000_forbid_private_namespaces.rq):
+# predicates and rdf:type classes drawn only from rdf, rdfs, xsd, skos, dcterms, schema.org; subjects under aoq:/urn:fmam:.
+@prefix aoq: <https://fmam.dev/ns/aoq/v4#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+
+aoq:Vocabulary a skos:ConceptScheme ; rdfs:label "AOQ4 vocabulary"@en ;
+    dcterms:title "AOQ4 v26.12.8 normative data vocabulary"@en ; dcterms:hasVersion "26.12.8" ;
+    rdfs:comment "Profiles are data values, never opcodes. Anchor bit is frame_flags 0x0001 (flags mod 2)."@en .
+aoq:ProfileScheme a skos:ConceptScheme ; rdfs:label "CryptoTrustProfile (u16 data values)"@en ; skos:inScheme aoq:Vocabulary .
+aoq:RefusalScheme a skos:ConceptScheme ; rdfs:label "Refusals 0xE580+n"@en ; skos:inScheme aoq:Vocabulary .
+aoq:StateScheme a skos:ConceptScheme ; rdfs:label "Session automaton states"@en ; skos:inScheme aoq:Vocabulary .
+aoq:BandScheme a skos:ConceptScheme ; rdfs:label "Status bands 0x4347B001..B008"@en ; skos:inScheme aoq:Vocabulary .
+aoq:FlagScheme a skos:ConceptScheme ; rdfs:label "frame_flags bits (AOQ4-local)"@en ; skos:inScheme aoq:Vocabulary .
+
+aoq:HotHeader a rdfs:Class ; rdfs:label "HotHeader"@en ; rdfs:comment "64-byte hot header, repr(C) align 64, little-endian, zero padding"@en .
+aoq:AnchorHeader a rdfs:Class ; rdfs:label "AnchorHeader"@en ; rdfs:comment "128-byte anchor header at 0x40..0xC0, present iff flags & 0x0001"@en .
+aoq:PccfV2 a rdfs:Class ; rdfs:label "PccfV2"@en ; rdfs:comment "768-byte PCCF v2 hash-ladder certificate"@en .
+
+# ---- profiles (R7) ----
+aoq:CNSA2_PURE_L5 a skos:Concept ; skos:inScheme aoq:ProfileScheme ; skos:prefLabel "CNSA2_PURE_L5"@en ; skos:notation 49824 ; schema:additionalProperty <urn:fmam:aoq4:profile:CNSA2_PURE_L5:profileId> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:profileHex> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:initiatorShareLen> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:responderShareLen> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:rawSharedSecretLen> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:requiresPin> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:kemSuite> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:signatureSuite> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:macSuite> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:hashSuite> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:kdfSuite> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:coldWitness> , <urn:fmam:aoq4:profile:CNSA2_PURE_L5:hkdfInfoPrefix> .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:profileId> a schema:PropertyValue ; schema:propertyID "profileId" ; schema:value 49824 .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:profileHex> a schema:PropertyValue ; schema:propertyID "profileHex" ; schema:value "0xC2A0" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:initiatorShareLen> a schema:PropertyValue ; schema:propertyID "initiatorShareLen" ; schema:value 1568 .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:responderShareLen> a schema:PropertyValue ; schema:propertyID "responderShareLen" ; schema:value 1568 .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:rawSharedSecretLen> a schema:PropertyValue ; schema:propertyID "rawSharedSecretLen" ; schema:value 32 .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:requiresPin> a schema:PropertyValue ; schema:propertyID "requiresPin" ; schema:value true .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:kemSuite> a schema:PropertyValue ; schema:propertyID "kemSuite" ; schema:value "ML-KEM-1024" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:signatureSuite> a schema:PropertyValue ; schema:propertyID "signatureSuite" ; schema:value "ML-DSA-87" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:macSuite> a schema:PropertyValue ; schema:propertyID "macSuite" ; schema:value "AES-256-GMAC" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:hashSuite> a schema:PropertyValue ; schema:propertyID "hashSuite" ; schema:value "SHA-512" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:kdfSuite> a schema:PropertyValue ; schema:propertyID "kdfSuite" ; schema:value "HKDF-SHA-512" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:coldWitness> a schema:PropertyValue ; schema:propertyID "coldWitness" ; schema:value "LMS-N32-SHA256-M32" .
+<urn:fmam:aoq4:profile:CNSA2_PURE_L5:hkdfInfoPrefix> a schema:PropertyValue ; schema:propertyID "hkdfInfoPrefix" ; schema:value "AOQ4-v26.12.8/" .
+
+aoq:NATO_EU_HYBRID_L5 a skos:Concept ; skos:inScheme aoq:ProfileScheme ; skos:prefLabel "NATO_EU_HYBRID_L5"@en ; skos:notation 49825 ; schema:additionalProperty <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:profileId> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:profileHex> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:ianaGroup> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:initiatorShareLen> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:responderShareLen> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:rawSharedSecretLen> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:requiresPin> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:kemSuite> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:signatureSuite> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:macSuite> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:hashSuite> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:kdfSuite> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:coldWitness> , <urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:hkdfInfoPrefix> .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:profileId> a schema:PropertyValue ; schema:propertyID "profileId" ; schema:value 49825 .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:profileHex> a schema:PropertyValue ; schema:propertyID "profileHex" ; schema:value "0xC2A1" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:ianaGroup> a schema:PropertyValue ; schema:propertyID "ianaGroup" ; schema:value 4589 .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:initiatorShareLen> a schema:PropertyValue ; schema:propertyID "initiatorShareLen" ; schema:value 1665 .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:responderShareLen> a schema:PropertyValue ; schema:propertyID "responderShareLen" ; schema:value 1665 .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:rawSharedSecretLen> a schema:PropertyValue ; schema:propertyID "rawSharedSecretLen" ; schema:value 80 .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:requiresPin> a schema:PropertyValue ; schema:propertyID "requiresPin" ; schema:value true .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:kemSuite> a schema:PropertyValue ; schema:propertyID "kemSuite" ; schema:value "SecP384r1MLKEM1024 (RFC 10024; 97B P-384 || 1568B ML-KEM-1024)" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:signatureSuite> a schema:PropertyValue ; schema:propertyID "signatureSuite" ; schema:value "ML-DSA-87" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:macSuite> a schema:PropertyValue ; schema:propertyID "macSuite" ; schema:value "AES-256-GMAC" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:hashSuite> a schema:PropertyValue ; schema:propertyID "hashSuite" ; schema:value "SHA-512" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:kdfSuite> a schema:PropertyValue ; schema:propertyID "kdfSuite" ; schema:value "HKDF-SHA-512" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:coldWitness> a schema:PropertyValue ; schema:propertyID "coldWitness" ; schema:value "LMS-N32-SHA256-M32" .
+<urn:fmam:aoq4:profile:NATO_EU_HYBRID_L5:hkdfInfoPrefix> a schema:PropertyValue ; schema:propertyID "hkdfInfoPrefix" ; schema:value "AOQ4-v26.12.8/" .
+
+# ---- refusals (R1) ----
+aoq:EE581 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "HEADER_OR_OPCODE_INVALID"@en ; skos:notation 58753 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E581:refusalCode> , <urn:fmam:aoq4:refusal:E581:refusalHex> , <urn:fmam:aoq4:refusal:E581:refusalName> .
+<urn:fmam:aoq4:refusal:E581:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58753 .
+<urn:fmam:aoq4:refusal:E581:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE581" .
+<urn:fmam:aoq4:refusal:E581:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "HEADER_OR_OPCODE_INVALID" .
+
+aoq:EE582 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "STATE_MACHINE_VIOLATION"@en ; skos:notation 58754 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E582:refusalCode> , <urn:fmam:aoq4:refusal:E582:refusalHex> , <urn:fmam:aoq4:refusal:E582:refusalName> .
+<urn:fmam:aoq4:refusal:E582:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58754 .
+<urn:fmam:aoq4:refusal:E582:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE582" .
+<urn:fmam:aoq4:refusal:E582:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "STATE_MACHINE_VIOLATION" .
+
+aoq:EE583 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "GMAC_OR_SHA512_AUTH_FAIL"@en ; skos:notation 58755 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E583:refusalCode> , <urn:fmam:aoq4:refusal:E583:refusalHex> , <urn:fmam:aoq4:refusal:E583:refusalName> .
+<urn:fmam:aoq4:refusal:E583:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58755 .
+<urn:fmam:aoq4:refusal:E583:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE583" .
+<urn:fmam:aoq4:refusal:E583:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "GMAC_OR_SHA512_AUTH_FAIL" .
+
+aoq:EE584 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "SEQUENCE_REPLAY_OR_EPOCH"@en ; skos:notation 58756 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E584:refusalCode> , <urn:fmam:aoq4:refusal:E584:refusalHex> , <urn:fmam:aoq4:refusal:E584:refusalName> .
+<urn:fmam:aoq4:refusal:E584:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58756 .
+<urn:fmam:aoq4:refusal:E584:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE584" .
+<urn:fmam:aoq4:refusal:E584:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "SEQUENCE_REPLAY_OR_EPOCH" .
+
+aoq:EE585 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "PHI_LEASE_SPENT_OR_EXPIRED"@en ; skos:notation 58757 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E585:refusalCode> , <urn:fmam:aoq4:refusal:E585:refusalHex> , <urn:fmam:aoq4:refusal:E585:refusalName> .
+<urn:fmam:aoq4:refusal:E585:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58757 .
+<urn:fmam:aoq4:refusal:E585:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE585" .
+<urn:fmam:aoq4:refusal:E585:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "PHI_LEASE_SPENT_OR_EXPIRED" .
+
+aoq:EE586 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "BUDGET_OR_CAPACITY_OVERFLOW"@en ; skos:notation 58758 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E586:refusalCode> , <urn:fmam:aoq4:refusal:E586:refusalHex> , <urn:fmam:aoq4:refusal:E586:refusalName> .
+<urn:fmam:aoq4:refusal:E586:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58758 .
+<urn:fmam:aoq4:refusal:E586:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE586" .
+<urn:fmam:aoq4:refusal:E586:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "BUDGET_OR_CAPACITY_OVERFLOW" .
+
+aoq:EE587 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "PROFILE_DOWNGRADE_FORBIDDEN"@en ; skos:notation 58759 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E587:refusalCode> , <urn:fmam:aoq4:refusal:E587:refusalHex> , <urn:fmam:aoq4:refusal:E587:refusalName> .
+<urn:fmam:aoq4:refusal:E587:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58759 .
+<urn:fmam:aoq4:refusal:E587:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE587" .
+<urn:fmam:aoq4:refusal:E587:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "PROFILE_DOWNGRADE_FORBIDDEN" .
+
+aoq:EE588 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "UNSEEDED_CRYPTO_CONTEXT"@en ; skos:notation 58760 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E588:refusalCode> , <urn:fmam:aoq4:refusal:E588:refusalHex> , <urn:fmam:aoq4:refusal:E588:refusalName> .
+<urn:fmam:aoq4:refusal:E588:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58760 .
+<urn:fmam:aoq4:refusal:E588:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE588" .
+<urn:fmam:aoq4:refusal:E588:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "UNSEEDED_CRYPTO_CONTEXT" .
+
+aoq:EE589 a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "KEM_OR_COLD_WITNESS_PARAM"@en ; skos:notation 58761 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E589:refusalCode> , <urn:fmam:aoq4:refusal:E589:refusalHex> , <urn:fmam:aoq4:refusal:E589:refusalName> .
+<urn:fmam:aoq4:refusal:E589:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58761 .
+<urn:fmam:aoq4:refusal:E589:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE589" .
+<urn:fmam:aoq4:refusal:E589:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "KEM_OR_COLD_WITNESS_PARAM" .
+
+aoq:EE58A a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "QUORUM_DISTINCT_SIGNER_FAIL"@en ; skos:notation 58762 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E58A:refusalCode> , <urn:fmam:aoq4:refusal:E58A:refusalHex> , <urn:fmam:aoq4:refusal:E58A:refusalName> .
+<urn:fmam:aoq4:refusal:E58A:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58762 .
+<urn:fmam:aoq4:refusal:E58A:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE58A" .
+<urn:fmam:aoq4:refusal:E58A:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "QUORUM_DISTINCT_SIGNER_FAIL" .
+
+aoq:EE58B a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "ONTOLOGY_OR_CANONICAL_SYNTAX"@en ; skos:notation 58763 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E58B:refusalCode> , <urn:fmam:aoq4:refusal:E58B:refusalHex> , <urn:fmam:aoq4:refusal:E58B:refusalName> .
+<urn:fmam:aoq4:refusal:E58B:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58763 .
+<urn:fmam:aoq4:refusal:E58B:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE58B" .
+<urn:fmam:aoq4:refusal:E58B:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "ONTOLOGY_OR_CANONICAL_SYNTAX" .
+
+aoq:EE58C a skos:Concept ; skos:inScheme aoq:RefusalScheme ; skos:prefLabel "PCCF_LADDER_PROOF_INVALID"@en ; skos:notation 58764 ; schema:additionalProperty <urn:fmam:aoq4:refusal:E58C:refusalCode> , <urn:fmam:aoq4:refusal:E58C:refusalHex> , <urn:fmam:aoq4:refusal:E58C:refusalName> .
+<urn:fmam:aoq4:refusal:E58C:refusalCode> a schema:PropertyValue ; schema:propertyID "refusalCode" ; schema:value 58764 .
+<urn:fmam:aoq4:refusal:E58C:refusalHex> a schema:PropertyValue ; schema:propertyID "refusalHex" ; schema:value "0xE58C" .
+<urn:fmam:aoq4:refusal:E58C:refusalName> a schema:PropertyValue ; schema:propertyID "refusalName" ; schema:value "PCCF_LADDER_PROOF_INVALID" .
+
+# ---- automaton states ----
+aoq:StateClosed a skos:Concept ; skos:inScheme aoq:StateScheme ; skos:prefLabel "Closed"@en ; skos:notation 0 ; schema:additionalProperty <urn:fmam:aoq4:state:Closed:stateName> , <urn:fmam:aoq4:state:Closed:stateIndex> .
+<urn:fmam:aoq4:state:Closed:stateName> a schema:PropertyValue ; schema:propertyID "stateName" ; schema:value "Closed" .
+<urn:fmam:aoq4:state:Closed:stateIndex> a schema:PropertyValue ; schema:propertyID "stateIndex" ; schema:value 0 .
+
+aoq:StateHandshaking a skos:Concept ; skos:inScheme aoq:StateScheme ; skos:prefLabel "Handshaking"@en ; skos:notation 1 ; schema:additionalProperty <urn:fmam:aoq4:state:Handshaking:stateName> , <urn:fmam:aoq4:state:Handshaking:stateIndex> .
+<urn:fmam:aoq4:state:Handshaking:stateName> a schema:PropertyValue ; schema:propertyID "stateName" ; schema:value "Handshaking" .
+<urn:fmam:aoq4:state:Handshaking:stateIndex> a schema:PropertyValue ; schema:propertyID "stateIndex" ; schema:value 1 .
+
+aoq:StateEstablished a skos:Concept ; skos:inScheme aoq:StateScheme ; skos:prefLabel "Established"@en ; skos:notation 2 ; schema:additionalProperty <urn:fmam:aoq4:state:Established:stateName> , <urn:fmam:aoq4:state:Established:stateIndex> .
+<urn:fmam:aoq4:state:Established:stateName> a schema:PropertyValue ; schema:propertyID "stateName" ; schema:value "Established" .
+<urn:fmam:aoq4:state:Established:stateIndex> a schema:PropertyValue ; schema:propertyID "stateIndex" ; schema:value 2 .
+
+aoq:StateRekeying a skos:Concept ; skos:inScheme aoq:StateScheme ; skos:prefLabel "Rekeying"@en ; skos:notation 3 ; schema:additionalProperty <urn:fmam:aoq4:state:Rekeying:stateName> , <urn:fmam:aoq4:state:Rekeying:stateIndex> .
+<urn:fmam:aoq4:state:Rekeying:stateName> a schema:PropertyValue ; schema:propertyID "stateName" ; schema:value "Rekeying" .
+<urn:fmam:aoq4:state:Rekeying:stateIndex> a schema:PropertyValue ; schema:propertyID "stateIndex" ; schema:value 3 .
+
+# ---- status bands (R2) ----
+aoq:B001 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "Header Geometry Valid"@en ; skos:notation 1128771585 ; schema:additionalProperty <urn:fmam:aoq4:band:B001:bandValue> , <urn:fmam:aoq4:band:B001:bandHex> , <urn:fmam:aoq4:band:B001:bandName> .
+<urn:fmam:aoq4:band:B001:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771585 .
+<urn:fmam:aoq4:band:B001:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B001" .
+<urn:fmam:aoq4:band:B001:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "Header Geometry Valid" .
+
+aoq:B002 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "Arrow ABI 64B Alignment Valid"@en ; skos:notation 1128771586 ; schema:additionalProperty <urn:fmam:aoq4:band:B002:bandValue> , <urn:fmam:aoq4:band:B002:bandHex> , <urn:fmam:aoq4:band:B002:bandName> .
+<urn:fmam:aoq4:band:B002:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771586 .
+<urn:fmam:aoq4:band:B002:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B002" .
+<urn:fmam:aoq4:band:B002:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "Arrow ABI 64B Alignment Valid" .
+
+aoq:B003 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "CryptoTrust 0xC2A0/0xC2A1 Locked"@en ; skos:notation 1128771587 ; schema:additionalProperty <urn:fmam:aoq4:band:B003:bandValue> , <urn:fmam:aoq4:band:B003:bandHex> , <urn:fmam:aoq4:band:B003:bandName> .
+<urn:fmam:aoq4:band:B003:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771587 .
+<urn:fmam:aoq4:band:B003:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B003" .
+<urn:fmam:aoq4:band:B003:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "CryptoTrust 0xC2A0/0xC2A1 Locked" .
+
+aoq:B004 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "AES-256-GMAC+SHA-512 Verified"@en ; skos:notation 1128771588 ; schema:additionalProperty <urn:fmam:aoq4:band:B004:bandValue> , <urn:fmam:aoq4:band:B004:bandHex> , <urn:fmam:aoq4:band:B004:bandName> .
+<urn:fmam:aoq4:band:B004:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771588 .
+<urn:fmam:aoq4:band:B004:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B004" .
+<urn:fmam:aoq4:band:B004:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "AES-256-GMAC+SHA-512 Verified" .
+
+aoq:B005 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "Phi_lease Atomic Nullifier Admitted"@en ; skos:notation 1128771589 ; schema:additionalProperty <urn:fmam:aoq4:band:B005:bandValue> , <urn:fmam:aoq4:band:B005:bandHex> , <urn:fmam:aoq4:band:B005:bandName> .
+<urn:fmam:aoq4:band:B005:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771589 .
+<urn:fmam:aoq4:band:B005:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B005" .
+<urn:fmam:aoq4:band:B005:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "Phi_lease Atomic Nullifier Admitted" .
+
+aoq:B006 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "PccfV2 Hash Ladder Verified"@en ; skos:notation 1128771590 ; schema:additionalProperty <urn:fmam:aoq4:band:B006:bandValue> , <urn:fmam:aoq4:band:B006:bandHex> , <urn:fmam:aoq4:band:B006:bandName> .
+<urn:fmam:aoq4:band:B006:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771590 .
+<urn:fmam:aoq4:band:B006:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B006" .
+<urn:fmam:aoq4:band:B006:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "PccfV2 Hash Ladder Verified" .
+
+aoq:B007 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "Blind-Route Relay Admitted"@en ; skos:notation 1128771591 ; schema:additionalProperty <urn:fmam:aoq4:band:B007:bandValue> , <urn:fmam:aoq4:band:B007:bandHex> , <urn:fmam:aoq4:band:B007:bandName> .
+<urn:fmam:aoq4:band:B007:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771591 .
+<urn:fmam:aoq4:band:B007:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B007" .
+<urn:fmam:aoq4:band:B007:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "Blind-Route Relay Admitted" .
+
+aoq:B008 a skos:Concept ; skos:inScheme aoq:BandScheme ; skos:prefLabel "Full 4-State Conformance Seal"@en ; skos:notation 1128771592 ; schema:additionalProperty <urn:fmam:aoq4:band:B008:bandValue> , <urn:fmam:aoq4:band:B008:bandHex> , <urn:fmam:aoq4:band:B008:bandName> .
+<urn:fmam:aoq4:band:B008:bandValue> a schema:PropertyValue ; schema:propertyID "bandValue" ; schema:value 1128771592 .
+<urn:fmam:aoq4:band:B008:bandHex> a schema:PropertyValue ; schema:propertyID "bandHex" ; schema:value "0x4347B008" .
+<urn:fmam:aoq4:band:B008:bandName> a schema:PropertyValue ; schema:propertyID "bandName" ; schema:value "Full 4-State Conformance Seal" .
+
+# ---- frame flags (R3) ----
+aoq:Flag_SHA512_ANCHOR a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "SHA512_ANCHOR"@en ; skos:notation 1 ; schema:additionalProperty <urn:fmam:aoq4:flag:SHA512_ANCHOR:flagMask> , <urn:fmam:aoq4:flag:SHA512_ANCHOR:flagName> .
+<urn:fmam:aoq4:flag:SHA512_ANCHOR:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 1 .
+<urn:fmam:aoq4:flag:SHA512_ANCHOR:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "SHA512_ANCHOR" .
+
+aoq:Flag_PCCF_V2_768 a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "PCCF_V2_768"@en ; skos:notation 2 ; schema:additionalProperty <urn:fmam:aoq4:flag:PCCF_V2_768:flagMask> , <urn:fmam:aoq4:flag:PCCF_V2_768:flagName> .
+<urn:fmam:aoq4:flag:PCCF_V2_768:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 2 .
+<urn:fmam:aoq4:flag:PCCF_V2_768:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "PCCF_V2_768" .
+
+aoq:Flag_ARROW_SLAB a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "ARROW_SLAB"@en ; skos:notation 4 ; schema:additionalProperty <urn:fmam:aoq4:flag:ARROW_SLAB:flagMask> , <urn:fmam:aoq4:flag:ARROW_SLAB:flagName> .
+<urn:fmam:aoq4:flag:ARROW_SLAB:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 4 .
+<urn:fmam:aoq4:flag:ARROW_SLAB:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "ARROW_SLAB" .
+
+aoq:Flag_BLIND_ROUTE a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "BLIND_ROUTE"@en ; skos:notation 8 ; schema:additionalProperty <urn:fmam:aoq4:flag:BLIND_ROUTE:flagMask> , <urn:fmam:aoq4:flag:BLIND_ROUTE:flagName> .
+<urn:fmam:aoq4:flag:BLIND_ROUTE:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 8 .
+<urn:fmam:aoq4:flag:BLIND_ROUTE:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "BLIND_ROUTE" .
+
+aoq:Flag_REKEY_BOUNDARY a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "REKEY_BOUNDARY"@en ; skos:notation 16 ; schema:additionalProperty <urn:fmam:aoq4:flag:REKEY_BOUNDARY:flagMask> , <urn:fmam:aoq4:flag:REKEY_BOUNDARY:flagName> .
+<urn:fmam:aoq4:flag:REKEY_BOUNDARY:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 16 .
+<urn:fmam:aoq4:flag:REKEY_BOUNDARY:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "REKEY_BOUNDARY" .
+
+aoq:Flag_REFUSAL_FRAME a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "REFUSAL_FRAME"@en ; skos:notation 32 ; schema:additionalProperty <urn:fmam:aoq4:flag:REFUSAL_FRAME:flagMask> , <urn:fmam:aoq4:flag:REFUSAL_FRAME:flagName> .
+<urn:fmam:aoq4:flag:REFUSAL_FRAME:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 32 .
+<urn:fmam:aoq4:flag:REFUSAL_FRAME:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "REFUSAL_FRAME" .
+
+aoq:Flag_RESERVED_ZERO a skos:Concept ; skos:inScheme aoq:FlagScheme ; skos:prefLabel "RESERVED_ZERO"@en ; skos:notation 65472 ; schema:additionalProperty <urn:fmam:aoq4:flag:RESERVED_ZERO:flagMask> , <urn:fmam:aoq4:flag:RESERVED_ZERO:flagName> .
+<urn:fmam:aoq4:flag:RESERVED_ZERO:flagMask> a schema:PropertyValue ; schema:propertyID "flagMask" ; schema:value 65472 .
+<urn:fmam:aoq4:flag:RESERVED_ZERO:flagName> a schema:PropertyValue ; schema:propertyID "flagName" ; schema:value "RESERVED_ZERO" .
+
+# ---- hot header (R4) ----
+aoq:HotHeader schema:additionalProperty <urn:fmam:aoq4:hot:headerLength> , <urn:fmam:aoq4:hot:headerAlign> , <urn:fmam:aoq4:hot:magic> , <urn:fmam:aoq4:hot:wireVersion> , <urn:fmam:aoq4:hot:payloadAlign> , <urn:fmam:aoq4:hot:aadHotLength> , <urn:fmam:aoq4:hot:aadAnchorOffset> , <urn:fmam:aoq4:hot:aadAnchorLength> , <urn:fmam:aoq4:hot:reservedFlagMask> ;
+    rdfs:comment "Header GMAC AAD = 0x00..0x30, plus 0x40..0xC0 when ANCHOR flag set. triageOrBand = FNV-1a32 over bytes 0x00..0x0C || 0x10..0x30 for data frames, or a 0x4347B00x band on conformance/refusal frames. payloadByteLen must be %64==0."@en .
+<urn:fmam:aoq4:hot:headerLength> a schema:PropertyValue ; schema:propertyID "headerLength" ; schema:value 64 .
+<urn:fmam:aoq4:hot:headerAlign> a schema:PropertyValue ; schema:propertyID "headerAlign" ; schema:value 64 .
+<urn:fmam:aoq4:hot:magic> a schema:PropertyValue ; schema:propertyID "magic" ; schema:value "AOQ4" .
+<urn:fmam:aoq4:hot:wireVersion> a schema:PropertyValue ; schema:propertyID "wireVersion" ; schema:value 4 .
+<urn:fmam:aoq4:hot:payloadAlign> a schema:PropertyValue ; schema:propertyID "payloadAlign" ; schema:value 64 .
+<urn:fmam:aoq4:hot:aadHotLength> a schema:PropertyValue ; schema:propertyID "aadHotLength" ; schema:value 48 .
+<urn:fmam:aoq4:hot:aadAnchorOffset> a schema:PropertyValue ; schema:propertyID "aadAnchorOffset" ; schema:value 64 .
+<urn:fmam:aoq4:hot:aadAnchorLength> a schema:PropertyValue ; schema:propertyID "aadAnchorLength" ; schema:value 128 .
+<urn:fmam:aoq4:hot:reservedFlagMask> a schema:PropertyValue ; schema:propertyID "reservedFlagMask" ; schema:value 65472 .
+
+aoq:hdr_magic a rdf:Property ; rdfs:label "magic"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:string ; schema:additionalProperty <urn:fmam:aoq4:hdr:magic:fieldOffset> , <urn:fmam:aoq4:hdr:magic:fieldWidth> .
+<urn:fmam:aoq4:hdr:magic:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 0 .
+<urn:fmam:aoq4:hdr:magic:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 4 .
+
+aoq:hdr_wireVersion a rdf:Property ; rdfs:label "wireVersion"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedShort ; schema:additionalProperty <urn:fmam:aoq4:hdr:wireVersion:fieldOffset> , <urn:fmam:aoq4:hdr:wireVersion:fieldWidth> .
+<urn:fmam:aoq4:hdr:wireVersion:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 4 .
+<urn:fmam:aoq4:hdr:wireVersion:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 2 .
+
+aoq:hdr_frameFlags a rdf:Property ; rdfs:label "frameFlags"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedShort ; schema:additionalProperty <urn:fmam:aoq4:hdr:frameFlags:fieldOffset> , <urn:fmam:aoq4:hdr:frameFlags:fieldWidth> .
+<urn:fmam:aoq4:hdr:frameFlags:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 6 .
+<urn:fmam:aoq4:hdr:frameFlags:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 2 .
+
+aoq:hdr_profileId a rdf:Property ; rdfs:label "profileId"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedShort ; schema:additionalProperty <urn:fmam:aoq4:hdr:profileId:fieldOffset> , <urn:fmam:aoq4:hdr:profileId:fieldWidth> .
+<urn:fmam:aoq4:hdr:profileId:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 8 .
+<urn:fmam:aoq4:hdr:profileId:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 2 .
+
+aoq:hdr_opcodeOrRefusal a rdf:Property ; rdfs:label "opcodeOrRefusal"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedShort ; schema:additionalProperty <urn:fmam:aoq4:hdr:opcodeOrRefusal:fieldOffset> , <urn:fmam:aoq4:hdr:opcodeOrRefusal:fieldWidth> .
+<urn:fmam:aoq4:hdr:opcodeOrRefusal:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 10 .
+<urn:fmam:aoq4:hdr:opcodeOrRefusal:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 2 .
+
+aoq:hdr_triageOrBand a rdf:Property ; rdfs:label "triageOrBand"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedInt ; schema:additionalProperty <urn:fmam:aoq4:hdr:triageOrBand:fieldOffset> , <urn:fmam:aoq4:hdr:triageOrBand:fieldWidth> .
+<urn:fmam:aoq4:hdr:triageOrBand:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 12 .
+<urn:fmam:aoq4:hdr:triageOrBand:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 4 .
+
+aoq:hdr_epochId a rdf:Property ; rdfs:label "epochId"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedLong ; schema:additionalProperty <urn:fmam:aoq4:hdr:epochId:fieldOffset> , <urn:fmam:aoq4:hdr:epochId:fieldWidth> .
+<urn:fmam:aoq4:hdr:epochId:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 16 .
+<urn:fmam:aoq4:hdr:epochId:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 8 .
+
+aoq:hdr_sequenceNo a rdf:Property ; rdfs:label "sequenceNo"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedLong ; schema:additionalProperty <urn:fmam:aoq4:hdr:sequenceNo:fieldOffset> , <urn:fmam:aoq4:hdr:sequenceNo:fieldWidth> .
+<urn:fmam:aoq4:hdr:sequenceNo:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 24 .
+<urn:fmam:aoq4:hdr:sequenceNo:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 8 .
+
+aoq:hdr_payloadByteLen a rdf:Property ; rdfs:label "payloadByteLen"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedLong ; schema:additionalProperty <urn:fmam:aoq4:hdr:payloadByteLen:fieldOffset> , <urn:fmam:aoq4:hdr:payloadByteLen:fieldWidth> .
+<urn:fmam:aoq4:hdr:payloadByteLen:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 32 .
+<urn:fmam:aoq4:hdr:payloadByteLen:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 8 .
+
+aoq:hdr_routeTag a rdf:Property ; rdfs:label "routeTag"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:unsignedLong ; schema:additionalProperty <urn:fmam:aoq4:hdr:routeTag:fieldOffset> , <urn:fmam:aoq4:hdr:routeTag:fieldWidth> .
+<urn:fmam:aoq4:hdr:routeTag:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 40 .
+<urn:fmam:aoq4:hdr:routeTag:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 8 .
+
+aoq:hdr_headerGmacTag a rdf:Property ; rdfs:label "headerGmacTag"@en ; rdfs:domain aoq:HotHeader ; rdfs:range xsd:hexBinary ; schema:additionalProperty <urn:fmam:aoq4:hdr:headerGmacTag:fieldOffset> , <urn:fmam:aoq4:hdr:headerGmacTag:fieldWidth> .
+<urn:fmam:aoq4:hdr:headerGmacTag:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 48 .
+<urn:fmam:aoq4:hdr:headerGmacTag:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 16 .
+
+# ---- anchor header ----
+aoq:AnchorHeader schema:additionalProperty <urn:fmam:aoq4:anchor:anchorLength> , <urn:fmam:aoq4:anchor:anchorOffset> , <urn:fmam:aoq4:anchor:anchorPresentIffFlag> ;
+    rdfs:comment "ontologyAnchor256 = SHA-512(aoq_v4.ttl)[0..32]; leaseNullifier256 = SHA-512(phi_lease)[0..32]."@en .
+<urn:fmam:aoq4:anchor:anchorLength> a schema:PropertyValue ; schema:propertyID "anchorLength" ; schema:value 128 .
+<urn:fmam:aoq4:anchor:anchorOffset> a schema:PropertyValue ; schema:propertyID "anchorOffset" ; schema:value 64 .
+<urn:fmam:aoq4:anchor:anchorPresentIffFlag> a schema:PropertyValue ; schema:propertyID "anchorPresentIffFlag" ; schema:value 1 .
+
+aoq:anc_slabSha512 a rdf:Property ; rdfs:label "slabSha512"@en ; rdfs:domain aoq:AnchorHeader ; rdfs:range xsd:hexBinary ; schema:additionalProperty <urn:fmam:aoq4:anc:slabSha512:fieldOffset> , <urn:fmam:aoq4:anc:slabSha512:fieldWidth> .
+<urn:fmam:aoq4:anc:slabSha512:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 64 .
+<urn:fmam:aoq4:anc:slabSha512:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 64 .
+
+aoq:anc_ontologyAnchor256 a rdf:Property ; rdfs:label "ontologyAnchor256"@en ; rdfs:domain aoq:AnchorHeader ; rdfs:range xsd:hexBinary ; schema:additionalProperty <urn:fmam:aoq4:anc:ontologyAnchor256:fieldOffset> , <urn:fmam:aoq4:anc:ontologyAnchor256:fieldWidth> .
+<urn:fmam:aoq4:anc:ontologyAnchor256:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 128 .
+<urn:fmam:aoq4:anc:ontologyAnchor256:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 32 .
+
+aoq:anc_leaseNullifier256 a rdf:Property ; rdfs:label "leaseNullifier256"@en ; rdfs:domain aoq:AnchorHeader ; rdfs:range xsd:hexBinary ; schema:additionalProperty <urn:fmam:aoq4:anc:leaseNullifier256:fieldOffset> , <urn:fmam:aoq4:anc:leaseNullifier256:fieldWidth> .
+<urn:fmam:aoq4:anc:leaseNullifier256:fieldOffset> a schema:PropertyValue ; schema:propertyID "fieldOffset" ; schema:value 160 .
+<urn:fmam:aoq4:anc:leaseNullifier256:fieldWidth> a schema:PropertyValue ; schema:propertyID "fieldWidth" ; schema:value 32 .
+
+# ---- PCCF v2 ----
+aoq:PccfV2 schema:additionalProperty <urn:fmam:aoq4:pccf:pccfMagic> , <urn:fmam:aoq4:pccf:pccfLength> , <urn:fmam:aoq4:pccf:ladderLength> , <urn:fmam:aoq4:pccf:ladderSteps> , <urn:fmam:aoq4:pccf:ladderStepBytes> , <urn:fmam:aoq4:pccf:stepDomain> , <urn:fmam:aoq4:pccf:stepDomainTerminatorByte> , <urn:fmam:aoq4:pccf:rootDomain> , <urn:fmam:aoq4:pccf:sealDomain> .
+<urn:fmam:aoq4:pccf:pccfMagic> a schema:PropertyValue ; schema:propertyID "pccfMagic" ; schema:value "PCC2" .
+<urn:fmam:aoq4:pccf:pccfLength> a schema:PropertyValue ; schema:propertyID "pccfLength" ; schema:value 768 .
+<urn:fmam:aoq4:pccf:ladderLength> a schema:PropertyValue ; schema:propertyID "ladderLength" ; schema:value 704 .
+<urn:fmam:aoq4:pccf:ladderSteps> a schema:PropertyValue ; schema:propertyID "ladderSteps" ; schema:value 8 .
+<urn:fmam:aoq4:pccf:ladderStepBytes> a schema:PropertyValue ; schema:propertyID "ladderStepBytes" ; schema:value 255 .
+<urn:fmam:aoq4:pccf:stepDomain> a schema:PropertyValue ; schema:propertyID "stepDomain" ; schema:value "AOQ4-HL2-V2" .
+<urn:fmam:aoq4:pccf:stepDomainTerminatorByte> a schema:PropertyValue ; schema:propertyID "stepDomainTerminatorByte" ; schema:value 0 .
+<urn:fmam:aoq4:pccf:rootDomain> a schema:PropertyValue ; schema:propertyID "rootDomain" ; schema:value "AOQ4-HL2-ROOT-V2" .
+<urn:fmam:aoq4:pccf:sealDomain> a schema:PropertyValue ; schema:propertyID "sealDomain" ; schema:value "AOQ4-HL2-SEAL-V2" .
+
+# ---- key-establishment layer (lane D15) ----
+aoq:KemShare a rdfs:Class ; rdfs:label "KemShare"@en ; rdfs:comment "Handshake key share: 1568B ML-KEM-1024 (0xC2A0) or 1665B = 97B P-384 uncompressed || 1568B ek (0xC2A1), RFC 10024 order."@en .
+aoq:RawSharedSecret a rdfs:Class ; rdfs:label "RawSharedSecret"@en ; rdfs:comment "Raw KEM output before HKDF: 32B (0xC2A0) or 80B = 48B ss_p384 || 32B ss_mlkem (0xC2A1)."@en .
+aoq:HandshakeTranscript a rdfs:Class ; rdfs:label "HandshakeTranscript"@en ; rdfs:comment "SHA-512 transcript hash TH (64B); ML-DSA-87 signed binding = profile_id_be2 || TH (66B)."@en .
+aoq:PinnedPeer a rdfs:Class ; rdfs:label "PinnedPeer"@en ; rdfs:comment "Pinned-peer policy: allowed profile and SHA-512 digest of the peer ML-DSA-87 public key."@en .
+
+aoq:shareByteLen a rdf:Property ; rdfs:label "shareByteLen"@en ; rdfs:domain aoq:KemShare ; rdfs:range xsd:integer .
+aoq:p384PointPrefix a rdf:Property ; rdfs:label "p384PointPrefix"@en ; rdfs:domain aoq:KemShare ; rdfs:range xsd:integer ; rdfs:comment "SEC1 uncompressed prefix 0x04 (4); hybrid profile only."@en .
+aoq:mlkemEkByteLen a rdf:Property ; rdfs:label "mlkemEkByteLen"@en ; rdfs:domain aoq:KemShare ; rdfs:range xsd:integer .
+aoq:rawSecretByteLen a rdf:Property ; rdfs:label "rawSecretByteLen"@en ; rdfs:domain aoq:RawSharedSecret ; rdfs:range xsd:integer .
+aoq:transcriptHashByteLen a rdf:Property ; rdfs:label "transcriptHashByteLen"@en ; rdfs:domain aoq:HandshakeTranscript ; rdfs:range xsd:integer .
+aoq:signedBindingBytes a rdf:Property ; rdfs:label "signedBindingBytes"@en ; rdfs:domain aoq:HandshakeTranscript ; rdfs:range xsd:integer .
+aoq:allowedProfile a rdf:Property ; rdfs:label "allowedProfile"@en ; rdfs:domain aoq:PinnedPeer ; rdfs:range xsd:integer .
+aoq:mldsa87PkSha512 a rdf:Property ; rdfs:label "mldsa87PkSha512"@en ; rdfs:domain aoq:PinnedPeer ; rdfs:range xsd:string ; rdfs:comment "128 lowercase hex chars."@en .

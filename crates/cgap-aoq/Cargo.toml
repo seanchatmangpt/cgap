@@ -13,6 +13,8 @@ publish = true
 [features]
 cert = []
 pqc = []
+# AOQ4 v26.12.8: std-using durable phi_lease nullifier store (O_CREAT|O_EXCL + fsync).
+nullifier-fs = []
 
 # Embedded surface: exactly ONE dependency — the R-K1 crypto body crate
 # (v3 wire law Stage 2, 2026-11-04: the AEAD facade in src/aead.rs
@@ -56,3 +58,13 @@ required-features = []
 [[test]]
 name = "l56_pqc_facade_court"
 required-features = ["pqc"]
+
+# AOQ4 nullifier store: std-using, feature-gated (default build stays no_std).
+[[bin]]
+name = "aoq4_cgap_spend"
+path = "src/bin/aoq4_cgap_spend.rs"
+required-features = ["nullifier-fs"]
+
+[[test]]
+name = "nullifier_multiprocess_court"
+required-features = ["nullifier-fs"]

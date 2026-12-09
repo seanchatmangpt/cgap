@@ -47,3 +47,11 @@ pub mod rfc0089_certificate;
 extern crate alloc;
 #[cfg(feature = "pqc")]
 pub mod pqc_seal;
+// AOQ4 v26.12.8 (lane C02/C03): second implementation of the AOQ4 header + HKDF-SHA-512 and the
+// nullifier directory store; differential courts pin them to fmam-aoq4. nullifier_dir_store is
+// lane C03's file, declared here (integrate resolves).
+pub mod aoq4_header;
+pub mod aoq4_kdf;
+// std-using (fs + fsync): rides the `nullifier-fs` feature like `cert`/`pqc`; default build stays core-only.
+#[cfg(feature = "nullifier-fs")]
+pub mod nullifier_dir_store;

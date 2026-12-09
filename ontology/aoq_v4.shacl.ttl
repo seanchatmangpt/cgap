@@ -1,0 +1,195 @@
+# AOQ4 v26.12.8 closed SHACL shapes (lane L02). Binding: R3 flags, R4 layout, R7 profiles.
+# Anchor flag is bit 0x0001 (flags mod 2); draft bit-0x0002 math is corrected here.
+@prefix aoq:  <https://fmam.dev/ns/aoq/v4#> .
+@prefix aoqs: <https://fmam.dev/ns/aoq/v4/shapes#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+# ---- HotHeader (64B, R4) ----
+aoqs:HotHeaderShape a sh:NodeShape ;
+  sh:targetClass aoq:HotHeader ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Hot_magic, aoqs:Hot_wireVersion, aoqs:Hot_flags, aoqs:Hot_profile,
+              aoqs:Hot_payload, aoqs:Hot_seq, aoqs:Hot_tag ;
+  sh:sparql aoqs:Hot_reservedBits, aoqs:Hot_payloadAligned .
+
+aoqs:Hot_magic a sh:PropertyShape ; sh:path aoq:magic ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:hasValue "AOQ4" .
+aoqs:Hot_wireVersion a sh:PropertyShape ; sh:path aoq:wireVersion ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 4 ) .
+aoqs:Hot_flags a sh:PropertyShape ; sh:path aoq:frameFlags ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+  sh:minInclusive 0 ; sh:maxInclusive 63 .
+# 0xC2A0 = 49824 CNSA2_PURE_L5 ; 0xC2A1 = 49825 NATO_EU_HYBRID_L5
+aoqs:Hot_profile a sh:PropertyShape ; sh:path aoq:profileId ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
+aoqs:Hot_payload a sh:PropertyShape ; sh:path aoq:payloadByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 .
+aoqs:Hot_seq a sh:PropertyShape ; sh:path aoq:sequenceNo ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+  sh:minInclusive 0 ; sh:maxInclusive 4294967295 .
+aoqs:Hot_tag a sh:PropertyShape ; sh:path aoq:headerGmacTag ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+  sh:pattern "^[0-9a-f]{32}$" .   # 16 bytes lowercase hex
+
+aoqs:Hot_reservedBits a sh:SPARQLConstraint ;
+  sh:message "frame_flags reserved bits 0xFFC0 must be zero" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE { $this aoq:frameFlags ?value . FILTER(?value >= 64 || ?value < 0) }""" .
+aoqs:Hot_payloadAligned a sh:SPARQLConstraint ;
+  sh:message "payload_byte_len must be a multiple of 64" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE { $this aoq:payloadByteLen ?value .
+      FILTER(?value - 64 * FLOOR(?value / 64) != 0) }""" .
+
+# ---- AnchorHeader (128B at 0x40..0xC0) ----
+aoqs:AnchorHeaderShape a sh:NodeShape ;
+  sh:targetClass aoq:AnchorHeader ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Anchor_slab, aoqs:Anchor_onto, aoqs:Anchor_lease .
+aoqs:Anchor_slab a sh:PropertyShape ; sh:path aoq:slabSha512 ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{128}$" .
+aoqs:Anchor_onto a sh:PropertyShape ; sh:path aoq:ontologyAnchor256 ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" .
+aoqs:Anchor_lease a sh:PropertyShape ; sh:path aoq:leaseNullifier256 ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" .
+
+# ---- WireFrame: anchor flag bit 0x0001 <-> hasAnchor <-> prefixByteLen 192 else 64 ----
+aoqs:WireFrameShape a sh:NodeShape ;
+  sh:targetClass aoq:WireFrame ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Wire_hot, aoqs:Wire_anchor, aoqs:Wire_prefix ;
+  sh:sparql aoqs:Wire_anchorBit, aoqs:Wire_anchorPresence .
+aoqs:Wire_hot a sh:PropertyShape ; sh:path aoq:hasHot ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:class aoq:HotHeader ; sh:nodeKind sh:IRI .
+aoqs:Wire_anchor a sh:PropertyShape ; sh:path aoq:hasAnchor ;
+  sh:maxCount 1 ; sh:class aoq:AnchorHeader ; sh:nodeKind sh:IRI .
+aoqs:Wire_prefix a sh:PropertyShape ; sh:path aoq:prefixByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 64 192 ) .
+
+# anchor bit = flags mod 2 (0x0001). Bit 0x0002 (PCCF_V2_768) must NOT select prefix 192.
+aoqs:Wire_anchorBit a sh:SPARQLConstraint ;
+  sh:message "prefixByteLen must be 192 iff frameFlags bit 0x0001 is set, else 64" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE {
+      $this aoq:hasHot ?h ; aoq:prefixByteLen ?value . ?h aoq:frameFlags ?f .
+      BIND((?f - 2 * FLOOR(?f / 2)) AS ?anchorBit)
+      FILTER( (?anchorBit = 1 && ?value != 192) || (?anchorBit = 0 && ?value != 64) ) }""" .
+aoqs:Wire_anchorPresence a sh:SPARQLConstraint ;
+  sh:message "AnchorHeader present iff frameFlags bit 0x0001 is set" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE {
+      $this aoq:hasHot ?h . ?h aoq:frameFlags ?f .
+      BIND((?f - 2 * FLOOR(?f / 2)) AS ?anchorBit)
+      BIND(EXISTS { $this aoq:hasAnchor ?a } AS ?has)
+      BIND(?has AS ?value)
+      FILTER( (?anchorBit = 1 && !?has) || (?anchorBit = 0 && ?has) ) }""" .
+
+# ---- PccfV2Envelope (768B; ladder 704; stepsLower+stepsUpper == U-L) ----
+aoqs:PccfV2EnvelopeShape a sh:NodeShape ;
+  sh:targetClass aoq:PccfV2Envelope ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Pccf_len, aoqs:Pccf_ladder, aoqs:Pccf_lower, aoqs:Pccf_upper,
+              aoqs:Pccf_sl, aoqs:Pccf_su ;
+  sh:sparql aoqs:Pccf_steps .
+aoqs:Pccf_len a sh:PropertyShape ; sh:path aoq:envelopeByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 768 .
+aoqs:Pccf_ladder a sh:PropertyShape ; sh:path aoq:ladderByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 704 .
+aoqs:Pccf_lower a sh:PropertyShape ; sh:path aoq:boundLower ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 .
+aoqs:Pccf_upper a sh:PropertyShape ; sh:path aoq:boundUpper ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 .
+aoqs:Pccf_sl a sh:PropertyShape ; sh:path aoq:stepsLower ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 2040 .
+aoqs:Pccf_su a sh:PropertyShape ; sh:path aoq:stepsUpper ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 2040 .
+aoqs:Pccf_steps a sh:SPARQLConstraint ;
+  sh:message "stepsLower + stepsUpper must equal boundUpper - boundLower" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE {
+      $this aoq:stepsLower ?sl ; aoq:stepsUpper ?su ; aoq:boundLower ?l ; aoq:boundUpper ?u .
+      BIND(?sl + ?su AS ?value)
+      FILTER(?sl + ?su != ?u - ?l) }""" .
+
+# ---- KemShare (lane D15): length tied to profile; prefix iff hybrid ----
+aoqs:KemShareShape a sh:NodeShape ;
+  sh:targetClass aoq:KemShare ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Share_profile, aoqs:Share_len, aoqs:Share_prefix, aoqs:Share_ek ;
+  sh:sparql aoqs:Share_lenByProfile, aoqs:Share_prefixPresence .
+aoqs:Share_profile a sh:PropertyShape ; sh:path aoq:profileId ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
+aoqs:Share_len a sh:PropertyShape ; sh:path aoq:shareByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 1568 1665 ) .
+aoqs:Share_prefix a sh:PropertyShape ; sh:path aoq:p384PointPrefix ;
+  sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 4 ) .
+aoqs:Share_ek a sh:PropertyShape ; sh:path aoq:mlkemEkByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 1568 .
+aoqs:Share_lenByProfile a sh:SPARQLConstraint ;
+  sh:message "shareByteLen must be 1568 under 0xC2A0 and 1665 under 0xC2A1" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE { $this aoq:profileId ?p ; aoq:shareByteLen ?value .
+      FILTER( (?p = 49824 && ?value != 1568) || (?p = 49825 && ?value != 1665) ) }""" .
+aoqs:Share_prefixPresence a sh:SPARQLConstraint ;
+  sh:message "p384PointPrefix present iff profile 0xC2A1 (hybrid)" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE { $this aoq:profileId ?p .
+      BIND(EXISTS { $this aoq:p384PointPrefix ?x } AS ?has)
+      BIND(?has AS ?value)
+      FILTER( (?p = 49824 && ?has) || (?p = 49825 && !?has) ) }""" .
+
+# ---- RawSharedSecret (lane D15) ----
+aoqs:RawSharedSecretShape a sh:NodeShape ;
+  sh:targetClass aoq:RawSharedSecret ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Raw_profile, aoqs:Raw_len ;
+  sh:sparql aoqs:Raw_lenByProfile .
+aoqs:Raw_profile a sh:PropertyShape ; sh:path aoq:profileId ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
+aoqs:Raw_len a sh:PropertyShape ; sh:path aoq:rawSecretByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 32 80 ) .
+aoqs:Raw_lenByProfile a sh:SPARQLConstraint ;
+  sh:message "rawSecretByteLen must be 32 under 0xC2A0 and 80 under 0xC2A1" ;
+  sh:select """
+    PREFIX aoq: <https://fmam.dev/ns/aoq/v4#>
+    SELECT $this ?value WHERE { $this aoq:profileId ?p ; aoq:rawSecretByteLen ?value .
+      FILTER( (?p = 49824 && ?value != 32) || (?p = 49825 && ?value != 80) ) }""" .
+
+# ---- HandshakeTranscript (lane D15): TH 64B; binding = profile_id_be2 || TH = 66B ----
+aoqs:HandshakeTranscriptShape a sh:NodeShape ;
+  sh:targetClass aoq:HandshakeTranscript ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:TH_profile, aoqs:TH_len, aoqs:TH_bind .
+aoqs:TH_profile a sh:PropertyShape ; sh:path aoq:profileId ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
+aoqs:TH_len a sh:PropertyShape ; sh:path aoq:transcriptHashByteLen ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 64 .
+aoqs:TH_bind a sh:PropertyShape ; sh:path aoq:signedBindingBytes ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 66 .
+
+# ---- PinnedPeer (lane D15) ----
+aoqs:PinnedPeerShape a sh:NodeShape ;
+  sh:targetClass aoq:PinnedPeer ;
+  sh:closed true ;
+  sh:ignoredProperties ( rdf:type ) ;
+  sh:property aoqs:Pin_profile, aoqs:Pin_pk .
+aoqs:Pin_profile a sh:PropertyShape ; sh:path aoq:allowedProfile ;
+  sh:minCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
+aoqs:Pin_pk a sh:PropertyShape ; sh:path aoq:mldsa87PkSha512 ;
+  sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{128}$" .

@@ -1,0 +1,133 @@
+# AOQ4 v26.12.8 negative corpus (lane L02): one violating graph per rule, split by
+# subject prefix urn:aoq4:mut/NN/ ; each <.../meta> names the shape that MUST fire.
+@prefix aoq:  <https://fmam.dev/ns/aoq/v4#> .
+@prefix aoqs: <https://fmam.dev/ns/aoq/v4/shapes#> .
+
+<urn:aoq4:mut/01/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_flags ; aoq:mutates "reserved bit 0x0040 set" .
+<urn:aoq4:mut/01/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/01/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/01/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 64 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/02/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_flags ; aoq:mutates "reserved bit 0x8000 set" .
+<urn:aoq4:mut/02/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/02/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/02/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 32768 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/03/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_payloadAligned ; aoq:mutates "payload 100 not %64" .
+<urn:aoq4:mut/03/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/03/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/03/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 100 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/04/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_seq ; aoq:mutates "sequence 2^32" .
+<urn:aoq4:mut/04/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/04/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/04/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 4294967296 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/05/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_tag ; aoq:mutates "gmac tag 2 bytes" .
+<urn:aoq4:mut/05/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/05/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/05/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "0011" .
+
+<urn:aoq4:mut/06/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_profile ; aoq:mutates "draft profile 0x0870" .
+<urn:aoq4:mut/06/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/06/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/06/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 2160 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/07/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_profile ; aoq:mutates "unknown profile 0xC2A2" .
+<urn:aoq4:mut/07/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/07/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/07/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49826 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/08/meta> a aoq:Mutant ; aoq:expectShape aoqs:Wire_anchorBit ; aoq:mutates "anchor flag set, prefix 64" .
+<urn:aoq4:mut/08/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/08/hot> ; aoq:prefixByteLen 64 ; aoq:hasAnchor <urn:aoq4:mut/08/anchor> .
+<urn:aoq4:mut/08/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 1 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+<urn:aoq4:mut/08/anchor> a aoq:AnchorHeader ; aoq:slabSha512 "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab" ; aoq:ontologyAnchor256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" ; aoq:leaseNullifier256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" .
+
+<urn:aoq4:mut/09/meta> a aoq:Mutant ; aoq:expectShape aoqs:Wire_anchorBit ; aoq:mutates "anchor flag clear, prefix 192" .
+<urn:aoq4:mut/09/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/09/hot> ; aoq:prefixByteLen 192 .
+<urn:aoq4:mut/09/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/10/meta> a aoq:Mutant ; aoq:expectShape aoqs:Wire_anchorBit ; aoq:mutates "draft bug: bit 0x0002 treated as anchor" .
+<urn:aoq4:mut/10/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/10/hot> ; aoq:prefixByteLen 192 ; aoq:hasAnchor <urn:aoq4:mut/10/anchor> .
+<urn:aoq4:mut/10/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 2 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+<urn:aoq4:mut/10/anchor> a aoq:AnchorHeader ; aoq:slabSha512 "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab" ; aoq:ontologyAnchor256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" ; aoq:leaseNullifier256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" .
+
+<urn:aoq4:mut/11/meta> a aoq:Mutant ; aoq:expectShape aoqs:Wire_anchorPresence ; aoq:mutates "anchor flag set, no AnchorHeader" .
+<urn:aoq4:mut/11/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/11/hot> ; aoq:prefixByteLen 192 .
+<urn:aoq4:mut/11/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 1 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/12/meta> a aoq:Mutant ; aoq:expectShape aoqs:Wire_anchorPresence ; aoq:mutates "anchor flag clear, AnchorHeader present" .
+<urn:aoq4:mut/12/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/12/hot> ; aoq:prefixByteLen 64 ; aoq:hasAnchor <urn:aoq4:mut/12/anchor> .
+<urn:aoq4:mut/12/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+<urn:aoq4:mut/12/anchor> a aoq:AnchorHeader ; aoq:slabSha512 "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab" ; aoq:ontologyAnchor256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" ; aoq:leaseNullifier256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" .
+
+<urn:aoq4:mut/13/meta> a aoq:Mutant ; aoq:expectShape aoqs:Anchor_slab ; aoq:mutates "slab sha512 short" .
+<urn:aoq4:mut/13/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/13/hot> ; aoq:prefixByteLen 192 ; aoq:hasAnchor <urn:aoq4:mut/13/anchor> .
+<urn:aoq4:mut/13/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 1 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+<urn:aoq4:mut/13/anchor> a aoq:AnchorHeader ; aoq:slabSha512 "abcd" ; aoq:ontologyAnchor256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" ; aoq:leaseNullifier256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" .
+
+<urn:aoq4:mut/14/meta> a aoq:Mutant ; aoq:expectShape aoqs:Anchor_onto ; aoq:mutates "ontology anchor short" .
+<urn:aoq4:mut/14/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/14/hot> ; aoq:prefixByteLen 192 ; aoq:hasAnchor <urn:aoq4:mut/14/anchor> .
+<urn:aoq4:mut/14/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 4 ; aoq:frameFlags 1 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+<urn:aoq4:mut/14/anchor> a aoq:AnchorHeader ; aoq:slabSha512 "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab" ; aoq:ontologyAnchor256 "cd" ; aoq:leaseNullifier256 "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" .
+
+<urn:aoq4:mut/15/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_magic ; aoq:mutates "wrong magic" .
+<urn:aoq4:mut/15/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/15/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/15/hot> a aoq:HotHeader ; aoq:magic "AOQ1" ; aoq:wireVersion 4 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/16/meta> a aoq:Mutant ; aoq:expectShape aoqs:Hot_wireVersion ; aoq:mutates "wire version 3" .
+<urn:aoq4:mut/16/frame> a aoq:WireFrame ; aoq:hasHot <urn:aoq4:mut/16/hot> ; aoq:prefixByteLen 64 .
+<urn:aoq4:mut/16/hot> a aoq:HotHeader ; aoq:magic "AOQ4" ; aoq:wireVersion 3 ; aoq:frameFlags 0 ; aoq:profileId 49824 ; aoq:payloadByteLen 128 ; aoq:sequenceNo 7 ; aoq:headerGmacTag "00112233445566778899aabbccddeeff" .
+
+<urn:aoq4:mut/17/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pccf_len ; aoq:mutates "envelope 767" .
+<urn:aoq4:mut/17/pccf> a aoq:PccfV2Envelope ; aoq:envelopeByteLen 767 ; aoq:ladderByteLen 704 ; aoq:boundLower 10 ; aoq:boundUpper 110 ; aoq:stepsLower 60 ; aoq:stepsUpper 40 .
+
+<urn:aoq4:mut/18/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pccf_ladder ; aoq:mutates "ladder 700" .
+<urn:aoq4:mut/18/pccf> a aoq:PccfV2Envelope ; aoq:envelopeByteLen 768 ; aoq:ladderByteLen 700 ; aoq:boundLower 10 ; aoq:boundUpper 110 ; aoq:stepsLower 60 ; aoq:stepsUpper 40 .
+
+<urn:aoq4:mut/19/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pccf_steps ; aoq:mutates "steps sum != U-L" .
+<urn:aoq4:mut/19/pccf> a aoq:PccfV2Envelope ; aoq:envelopeByteLen 768 ; aoq:ladderByteLen 704 ; aoq:boundLower 10 ; aoq:boundUpper 110 ; aoq:stepsLower 60 ; aoq:stepsUpper 41 .
+
+<urn:aoq4:mut/20/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pccf_sl ; aoq:mutates "stepsLower over 2040" .
+<urn:aoq4:mut/20/pccf> a aoq:PccfV2Envelope ; aoq:envelopeByteLen 768 ; aoq:ladderByteLen 704 ; aoq:boundLower 10 ; aoq:boundUpper 2051 ; aoq:stepsLower 2041 ; aoq:stepsUpper 0 .
+
+<urn:aoq4:mut/21/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_lenByProfile ; aoq:mutates "1665B share under 0xC2A0" .
+<urn:aoq4:mut/21/s> a aoq:KemShare ; aoq:profileId 49824 ; aoq:shareByteLen 1665 ; aoq:mlkemEkByteLen 1568 .
+
+<urn:aoq4:mut/22/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_lenByProfile ; aoq:mutates "1568B share under 0xC2A1" .
+<urn:aoq4:mut/22/s> a aoq:KemShare ; aoq:profileId 49825 ; aoq:shareByteLen 1568 ; aoq:mlkemEkByteLen 1568 ; aoq:p384PointPrefix 4 .
+
+<urn:aoq4:mut/23/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_prefix ; aoq:mutates "P-384 prefix 0x02 compressed" .
+<urn:aoq4:mut/23/s> a aoq:KemShare ; aoq:profileId 49825 ; aoq:shareByteLen 1665 ; aoq:mlkemEkByteLen 1568 ; aoq:p384PointPrefix 2 .
+
+<urn:aoq4:mut/24/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_ek ; aoq:mutates "ML-KEM ek length 1567" .
+<urn:aoq4:mut/24/s> a aoq:KemShare ; aoq:profileId 49825 ; aoq:shareByteLen 1665 ; aoq:mlkemEkByteLen 1567 ; aoq:p384PointPrefix 4 .
+
+<urn:aoq4:mut/25/meta> a aoq:Mutant ; aoq:expectShape aoqs:Raw_lenByProfile ; aoq:mutates "80B secret under 0xC2A0" .
+<urn:aoq4:mut/25/r> a aoq:RawSharedSecret ; aoq:profileId 49824 ; aoq:rawSecretByteLen 80 .
+
+<urn:aoq4:mut/26/meta> a aoq:Mutant ; aoq:expectShape aoqs:Raw_lenByProfile ; aoq:mutates "32B secret under 0xC2A1" .
+<urn:aoq4:mut/26/r> a aoq:RawSharedSecret ; aoq:profileId 49825 ; aoq:rawSecretByteLen 32 .
+
+<urn:aoq4:mut/27/meta> a aoq:Mutant ; aoq:expectShape aoqs:TH_len ; aoq:mutates "63-byte transcript hash" .
+<urn:aoq4:mut/27/t> a aoq:HandshakeTranscript ; aoq:profileId 49825 ; aoq:transcriptHashByteLen 63 ; aoq:signedBindingBytes 66 .
+
+<urn:aoq4:mut/28/meta> a aoq:Mutant ; aoq:expectShape aoqs:TH_bind ; aoq:mutates "65-byte signed binding" .
+<urn:aoq4:mut/28/t> a aoq:HandshakeTranscript ; aoq:profileId 49825 ; aoq:transcriptHashByteLen 64 ; aoq:signedBindingBytes 65 .
+
+<urn:aoq4:mut/29/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pin_pk ; aoq:mutates "127-hex pk digest" .
+<urn:aoq4:mut/29/k> a aoq:PinnedPeer ; aoq:allowedProfile 49825 ; aoq:mldsa87PkSha512 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" .
+
+<urn:aoq4:mut/30/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pin_profile ; aoq:mutates "pin allowedProfile unknown 0xC2A2" .
+<urn:aoq4:mut/30/k> a aoq:PinnedPeer ; aoq:allowedProfile 49826 ; aoq:mldsa87PkSha512 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" .
+
+<urn:aoq4:mut/31/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_profile ; aoq:mutates "share under unknown profile 0xC2A2" .
+<urn:aoq4:mut/31/s> a aoq:KemShare ; aoq:profileId 49826 ; aoq:shareByteLen 1568 ; aoq:mlkemEkByteLen 1568 .
+
+<urn:aoq4:mut/32/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_prefixPresence ; aoq:mutates "pure profile share carries P-384 prefix" .
+<urn:aoq4:mut/32/s> a aoq:KemShare ; aoq:profileId 49824 ; aoq:shareByteLen 1568 ; aoq:mlkemEkByteLen 1568 ; aoq:p384PointPrefix 4 .
+
+<urn:aoq4:mut/33/meta> a aoq:Mutant ; aoq:expectShape aoqs:Share_prefixPresence ; aoq:mutates "hybrid share lacks P-384 prefix" .
+<urn:aoq4:mut/33/s> a aoq:KemShare ; aoq:profileId 49825 ; aoq:shareByteLen 1665 ; aoq:mlkemEkByteLen 1568 .
+
+<urn:aoq4:mut/34/meta> a aoq:Mutant ; aoq:expectShape aoqs:Pin_pk ; aoq:mutates "uppercase hex pk digest" .
+<urn:aoq4:mut/34/k> a aoq:PinnedPeer ; aoq:allowedProfile 49825 ; aoq:mldsa87PkSha512 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" .
+
+<urn:aoq4:mut/35/meta> a aoq:Mutant ; aoq:expectShape aoqs:KemShareShape ; aoq:mutates "extra undeclared property on KemShare" .
+<urn:aoq4:mut/35/s> a aoq:KemShare ; aoq:profileId 49824 ; aoq:shareByteLen 1568 ; aoq:mlkemEkByteLen 1568 ; aoq:magic "AOQ4" .
+
+<urn:aoq4:mut/36/meta> a aoq:Mutant ; aoq:expectShape aoqs:Raw_len ; aoq:mutates "raw secret 48 bytes" .
+<urn:aoq4:mut/36/r> a aoq:RawSharedSecret ; aoq:profileId 49825 ; aoq:rawSecretByteLen 48 .
