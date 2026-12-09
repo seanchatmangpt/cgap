@@ -15,6 +15,11 @@ cert = []
 pqc = []
 # AOQ4 v26.12.8: std-using durable phi_lease nullifier store (O_CREAT|O_EXCL + fsync).
 nullifier-fs = []
+# AOQ4 v26.12.8 KD-07 close (L-KD7C): alloc + aes-gcm-using frame layer
+# (aoq4_frame/aoq4_gmac/aoq4_keyschedule/aoq4_session/aoq4_refusal), pinned to
+# fmam-aoq4's sealed-byte goldens. aes-gcm is optional so the embedded surface
+# stays single-dependency; the pin mirrors fmam-aoq4 Cargo.toml:37 exactly.
+aoq4-frame = ["dep:aes-gcm"]
 
 # Embedded surface: exactly ONE dependency — the R-K1 crypto body crate
 # (v3 wire law Stage 2, 2026-11-04: the AEAD facade in src/aead.rs
@@ -25,6 +30,10 @@ nullifier-fs = []
 # the `*_with` seam forms.
 [dependencies]
 cgap-crypto = { path = "../cgap-crypto", version = "26.12.5" }
+# KD-07 close (L-KD7C), gated behind `aoq4-frame`: AES-256-GMAC for the AOQ4
+# header tag. Byte-exact pin of fmam-aoq4's dependency (fmam-aoq4/Cargo.toml:37);
+# 0.11.1 verified present in the local cargo cache before adding.
+aes-gcm = { version = "=0.11.1", optional = true, default-features = false, features = ["aes", "alloc", "zeroize"] }
 
 [dev-dependencies]
 # AB-8 classification-identity sweep + UDS soak: the sweep pairs cgap-arrow
@@ -68,3 +77,10 @@ required-features = ["nullifier-fs"]
 [[test]]
 name = "nullifier_multiprocess_court"
 required-features = ["nullifier-fs"]
+
+# AOQ4 KD-07 differential court (L-KD7C): cgap seal/open vs fmam-aoq4's committed
+# sealed-byte goldens, cross-repo fail-closed read. Needs the frame layer
+# (aes-gcm) AND the durable nullifier store (admit_anchored row).
+[[test]]
+name = "aoq4_frame_differential_court"
+required-features = ["aoq4-frame", "nullifier-fs"]

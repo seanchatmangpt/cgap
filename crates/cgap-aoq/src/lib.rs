@@ -55,3 +55,23 @@ pub mod aoq4_kdf;
 // std-using (fs + fsync): rides the `nullifier-fs` feature like `cert`/`pqc`; default build stays core-only.
 #[cfg(feature = "nullifier-fs")]
 pub mod nullifier_dir_store;
+// AOQ4 v26.12.8 KD-07 close (lane L-KD7C): second implementation of the frame
+// layer — full refusal namespace, session key schedule, AES-256-GMAC, 4-state
+// session automaton, seal/open — differentially pinned to fmam-aoq4's committed
+// sealed-byte goldens (tests/aoq4_frame_differential_court.rs, cross-repo
+// fail-closed read). Alloc + aes-gcm-using: rides the new `aoq4-frame` feature
+// (same gating precedent as `cert`/`pqc`); the default embedded surface stays
+// no_std / cgap-crypto-only. `admit_anchored` additionally needs the durable
+// nullifier store, so it rides `nullifier-fs` too.
+#[cfg(feature = "aoq4-frame")]
+extern crate alloc;
+#[cfg(feature = "aoq4-frame")]
+pub mod aoq4_refusal;
+#[cfg(feature = "aoq4-frame")]
+pub mod aoq4_keyschedule;
+#[cfg(feature = "aoq4-frame")]
+pub mod aoq4_gmac;
+#[cfg(feature = "aoq4-frame")]
+pub mod aoq4_session;
+#[cfg(feature = "aoq4-frame")]
+pub mod aoq4_frame;
