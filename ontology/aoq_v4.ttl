@@ -304,3 +304,15 @@ aoq:transcriptHashByteLen a rdf:Property ; rdfs:label "transcriptHashByteLen"@en
 aoq:signedBindingBytes a rdf:Property ; rdfs:label "signedBindingBytes"@en ; rdfs:domain aoq:HandshakeTranscript ; rdfs:range xsd:integer .
 aoq:allowedProfile a rdf:Property ; rdfs:label "allowedProfile"@en ; rdfs:domain aoq:PinnedPeer ; rdfs:range xsd:integer .
 aoq:mldsa87PkSha512 a rdf:Property ; rdfs:label "mldsa87PkSha512"@en ; rdfs:domain aoq:PinnedPeer ; rdfs:range xsd:string ; rdfs:comment "128 lowercase hex chars."@en .
+
+# ---- S3.4/S5.4 draft: STANAG 4774 security label + frame geometry word (lane L-CGAP-ONT) ----
+# Additive on the existing v26.12.8 vocabulary; no landed IRI renumbered, no wire constant touched.
+aoq:GeometryWordScheme a skos:ConceptScheme ; rdfs:label "Frame geometry words (draft S3.4)"@en ; skos:inScheme aoq:Vocabulary .
+aoq:GeomGenesisHandshake a skos:Concept ; skos:inScheme aoq:GeometryWordScheme ; skos:prefLabel "genesis-handshake"@en ; skos:notation 0 ; rdfs:comment "Draft S3.4 geometry word: session genesis/handshake frame."@en .
+aoq:GeomStateDelta a skos:Concept ; skos:inScheme aoq:GeometryWordScheme ; skos:prefLabel "state-delta"@en ; skos:notation 1 ; rdfs:comment "Draft S3.4 geometry word: session state-delta frame."@en .
+aoq:GeomRefusalReceipt a skos:Concept ; skos:inScheme aoq:GeometryWordScheme ; skos:prefLabel "refusal-receipt"@en ; skos:notation 2 ; rdfs:comment "Draft S3.4 geometry word: refusal-receipt frame."@en .
+aoq:GeomRekeyCheckpoint a skos:Concept ; skos:inScheme aoq:GeometryWordScheme ; skos:prefLabel "rekey-checkpoint"@en ; skos:notation 3 ; rdfs:comment "Draft S3.4 geometry word: rekey-checkpoint frame."@en .
+aoq:securityLabelOrdinal a rdf:Property ; rdfs:label "securityLabelOrdinal"@en ; rdfs:range xsd:unsignedLong ;
+    rdfs:comment "64-bit STANAG 4774 security-label compiled ordinal. Semantically owl:DatatypeProperty; typed rdf:Property to keep FM-LAW-013 clean."@en .
+aoq:geometryWord a rdf:Property ; rdfs:label "geometryWord"@en ; rdfs:range skos:Concept ;
+    rdfs:comment "Frame geometry classification; value MUST be one of the four named individuals in aoq:GeometryWordScheme (enum enforced by aoq:GeometryWordShape)."@en .

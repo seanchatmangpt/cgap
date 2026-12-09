@@ -64,7 +64,8 @@ aoqs:WireFrameShape a sh:NodeShape ;
   sh:targetClass aoq:WireFrame ;
   sh:closed true ;
   sh:ignoredProperties ( rdf:type ) ;
-  sh:property aoqs:Wire_hot, aoqs:Wire_anchor, aoqs:Wire_prefix ;
+  sh:property aoqs:Wire_hot, aoqs:Wire_anchor, aoqs:Wire_prefix,
+              aoq:LabelOrdinalShape, aoq:GeometryWordShape ;
   sh:sparql aoqs:Wire_anchorBit, aoqs:Wire_anchorPresence .
 aoqs:Wire_hot a sh:PropertyShape ; sh:path aoq:hasHot ;
   sh:minCount 1 ; sh:maxCount 1 ; sh:class aoq:HotHeader ; sh:nodeKind sh:IRI .
@@ -193,3 +194,16 @@ aoqs:Pin_profile a sh:PropertyShape ; sh:path aoq:allowedProfile ;
   sh:minCount 1 ; sh:datatype xsd:integer ; sh:in ( 49824 49825 ) .
 aoqs:Pin_pk a sh:PropertyShape ; sh:path aoq:mldsa87PkSha512 ;
   sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{128}$" .
+
+# ---- Draft S3.4/S5.4 (lane L-CGAP-ONT): STANAG 4774 label ordinal + geometry word enum ----
+# Registered in the closed WireFrameShape property list above; both optional (maxCount only),
+# so pre-draft frames carrying neither property remain conformant.
+# Datatype note: the vocabulary declares rdfs:range xsd:unsignedLong; this shape pins the same
+# 64-bit value space on xsd:integer with explicit bounds, mirroring the file's numeric-shape
+# convention (precedent: aoqs:Hot_seq bounds the unsignedLong vocab field aoq:hdr_sequenceNo).
+aoq:LabelOrdinalShape a sh:PropertyShape ; sh:path aoq:securityLabelOrdinal ;
+  sh:maxCount 1 ; sh:datatype xsd:integer ;
+  sh:minInclusive 0 ; sh:maxInclusive 18446744073709551615 .
+aoq:GeometryWordShape a sh:PropertyShape ; sh:path aoq:geometryWord ;
+  sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+  sh:in ( aoq:GeomGenesisHandshake aoq:GeomStateDelta aoq:GeomRefusalReceipt aoq:GeomRekeyCheckpoint ) .
