@@ -127,6 +127,54 @@ fn undropped_zeroizing_control_keeps_secret_while_dropped_twin_is_wiped() {
 ///    the first `{`, whitespace removed) and its return type (after `->`)
 ///    must not contain a bare `[u8; 32]` / `[u8; kernel::SS_LEN]`; the two
 ///    secret-returning facade fns must return `SharedSecret`.
+/// B109: locate the next `pub` item whose qualifier chain ends in `fn`
+/// (`pub fn`, `pub const fn`, `pub unsafe fn`, `pub async fn`,
+/// `pub unsafe extern "C" fn`, any whitespace incl. newlines between the
+/// tokens). Returns the index just after the `fn` token. `pub(crate)` is out
+/// of scope (the `(` fails the whitespace requirement after `pub`).
+fn find_pub_fn(code: &str, from: usize) -> Option<usize> {
+    let b = code.as_bytes();
+    let mut at = from;
+    while let Some(p) = code[at..].find("pub") {
+        let s = at + p;
+        at = s + 3;
+        if s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_') {
+            continue;
+        }
+        let mut i = s + 3;
+        if i >= b.len() || !b[i].is_ascii_whitespace() {
+            continue;
+        }
+        loop {
+            while i < b.len() && b[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            let ws = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            match &code[ws..i] {
+                "fn" => return Some(i),
+                "const" | "unsafe" | "async" | "safe" => {}
+                "extern" => {
+                    while i < b.len() && b[i].is_ascii_whitespace() {
+                        i += 1;
+                    }
+                    if i < b.len() && b[i] == b'"' {
+                        i += 1;
+                        while i < b.len() && b[i] != b'"' {
+                            i += 1;
+                        }
+                        i = (i + 1).min(b.len());
+                    }
+                }
+                _ => break,
+            }
+        }
+    }
+    None
+}
+
 fn bare_return_verdict(src: &str) -> Result<(), String> {
     let code: String = src
         .lines()
@@ -149,9 +197,9 @@ fn bare_return_verdict(src: &str) -> Result<(), String> {
     }
 
     let mut seen_secret_fns = 0usize;
-    let mut rest = code.as_str();
-    while let Some(at) = rest.find("pub fn ") {
-        let tail = &rest[at + "pub fn ".len()..];
+    let mut pos = 0usize;
+    while let Some(after_fn) = find_pub_fn(&code, pos) {
+        let tail = &code[after_fn..];
         let Some(end) = tail.find('{') else {
             return Err("pub fn signature without a body brace".into());
         };
@@ -167,7 +215,7 @@ fn bare_return_verdict(src: &str) -> Result<(), String> {
                 return Err(format!("pub fn {name}: return type does not carry SharedSecret: {ret}"));
             }
         }
-        rest = &tail[end..];
+        pos = after_fn + end;
     }
     if seen_secret_fns != 2 {
         return Err(format!("expected 2 secret-returning facade fns, parsed {seen_secret_fns}"));
@@ -213,4 +261,36 @@ fn static_gate_accepts_real_source_and_refuses_planted_fault() {
     assert_ne!(planted_alias, src);
     let err = bare_return_verdict(&planted_alias).expect_err("bare alias must be refused");
     assert!(err.contains("SharedSecret alias"), "alias plant refused by another layer: {err}");
+
+    // B109 Red Witnesses (qualifier chains): the bare return is planted in
+    // `decapsulate` AND its `pub fn` prefix is rewritten to a qualified form.
+    // The old literal `pub fn ` scan never sees the fn (it would fail only with
+    // "expected 2 secret-returning facade fns"), so the assertion pins the
+    // bare-return reason on the named fn: only the qualifier-aware scan passes.
+    let bare_dec = src.replace("Result<SharedSecret, AoqError>", "Result<[u8; 32], AoqError>");
+    assert_ne!(bare_dec, src);
+    for qual in [
+        "pub const fn decapsulate",
+        "pub unsafe fn decapsulate",
+        "pub async fn decapsulate",
+        "pub const unsafe fn decapsulate",
+        "pub unsafe extern \"C\" fn decapsulate",
+        "pub\n    const\n    fn decapsulate",
+    ] {
+        let planted_q = bare_dec.replace("pub fn decapsulate", qual);
+        assert_ne!(planted_q, bare_dec, "plant must change the source: {qual}");
+        let err = bare_return_verdict(&planted_q)
+            .expect_err("qualified bare return must be refused");
+        assert!(
+            err.contains("bare [u8; 32] secret in return type") && err.contains("decapsulate"),
+            "{qual:?}: refused for the wrong reason: {err}"
+        );
+    }
+    // Red Witness (extra fn): an appended qualified fn with a bare return is
+    // refused by name; the real source plus a clean qualified fn stays Ok.
+    let extra = format!("{src}\npub async fn leak_secret() -> [u8; 32] {{ [0u8; 32] }}\n");
+    let err = bare_return_verdict(&extra).expect_err("appended pub async bare return must be refused");
+    assert!(err.contains("leak_secret"), "wrong reason: {err}");
+    let clean_extra = format!("{src}\npub const fn harmless() -> u8 {{ 0 }}\n");
+    assert_eq!(bare_return_verdict(&clean_extra), Ok(()), "qualified clean fn must pass");
 }

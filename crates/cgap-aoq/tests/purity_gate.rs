@@ -680,7 +680,8 @@ fn registration_exemption_attribute_flips_both_ways() {
 /// strings of the array.
 fn parse_features(manifest: &str) -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
-    let mut in_features = false;
+    // Normalised table path of the current section (`[features]` -> ["features"]).
+    let mut section: Vec<String> = Vec::new();
     let mut cur: Option<(String, String)> = None;
     for raw in manifest.lines() {
         let line = raw.split('#').next().unwrap_or("").trim();
@@ -689,14 +690,21 @@ fn parse_features(manifest: &str) -> Vec<(String, Vec<String>)> {
             buf.push_str(line);
         } else {
             if line.starts_with('[') {
-                in_features = line == "[features]";
+                let inner = line.trim_start_matches('[').trim_end_matches(']');
+                section = key_path(inner);
                 continue;
             }
-            if !in_features || line.is_empty() {
+            if line.is_empty() {
                 continue;
             }
             if let Some((k, v)) = line.split_once('=') {
-                cur = Some((k.trim().to_string(), v.to_string()));
+                // B109: quoted ("default"), literal ('default') and dotted
+                // (`features.default` at the root) keys normalise to one path.
+                let mut path = section.clone();
+                path.extend(key_path(k));
+                if path.len() >= 2 && path[0] == "features" {
+                    cur = Some((path[1..].join("."), v.to_string()));
+                }
             }
         }
         let done = cur.as_ref().is_some_and(|(_, buf)| {
@@ -705,17 +713,74 @@ fn parse_features(manifest: &str) -> Vec<(String, Vec<String>)> {
         });
         if done {
             if let Some((k, buf)) = cur.take() {
-                let items = buf
-                    .split('"')
-                    .skip(1)
-                    .step_by(2)
-                    .map(str::to_string)
-                    .collect();
-                out.push((k, items));
+                out.push((k, quoted_items(&buf)));
             }
         }
     }
     out
+}
+
+/// Split a TOML key into path segments, honouring `"..."` and `'...'`
+/// quoting (a dot inside quotes is part of the segment) and trimming
+/// whitespace around each segment.
+fn key_path(raw: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in raw.chars() {
+        match quote {
+            Some(q) => {
+                if c == q {
+                    quote = None;
+                } else {
+                    cur.push(c);
+                }
+            }
+            None => match c {
+                '"' | '\'' => quote = Some(c),
+                '.' => parts.push(std::mem::take(&mut cur).trim().to_string()),
+                _ => cur.push(c),
+            },
+        }
+    }
+    parts.push(cur.trim().to_string());
+    parts
+}
+
+/// Every basic- or literal-quoted string in an array value, in order.
+fn quoted_items(buf: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in buf.chars() {
+        match quote {
+            Some(q) => {
+                if c == q {
+                    items.push(std::mem::take(&mut cur));
+                    quote = None;
+                } else {
+                    cur.push(c);
+                }
+            }
+            None => {
+                if c == '"' || c == '\'' {
+                    quote = Some(c);
+                }
+            }
+        }
+    }
+    items
+}
+
+/// The feature-table row an item can reach. Cargo item forms: `name`,
+/// `dep:name`, `name/feat`, `name?/feat`. Fail-closed (conservative) for a
+/// gate that proves a module is compiled out of the default build: every
+/// form reaches `name`, so a false refusal is possible but a false pass on
+/// these forms is not.
+fn feature_target(item: &str) -> &str {
+    let t = item.strip_prefix("dep:").unwrap_or(item);
+    let t = t.split('/').next().unwrap_or(t);
+    t.trim_end_matches('?')
 }
 
 /// Features reachable from `[features].default` (transitively), plus the
@@ -727,14 +792,14 @@ fn default_closure(manifest: &str) -> (Vec<String>, Vec<String>) {
     let mut work: Vec<String> = table
         .iter()
         .filter(|(k, _)| k == "default")
-        .flat_map(|(_, v)| v.clone())
+        .flat_map(|(_, v)| v.iter().map(|i| feature_target(i).to_string()))
         .collect();
     while let Some(f) = work.pop() {
         if reach.contains(&f) {
             continue;
         }
         if let Some((_, items)) = table.iter().find(|(k, _)| *k == f) {
-            work.extend(items.iter().cloned());
+            work.extend(items.iter().map(|i| feature_target(i).to_string()));
         }
         reach.push(f);
     }
@@ -900,4 +965,42 @@ fn cfg_gate_court_poison_must_flip() {
     let bad = cfg_gate_violations(good, &pqc_only, "[features]\ncert = []\n");
     assert_eq!(bad.len(), 1, "{bad:?}");
     assert!(bad[0].contains("not defined"), "wrong reason: {bad:?}");
+
+    // B109 Red Witnesses: each plant reaches `pqc` from default ONLY through
+    // the form named, and must be refused for the default-enabled reason.
+    // The same plants under the old bare-key / bare-item parser pass.
+    let default_plants = [
+        ("quoted default key", "[features]\n\"default\" = [\"pqc\"]\npqc = []\n"),
+        ("literal-quoted key and item", "[features]\n'default' = ['pqc']\npqc = []\n"),
+        ("dotted root key", "features.default = [\"pqc\"]\nfeatures.pqc = []\n"),
+        ("quoted header", "[\"features\"]\ndefault = [\"pqc\"]\npqc = []\n"),
+        ("quoted transitive row", "[features]\ndefault = [\"a\"]\n\"a\" = [\"pqc\"]\npqc = []\n"),
+        ("dep: item", "[features]\ndefault = [\"dep:pqc\"]\npqc = []\n"),
+        ("crate/feature item", "[features]\ndefault = [\"pqc/serde\"]\npqc = []\n"),
+        ("weak crate?/feature item", "[features]\ndefault = [\"pqc?/serde\"]\npqc = []\n"),
+        (
+            "transitive dep: item",
+            "[features]\ndefault = [\"a\"]\na = [\"dep:pqc\"]\npqc = []\n",
+        ),
+        (
+            "transitive crate/feature item",
+            "[features]\ndefault = [\"a\"]\na = [\"pqc/serde\"]\npqc = []\n",
+        ),
+    ];
+    for (label, m) in default_plants {
+        let bad = cfg_gate_violations(good, &pqc_only, m);
+        assert_eq!(bad.len(), 1, "{label}: must be refused: {bad:?}");
+        assert!(bad[0].contains("default-enabled"), "{label}: wrong reason: {bad:?}");
+    }
+    // Controls: unrelated targets, and a `default` key in a non-features
+    // table, stay clean.
+    let clean_controls = [
+        "[features]\n\"default\" = [\"dep:other\"]\nother = []\npqc = []\n",
+        "[features]\ndefault = [\"other/serde\", \"other?/std\"]\nother = []\npqc = []\n",
+        "[package.metadata]\ndefault = [\"pqc\"]\n[features]\ndefault = []\npqc = []\n",
+    ];
+    for m in clean_controls {
+        let bad = cfg_gate_violations(good, &pqc_only, m);
+        assert!(bad.is_empty(), "control must pass: {m:?}: {bad:?}");
+    }
 }
