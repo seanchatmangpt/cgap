@@ -1,6 +1,9 @@
 // AOQ4 v26.12.8 lane C02 cgap-aoq-header-kdf: local SHA-512 (FIPS 180-4), HMAC, HKDF (RFC 5869).
 // No sha2 in cgap Cargo.lock: implemented locally; differential vs fmam hkdf_sha512_cross.txt.
 use crate::aoq4_header::{Aoq4Refusal, Aoq4Result};
+// B55: every secret-bearing intermediate (HMAC key block, ipad/opad, inner digest,
+// HKDF T blocks, SHA-512 state/buffer/schedule) is wiped by volatile writes.
+use cgap_crypto::zeroize::{Zeroize, Zeroizing};
 
 const BLOCK: usize = 128;
 const HASH_LEN: usize = 64;
@@ -34,7 +37,7 @@ const H0: [u64; 8] = [
 ];
 
 fn compress(h: &mut [u64; 8], blk: &[u8]) {
-    let mut w = [0u64; 80];
+    let mut w = Zeroizing::new([0u64; 80]);
     for i in 0..16 {
         let mut a = [0u8; 8];
         a.copy_from_slice(&blk[i * 8..i * 8 + 8]);
@@ -76,6 +79,17 @@ pub struct Sha512 {
     total: u128,
 }
 
+/// B55: the state, the buffered block (holds ipad/opad key material inside HMAC)
+/// and the byte counters are volatile-wiped when the hasher is dropped.
+impl Drop for Sha512 {
+    fn drop(&mut self) {
+        self.h.zeroize();
+        self.buf.zeroize();
+        self.fill.zeroize();
+        self.total.zeroize();
+    }
+}
+
 impl Default for Sha512 {
     fn default() -> Self {
         Self::new()
@@ -95,8 +109,8 @@ impl Sha512 {
             self.fill += n;
             data = &data[n..];
             if self.fill == BLOCK {
-                let b = self.buf;
-                compress(&mut self.h, &b);
+                let b = Zeroizing::new(self.buf);
+                compress(&mut self.h, &b[..]);
                 self.fill = 0;
             }
         }
@@ -135,42 +149,49 @@ pub fn sha512(data: &[u8]) -> [u8; 64] {
 }
 
 /// HMAC-SHA-512 (RFC 2104) over the concatenation of `parts`.
-fn hmac_parts(key: &[u8], parts: &[&[u8]]) -> [u8; 64] {
-    let mut k = [0u8; BLOCK];
+fn hmac_parts(key: &[u8], parts: &[&[u8]]) -> Zeroizing<[u8; 64]> {
+    let mut k = Zeroizing::new([0u8; BLOCK]);
     if key.len() > BLOCK {
-        k[..HASH_LEN].copy_from_slice(&sha512(key));
+        let kd = Zeroizing::new(sha512(key));
+        k[..HASH_LEN].copy_from_slice(&kd[..]);
     } else {
         k[..key.len()].copy_from_slice(key);
     }
-    let mut ipad = [0x36u8; BLOCK];
-    let mut opad = [0x5cu8; BLOCK];
+    let mut ipad = Zeroizing::new([0x36u8; BLOCK]);
+    let mut opad = Zeroizing::new([0x5cu8; BLOCK]);
     for i in 0..BLOCK {
         ipad[i] ^= k[i];
         opad[i] ^= k[i];
     }
     let mut inner = Sha512::new();
-    inner.update(&ipad);
+    inner.update(&ipad[..]);
     for p in parts {
         inner.update(p);
     }
-    let inner_d = inner.finalize();
+    let inner_d = Zeroizing::new(inner.finalize());
     let mut outer = Sha512::new();
-    outer.update(&opad);
-    outer.update(&inner_d);
-    outer.finalize()
+    outer.update(&opad[..]);
+    outer.update(&inner_d[..]);
+    Zeroizing::new(outer.finalize())
 }
 
-/// HMAC-SHA-512 (RFC 2104).
+/// HMAC-SHA-512 (RFC 2104). The returned array is the caller's to wipe.
 pub fn hmac_sha512(key: &[u8], msg: &[u8]) -> [u8; 64] {
-    hmac_parts(key, &[msg])
+    *hmac_parts(key, &[msg])
 }
 
 /// HKDF-Extract: PRK = HMAC(salt, IKM); empty salt means HashLen zero bytes.
+/// The returned array is the caller's to wipe; prefer `hkdf_extract_sha512_z`.
 pub fn hkdf_extract_sha512(salt: &[u8], ikm: &[u8]) -> [u8; 64] {
+    *hkdf_extract_sha512_z(salt, ikm)
+}
+
+/// HKDF-Extract returning the PRK wrapped so it is wiped on drop.
+pub fn hkdf_extract_sha512_z(salt: &[u8], ikm: &[u8]) -> Zeroizing<[u8; 64]> {
     if salt.is_empty() {
-        hmac_sha512(&[0u8; HASH_LEN], ikm)
+        hmac_parts(&[0u8; HASH_LEN], &[ikm])
     } else {
-        hmac_sha512(salt, ikm)
+        hmac_parts(salt, &[ikm])
     }
 }
 
@@ -179,12 +200,13 @@ pub fn hkdf_expand_sha512(prk: &[u8; 64], info: &[u8], out: &mut [u8]) -> Aoq4Re
     if out.len() > 255 * HASH_LEN {
         return Err(Aoq4Refusal::BudgetOrCapacityOverflow);
     }
-    let mut t = [0u8; HASH_LEN];
+    let mut t = Zeroizing::new([0u8; HASH_LEN]);
     let mut tlen = 0usize;
     let mut off = 0usize;
     let mut ctr: u8 = 1;
     while off < out.len() {
-        t = hmac_parts(prk, &[&t[..tlen], info, &[ctr]]);
+        let next = hmac_parts(prk, &[&t[..tlen], info, &[ctr]]);
+        t.copy_from_slice(&next[..]);
         tlen = HASH_LEN;
         let n = core::cmp::min(HASH_LEN, out.len() - off);
         out[off..off + n].copy_from_slice(&t[..n]);

@@ -35,7 +35,7 @@ struct Registered {
 
 /// Registered modules of the lib target (must match src/lib.rs `pub mod`,
 /// cfg'd or not — the file-walk counts on-disk sources regardless of cfg).
-const REGISTERED: [Registered; 18] = [
+const REGISTERED: [Registered; 23] = [
     Registered {
         name: "aead.rs",
         exempt: &[],
@@ -138,6 +138,32 @@ const REGISTERED: [Registered; 18] = [
     },
     Registered {
         name: "aoq4_kdf.rs",
+        exempt: &[],
+    },
+    Registered {
+        name: "aoq4_frame.rs",
+        exempt: &[(
+            "alloc::",
+            "aoq4-frame feature is alloc-using by design (Vec frame buffers); default build stays zero-alloc",
+        )],
+    },
+    Registered {
+        name: "aoq4_gmac.rs",
+        exempt: &[],
+    },
+    Registered {
+        name: "aoq4_keyschedule.rs",
+        exempt: &[(
+            "alloc::",
+            "aoq4-frame feature is alloc-using by design (Vec frame buffers); default build stays zero-alloc",
+        )],
+    },
+    Registered {
+        name: "aoq4_refusal.rs",
+        exempt: &[],
+    },
+    Registered {
+        name: "aoq4_session.rs",
         exempt: &[],
     },
     // nullifier_dir_store.rs is cfg'd behind `nullifier-fs` (std fs + fsync by design, same

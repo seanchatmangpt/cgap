@@ -74,6 +74,13 @@ pub const FINISH_BODY_BYTES: usize = CT_BYTES + FINISH_TAG_BYTES;
 pub trait RandomnessSeam: core::fmt::Debug + Send + Sync {
     /// 32 bytes of seam-defined entropy.
     fn fill32(&self) -> [u8; 32];
+
+    /// [`RandomnessSeam::fill32`] delivered in a wiping wrapper (B56): the
+    /// entropy copy is zeroed when the caller's handle drops. Prefer this
+    /// over the raw `fill32` at every new call site.
+    fn fill32_wiped(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.fill32())
+    }
 }
 
 /// Module-private deterministic default: zero entropy. `Session::new`
@@ -98,6 +105,33 @@ pub trait KemSeam {
         &self,
         ek: &[u8; EK_BYTES],
     ) -> Result<([u8; CT_BYTES], [u8; SS_BYTES]), SessionError>;
+
+    /// [`KemSeam::encapsulate`] with the shared secret delivered in a
+    /// wiping wrapper (B56). Provided method: existing seam implementors
+    /// keep compiling; the ciphertext is public wire data and stays raw.
+    ///
+    /// # Errors
+    /// As [`KemSeam::encapsulate`].
+    fn encapsulate_wiped(
+        &self,
+        ek: &[u8; EK_BYTES],
+    ) -> Result<([u8; CT_BYTES], Zeroizing<[u8; SS_BYTES]>), SessionError> {
+        let (ct, ss) = self.encapsulate(ek)?;
+        Ok((ct, Zeroizing::new(ss)))
+    }
+
+    /// [`KemSeam::decapsulate`] with the shared secret in a wiping wrapper
+    /// (B56).
+    ///
+    /// # Errors
+    /// As [`KemSeam::decapsulate`].
+    fn decapsulate_wiped(
+        &self,
+        dk: &[u8],
+        ct: &[u8; CT_BYTES],
+    ) -> Result<Zeroizing<[u8; SS_BYTES]>, SessionError> {
+        Ok(Zeroizing::new(self.decapsulate(dk, ct)?))
+    }
 
     /// Decapsulate a ciphertext with a secret key.
     ///
@@ -326,6 +360,31 @@ pub fn derive<K: KemSeam>(kem: &K, ctx: &[u8], ss: &[u8; SS_BYTES], ek: &[u8]) -
     kem.kdf(&[ctx, &round1, ek])
 }
 
+/// [`derive`] with the intermediate round and the result held in wiping
+/// wrappers (B56). The sentinel check is NOT applied here (callers use
+/// [`kdf_wiped`]-style checks); the value equals `derive` byte for byte.
+#[must_use]
+pub fn derive_wiped<K: KemSeam>(
+    kem: &K,
+    ctx: &[u8],
+    ss: &[u8; SS_BYTES],
+    ek: &[u8],
+) -> Zeroizing<[u8; 32]> {
+    let round1 = Zeroizing::new(kem.kdf(&[ctx, ss]));
+    Zeroizing::new(kem.kdf(&[ctx, &round1[..], ek]))
+}
+
+/// One KDF call whose output is wrapped for wiping immediately and refused
+/// on the all-zero REFUSED sentinel (B56).
+fn kdf_wiped<K: KemSeam>(kem: &K, parts: &[&[u8]]) -> Result<Zeroizing<[u8; 32]>, SessionError> {
+    let d = Zeroizing::new(kem.kdf(parts));
+    if *d == [0u8; 32] {
+        Err(SessionError::KemRefused { op: 2 })
+    } else {
+        Ok(d)
+    }
+}
+
 /// Transcript tag binding `ek_server ‖ ss ‖ epoch` (law 2).
 #[must_use]
 pub fn transcript_tag<K: KemSeam>(
@@ -465,13 +524,46 @@ impl<'k, K: KemSeam> Session<'k, K> {
         self.transcript
     }
 
+    /// Borrowed sending key (B56): the borrow cannot outlive the session,
+    /// so no unwiped copy escapes. Zero before the handshake completes.
+    #[must_use]
+    pub const fn send_key_ref(&self) -> &[u8; 32] {
+        &self.send_key
+    }
+
+    /// Borrowed receiving key (B56); see [`Session::send_key_ref`].
+    #[must_use]
+    pub const fn recv_key_ref(&self) -> &[u8; 32] {
+        &self.recv_key
+    }
+
+    /// Owned sending-key copy in a wiping wrapper (B56): zeroed when the
+    /// returned handle drops. Non-`Copy`.
+    #[must_use]
+    pub fn send_key_wiped(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.send_key)
+    }
+
+    /// Owned receiving-key copy in a wiping wrapper (B56). Non-`Copy`.
+    #[must_use]
+    pub fn recv_key_wiped(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.recv_key)
+    }
+
     /// Direction-split sending key (zero before the handshake completes).
+    ///
+    /// LEGACY (B56): returns a raw `Copy` array that bypasses the wipe on
+    /// `Drop`. Retained only so existing callers keep compiling; migrate
+    /// to [`Session::send_key_ref`] or [`Session::send_key_wiped`].
     #[must_use]
     pub const fn send_key(&self) -> [u8; 32] {
         self.send_key
     }
 
     /// Direction-split receiving key (zero before the handshake completes).
+    ///
+    /// LEGACY (B56): see [`Session::send_key`]; migrate to
+    /// [`Session::recv_key_ref`] or [`Session::recv_key_wiped`].
     #[must_use]
     pub const fn recv_key(&self) -> [u8; 32] {
         self.recv_key
@@ -554,22 +646,21 @@ impl<'k, K: KemSeam> Session<'k, K> {
             (SessionState::HandshakeInit, FrameKind::HandshakeEk) => {
                 let mut ek = [0u8; EK_BYTES];
                 ek.copy_from_slice(frame.payload[..EK_BYTES].as_ref());
-                let (ct, ss) = self.kem.encapsulate(&ek)?;
                 // Secret temporaries (shared secret, master, direction keys)
                 // are `Zeroizing`: wiped on every path out of this cell.
-                let ss = Zeroizing::new(ss);
+                let (ct, ss) = self.kem.encapsulate_wiped(&ek)?;
                 let transcript = kdf_checked(transcript_tag(self.kem, &ek, &ss, self.epoch))?;
                 // Direction-split traffic keys from the handshake master:
                 // derive(CTX_HANDSHAKE, ss, ek), then keyed split via the
                 // const CTX_SEND/CTX_RECV contexts (lawful order: the
                 // contexts bind the direction; swapping them at either
                 // site flips the direction-separation court).
-                let hs_master =
-                    Zeroizing::new(kdf_checked(derive(self.kem, CTX_HANDSHAKE, &ss, &ek))?);
-                let send_key =
-                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_SEND, &hs_master[..]]))?);
-                let recv_key =
-                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_RECV, &hs_master[..]]))?);
+                let hs_master = derive_wiped(self.kem, CTX_HANDSHAKE, &ss, &ek);
+                if *hs_master == [0u8; 32] {
+                    return Err(SessionError::KemRefused { op: 2 });
+                }
+                let send_key = kdf_wiped(self.kem, &[CTX_SEND, &hs_master[..]])?;
+                let recv_key = kdf_wiped(self.kem, &[CTX_RECV, &hs_master[..]])?;
                 self.transcript = transcript;
                 self.send_key = *send_key;
                 self.recv_key = *recv_key;
@@ -631,18 +722,17 @@ impl<'k, K: KemSeam> Session<'k, K> {
             (SessionState::Established, FrameKind::Rekey) => {
                 let mut ek = [0u8; EK_BYTES];
                 ek.copy_from_slice(frame.payload[..EK_BYTES].as_ref());
-                let (ct, ss) = self.kem.encapsulate(&ek)?;
-                let ss = Zeroizing::new(ss);
+                let (ct, ss) = self.kem.encapsulate_wiped(&ek)?;
                 // Two-round rekey derivation over the rekey context, then a
                 // fresh transcript binding the new ek. The rekey keys are
                 // STORED (P2 M1 fix: the prior code derived into a local and
                 // dropped it — the traffic keys never rotated).
-                let rk_master =
-                    Zeroizing::new(kdf_checked(derive(self.kem, CTX_REKEY, &ss, &ek))?);
-                let send_key =
-                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_SEND, &rk_master[..]]))?);
-                let recv_key =
-                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_RECV, &rk_master[..]]))?);
+                let rk_master = derive_wiped(self.kem, CTX_REKEY, &ss, &ek);
+                if *rk_master == [0u8; 32] {
+                    return Err(SessionError::KemRefused { op: 2 });
+                }
+                let send_key = kdf_wiped(self.kem, &[CTX_SEND, &rk_master[..]])?;
+                let recv_key = kdf_wiped(self.kem, &[CTX_RECV, &rk_master[..]])?;
                 let transcript =
                     kdf_checked(self.kem.kdf(&[CTX_TRANSCRIPT, &rk_master[..], &ek]))?;
                 self.send_key = *send_key;

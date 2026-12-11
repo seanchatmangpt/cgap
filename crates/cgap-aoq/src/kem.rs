@@ -10,6 +10,13 @@
 
 use crate::error::AoqError;
 use cgap_crypto::kem as kernel;
+use cgap_crypto::zeroize::Zeroizing;
+
+/// KEM shared secret that wipes its storage on drop (B54). Derefs to
+/// `[u8; 32]`, so reads and comparisons keep working; the secret is
+/// zeroed when the wrapper drops. Same `zeroize` primitive as the
+/// session keys (re-exported by cgap-crypto: no new dependency edge).
+pub type SharedSecret = Zeroizing<[u8; 32]>;
 
 /// Highest admitted KEM kernel id: 1 = ML-KEM-768 (FIPS 203 final,
 /// `cgap_crypto::kem`).
@@ -32,7 +39,7 @@ pub fn encapsulate_with_entropy(
     kernel_id: u32,
     peer_pk: &[u8],
     m: &[u8; 32],
-) -> Result<([u8; kernel::CT_LEN], [u8; 32]), AoqError> {
+) -> Result<([u8; kernel::CT_LEN], SharedSecret), AoqError> {
     if kernel_id > ADMITTED_KEM_MAX {
         return Err(AoqError::KemKernelNotAdmitted { kernel_id });
     }
@@ -40,7 +47,7 @@ pub fn encapsulate_with_entropy(
         .try_into()
         .map_err(|_| AoqError::KemShapeMismatch { got: peer_pk.len() })?;
     let mut ct = [0u8; kernel::CT_LEN];
-    let mut ss = [0u8; kernel::SS_LEN];
+    let mut ss: SharedSecret = Zeroizing::new([0u8; kernel::SS_LEN]);
     kernel::encaps(ek, m, &mut ct, &mut ss);
     Ok((ct, ss))
 }
@@ -53,7 +60,7 @@ pub fn encapsulate_with_entropy(
 /// # Errors
 /// [`AoqError::KemKernelNotAdmitted`] above [`ADMITTED_KEM_MAX`];
 /// [`AoqError::KemShapeMismatch`] for a non-2400 dk or non-1088 ct.
-pub fn decapsulate(kernel_id: u32, dk: &[u8], ct: &[u8]) -> Result<[u8; 32], AoqError> {
+pub fn decapsulate(kernel_id: u32, dk: &[u8], ct: &[u8]) -> Result<SharedSecret, AoqError> {
     if kernel_id > ADMITTED_KEM_MAX {
         return Err(AoqError::KemKernelNotAdmitted { kernel_id });
     }
@@ -63,5 +70,5 @@ pub fn decapsulate(kernel_id: u32, dk: &[u8], ct: &[u8]) -> Result<[u8; 32], Aoq
     let ct: &[u8; kernel::CT_LEN] = ct
         .try_into()
         .map_err(|_| AoqError::KemShapeMismatch { got: ct.len() })?;
-    Ok(kernel::decaps(dk, ct))
+    Ok(Zeroizing::new(kernel::decaps(dk, ct)))
 }
