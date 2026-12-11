@@ -77,61 +77,245 @@ fn hkdf_blocks_follow_rfc5869_structure() {
     assert_eq!(&okm[128..], &t3[..22]);
 }
 
-/// Bytes of `*p` that are not struct padding, read volatilely.
-fn nonzero_bytes(p: *const Sha512) -> usize {
-    let base = p as *const u8;
+/// Volatile byte snapshot of the whole struct (live storage under ManuallyDrop).
+fn snap(p: &ManuallyDrop<Sha512>) -> Vec<u8> {
+    let base = &**p as *const Sha512 as *const u8;
     (0..size_of::<Sha512>())
         // SAFETY: the value is still live storage (ManuallyDrop); u8 reads.
-        .filter(|&i| unsafe { core::ptr::read_volatile(base.add(i)) } != 0)
-        .count()
+        .map(|i| unsafe { core::ptr::read_volatile(base.add(i)) })
+        .collect()
+}
+
+/// Byte ranges of each secret-bearing field, located empirically (the fields
+/// are private and repr(Rust), so `offset_of!` is unreachable from here).
+struct Layout {
+    h: core::ops::Range<usize>,
+    buf: core::ops::Range<usize>,
+    fill: core::ops::Range<usize>,
+    total: core::ops::Range<usize>,
+}
+
+/// Loaded state: buf = 128 x 0xC3, fill = 77, total = 205, h = mixed chaining.
+fn loaded() -> ManuallyDrop<Sha512> {
+    let mut s = ManuallyDrop::new(Sha512::new());
+    s.update(&[0xC3u8; 77]);
+    s.update(&[0xC3u8; 51]); // fill hits BLOCK: compress, fill = 0, buf stays full
+    s.update(&[0xC3u8; 77]); // fill = 77
+    s
+}
+
+fn locate() -> Layout {
+    // Fresh state: only `h` (H0 words) is nonzero, so its span is exactly 64 bytes.
+    let fresh = ManuallyDrop::new(Sha512::new());
+    let f = snap(&fresh);
+    let nz: Vec<usize> = (0..f.len()).filter(|&i| f[i] != 0).collect();
+    let h = nz[0]..nz[nz.len() - 1] + 1;
+    assert_eq!(h.len(), 64, "fresh nonzero span is not the 64-byte chaining state");
+    assert_eq!(h.start % core::mem::align_of::<u64>(), 0);
+
+    let s = snap(&loaded());
+    let run = (0..=s.len() - 128).filter(|&o| s[o..o + 128].iter().all(|&b| b == 0xC3)).collect::<Vec<_>>();
+    assert_eq!(run.len(), 1, "buf run of 128 x 0xC3 not unique: {run:?}");
+    let buf = run[0]..run[0] + 128;
+    let word = |o: usize| usize::from_le_bytes(s[o..o + 8].try_into().unwrap());
+    let fills: Vec<usize> = (0..=s.len() - 8).step_by(8).filter(|&o| word(o) == 77).collect();
+    assert_eq!(fills.len(), 1, "fill slot not unique: {fills:?}");
+    let fill = fills[0]..fills[0] + core::mem::size_of::<usize>();
+    let wide = |o: usize| u128::from_le_bytes(s[o..o + 16].try_into().unwrap());
+    let totals: Vec<usize> = (0..=s.len() - 16).step_by(8).filter(|&o| wide(o) == 205).collect();
+    assert_eq!(totals.len(), 1, "total slot not unique: {totals:?}");
+    let total = totals[0]..totals[0] + 16;
+    let rs = [&h, &buf, &fill, &total];
+    for (i, a) in rs.iter().enumerate() {
+        for b in rs.iter().skip(i + 1) {
+            assert!(a.end <= b.start || b.end <= a.start, "field ranges overlap: {a:?} {b:?}");
+        }
+    }
+    Layout { h, buf, fill, total }
+}
+
+fn zero_in(s: &[u8], r: &core::ops::Range<usize>) -> bool {
+    s[r.clone()].iter().all(|&b| b == 0)
 }
 
 #[test]
-fn sha512_state_is_wiped_on_drop() {
-    // Fields: h 64 + buf 128 + fill usize + total u128; the rest is padding.
-    let padding = size_of::<Sha512>() - (64 + 128 + size_of::<usize>() + 16);
-    let mut h = ManuallyDrop::new(Sha512::new());
-    // Absorb an HMAC-style key-derived block plus a partial tail so both the
-    // chaining state and the buffered block hold secret-derived bytes.
-    h.update(&[0xA5u8 ^ 0x36; 128]);
-    h.update(&[0xC3u8; 77]);
-    let before = nonzero_bytes(&*h as *const Sha512);
-    assert!(before >= 100, "non-vacuity: state holds secret bytes ({before})");
+fn sha512_every_secret_field_is_wiped_on_drop_with_undropped_control() {
+    let l = locate();
+    let mut dropped = loaded();
+    let control = loaded(); // same state, never dropped
+    let ctl_before = snap(&control);
+    let pre = snap(&dropped);
+    for (name, r) in [("h", &l.h), ("buf", &l.buf), ("fill", &l.fill), ("total", &l.total)] {
+        assert!(!zero_in(&pre, r), "non-vacuity: field {name} holds secret bytes before drop");
+    }
+    assert!(pre[l.buf.clone()].iter().all(|&b| b == 0xC3));
     // SAFETY: dropped exactly once; storage stays valid under ManuallyDrop.
-    unsafe { ManuallyDrop::drop(&mut h) };
-    let after = nonzero_bytes(&*h as *const Sha512);
-    assert!(
-        after <= padding,
-        "Sha512 not wiped on drop: {after} nonzero bytes > {padding} padding bytes"
-    );
+    unsafe { ManuallyDrop::drop(&mut dropped) };
+    let post = snap(&dropped);
+    for (name, r) in [("h", &l.h), ("buf", &l.buf), ("fill", &l.fill), ("total", &l.total)] {
+        assert!(zero_in(&post, r), "Sha512.{name} not wiped on drop: {:?}", &post[r.clone()]);
+    }
+    // Undropped control: identical state, same read path, still holds the secret.
+    let ctl_after = snap(&control);
+    assert_eq!(ctl_before, ctl_after, "control storage changed without a drop");
+    for (name, r) in [("h", &l.h), ("buf", &l.buf), ("fill", &l.fill), ("total", &l.total)] {
+        assert!(!zero_in(&ctl_after, r), "RED WITNESS: undropped {name} must stay nonzero");
+    }
 }
 
-/// Declaration lines that must carry `Zeroizing` (unobservable intermediates).
-const MUST_WRAP: [&str; 9] = [
-    "let mut k = Zeroizing::new(",
-    "let kd = Zeroizing::new(sha512(key))",
-    "let mut ipad = Zeroizing::new(",
-    "let mut opad = Zeroizing::new(",
-    "let inner_d = Zeroizing::new(",
-    "let mut t = Zeroizing::new(",
-    "let mut w = Zeroizing::new(",
-    "let b = Zeroizing::new(self.buf)",
-    "-> Zeroizing<[u8; 64]>",
+/// Strip `//` and `/* */` comments, leaving string literals intact.
+fn strip_comments(src: &str) -> String {
+    let b = src.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        if b[i] == b'"' {
+            out.push(b[i]);
+            i += 1;
+            while i < b.len() && b[i] != b'"' {
+                if b[i] == b'\\' && i + 1 < b.len() {
+                    out.push(b[i]);
+                    i += 1;
+                }
+                out.push(b[i]);
+                i += 1;
+            }
+            if i < b.len() {
+                out.push(b[i]);
+                i += 1;
+            }
+        } else if b[i] == b'/' && i + 1 < b.len() && b[i + 1] == b'/' {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+        } else if b[i] == b'/' && i + 1 < b.len() && b[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                i += 1;
+            }
+            i += 2;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).expect("utf8")
+}
+
+/// Span of `fn <sig>` through its matching closing brace (signature included).
+fn fn_span(src: &str, sig: &str) -> Option<(usize, usize)> {
+    let start = src.find(sig)?;
+    let open = start + src[start..].find('{')?;
+    let mut depth = 0usize;
+    for (i, c) in src[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((start, open + i + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// (function signature prefix, needle, exact occurrence count inside that function).
+const ENTRIES: [(&str, &str, usize); 14] = [
+    ("fn compress(", "let mut w = Zeroizing::new(", 1),
+    ("fn update(", "let b = Zeroizing::new(self.buf)", 1),
+    ("fn hmac_parts(", "let mut k = Zeroizing::new(", 1),
+    ("fn hmac_parts(", "let kd = Zeroizing::new(sha512(key))", 1),
+    ("fn hmac_parts(", "let mut ipad = Zeroizing::new(", 1),
+    ("fn hmac_parts(", "let mut opad = Zeroizing::new(", 1),
+    ("fn hmac_parts(", "let inner_d = Zeroizing::new(", 1),
+    ("fn hmac_parts(", "-> Zeroizing<[u8; 64]>", 1),
+    ("fn hkdf_extract_sha512_z(", "-> Zeroizing<[u8; 64]>", 1),
+    ("fn hkdf_expand_sha512(", "let mut t = Zeroizing::new(", 1),
+    ("fn drop(", "self.h.zeroize();", 1),
+    ("fn drop(", "self.buf.zeroize();", 1),
+    ("fn drop(", "self.fill.zeroize();", 1),
+    ("fn drop(", "self.total.zeroize();", 1),
 ];
 
-fn unwrapped(src: &str) -> Vec<&'static str> {
-    MUST_WRAP.iter().copied().filter(|m| !src.contains(m)).collect()
+fn verdict(src: &str) -> Result<(), String> {
+    let s = strip_comments(src);
+    if s.matches("impl Drop for Sha512").count() != 1 {
+        return Err("impl Drop for Sha512 count != 1".into());
+    }
+    for (sig, needle, want) in ENTRIES {
+        let (a, b) = fn_span(&s, sig).ok_or_else(|| format!("{sig} not found"))?;
+        let got = s[a..b].matches(needle).count();
+        if got != want {
+            return Err(format!("{sig} `{needle}`: {got} occurrences, want {want}"));
+        }
+    }
+    Ok(())
+}
+
+/// Plant a fault inside one function only: `f(needle)` replaces its first occurrence.
+fn plant(src: &str, sig: &str, needle: &str, with: &str) -> String {
+    let s = strip_comments(src);
+    let (a, b) = fn_span(&s, sig).expect("fn present");
+    let body = s[a..b].replacen(needle, with, 1);
+    format!("{}{}{}", &s[..a], body, &s[b..])
 }
 
 #[test]
-fn intermediates_are_declared_zeroizing_and_gate_is_non_vacuous() {
-    assert_eq!(unwrapped(SRC), Vec::<&str>::new(), "intermediate lost its Zeroizing wrapper");
-    assert!(SRC.contains("impl Drop for Sha512"), "Sha512 lost its wipe-on-drop");
+fn intermediates_are_declared_zeroizing_per_function_and_every_entry_flips() {
+    assert_eq!(verdict(SRC), Ok(()), "real aoq4_kdf.rs must pass the per-function gate");
+    for (sig, needle, _) in ENTRIES {
+        // Fault 1: wrapper / wipe call removed.
+        let removed = plant(SRC, sig, needle, "/*removed*/");
+        assert!(verdict(&removed).is_err(), "RED WITNESS: removing `{needle}` in {sig} not refused");
+        // Fault 2: needle survives only inside a comment (whole-file substring would pass).
+        let commented = plant(SRC, sig, needle, &format!("/* {needle} */"));
+        let hidden = verdict(&commented);
+        assert!(hidden.is_err(), "RED WITNESS: comment-only `{needle}` in {sig} accepted");
+        // Fault 3: duplicated elsewhere does not mask a removal (count is per function).
+        let moved = format!("{}\nfn decoy() {{ {needle} }}\n", plant(SRC, sig, needle, "/*removed*/"));
+        assert!(verdict(&moved).is_err(), "RED WITNESS: decoy fn masked `{needle}` in {sig}");
+    }
+    // Specific shim: Drop without fill.zeroize() must be named.
+    let no_fill = plant(SRC, "fn drop(", "self.fill.zeroize();", "");
+    let e = verdict(&no_fill).unwrap_err();
+    assert!(e.contains("self.fill.zeroize();"), "wrong refusal: {e}");
+}
 
-    // Red Witness: plant the fault (strip one wrapper) in a copy; gate must fire.
-    let planted = SRC.replacen("let mut ipad = Zeroizing::new(", "let mut ipad = (", 1);
-    assert_ne!(planted, SRC, "plant did not change the source");
-    assert_eq!(unwrapped(&planted), vec!["let mut ipad = Zeroizing::new("], "gate failed to flip");
-    let planted2 = SRC.replacen("let mut t = Zeroizing::new(", "let mut t = (", 1);
-    assert_eq!(unwrapped(&planted2), vec!["let mut t = Zeroizing::new("]);
+fn unhex(s: &str) -> Vec<u8> {
+    if s == "-" {
+        return Vec::new();
+    }
+    assert!(s.len() % 2 == 0, "odd hex");
+    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
+}
+
+/// Independent oracle: rows of the fmam python-hmac/hashlib HKDF cross file
+/// (read from disk, fail-closed; never retyped here).
+#[test]
+fn hkdf_sha512_matches_fmam_oracle_rows_and_negative_control_fires() {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fmam/crates/fmam-aoq4/tests/vectors/hkdf_sha512_cross.txt");
+    let txt = std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("FAIL-CLOSED: {}: {e}", p.display()));
+    let mut rows = 0;
+    for l in txt.lines().filter(|l| l.starts_with("HKDF ")) {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        assert_eq!(f.len(), 7, "{l}");
+        let (ikm, salt, info) = (unhex(f[1]), unhex(f[2]), unhex(f[3]));
+        let len: usize = f[4].parse().unwrap();
+        let (want_prk, want_okm) = (unhex(f[5]), unhex(f[6]));
+        let prk = hkdf_extract_sha512_z(&salt, &ikm);
+        assert_eq!(prk.to_vec(), want_prk, "PRK row {rows}");
+        let mut okm = vec![0u8; len];
+        hkdf_expand_sha512(&prk, &info, &mut okm).unwrap();
+        assert_eq!(okm, want_okm, "OKM row {rows}");
+        // Negative control: one flipped expected bit must be detected.
+        let mut bad = want_okm.clone();
+        bad[0] ^= 1;
+        assert_ne!(okm, bad, "RED WITNESS: flipped oracle byte went unnoticed");
+        rows += 1;
+    }
+    assert!(rows >= 10, "vacuous: only {rows} HKDF rows");
 }

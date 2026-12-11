@@ -674,3 +674,112 @@ fn registration_exemption_attribute_flips_both_ways() {
     let text = std::fs::read_to_string(src.join("rfc0089_certificate.rs")).expect("read cert src");
     assert!(gate_side_scan(&text, "rfc0089_certificate.rs", REGISTERED[12].exempt).is_empty());
 }
+
+/// B95: an exemption row is only lawful if the module it exempts is
+/// compiled out of the default build. For every Registered row with a
+/// non-empty exempt list, the `pub mod <stem>;` line in lib.rs must be
+/// preceded (through contiguous comment / attribute lines) by a
+/// `#[cfg(feature = "...")]` attribute. Returns one refusal per violation.
+fn cfg_gate_violations(lib: &str, entries: &[Registered]) -> Vec<String> {
+    let lines: Vec<&str> = lib.lines().collect();
+    let mut bad = Vec::new();
+    for entry in entries {
+        if entry.exempt.is_empty() {
+            continue;
+        }
+        let stem = entry.name.trim_end_matches(".rs");
+        let decl = format!("pub mod {stem};");
+        let Some(idx) = lines.iter().position(|l| l.trim() == decl) else {
+            bad.push(format!(
+                "{}: CFG-GATE: `{decl}` not found in lib.rs",
+                entry.name
+            ));
+            continue;
+        };
+        let mut gated = false;
+        let mut j = idx;
+        while j > 0 {
+            j -= 1;
+            let l = lines[j].trim();
+            if l.starts_with("#[cfg(feature = \"") {
+                gated = true;
+                break;
+            }
+            if l.starts_with("//") || l.starts_with("#[") {
+                continue;
+            }
+            break;
+        }
+        if !gated {
+            bad.push(format!(
+                "{}: CFG-GATE: exempt row but `{decl}` is not preceded by #[cfg(feature = ...)]",
+                entry.name
+            ));
+        }
+    }
+    bad
+}
+
+#[test]
+fn exempt_rows_are_cfg_feature_gated_in_lib_rs() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let lib = std::fs::read_to_string(src.join("lib.rs")).expect("read lib.rs");
+    // Table-length consistency: REGISTERED is the 23-row table.
+    assert_eq!(REGISTERED.len(), 23, "REGISTERED length drifted");
+    let exempt_rows = REGISTERED.iter().filter(|r| !r.exempt.is_empty()).count();
+    assert!(exempt_rows >= 1, "no exempt rows: court would be vacuous");
+    let bad = cfg_gate_violations(&lib, &REGISTERED);
+    assert!(
+        bad.is_empty(),
+        "EXEMPT ROW NOT FEATURE-GATED:\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn cfg_gate_court_poison_must_flip() {
+    // Red Witness: the same lib.rs with every cfg(feature) attribute removed
+    // must be refused once per exempt row; removing only one module's
+    // attribute must refuse exactly that module.
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let lib = std::fs::read_to_string(src.join("lib.rs")).expect("read lib.rs");
+    let exempt_rows = REGISTERED.iter().filter(|r| !r.exempt.is_empty()).count();
+
+    let stripped: String = lib
+        .lines()
+        .filter(|l| !l.trim().starts_with("#[cfg(feature = \""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let bad = cfg_gate_violations(&stripped, &REGISTERED);
+    assert_eq!(
+        bad.len(),
+        exempt_rows,
+        "VACUOUS GATE: cfg-stripped lib.rs not refused for every exempt row: {bad:?}"
+    );
+
+    // Single-module poison: drop the attribute line directly above pqc_seal.
+    let lines: Vec<&str> = lib.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.trim() == "pub mod pqc_seal;")
+        .expect("pqc_seal declared in lib.rs");
+    assert!(lines[at - 1].trim().starts_with("#[cfg(feature = \""));
+    let mut poisoned = lines.clone();
+    poisoned.remove(at - 1);
+    let bad = cfg_gate_violations(&poisoned.join("\n"), &REGISTERED);
+    assert_eq!(bad.len(), 1, "exactly pqc_seal must be refused: {bad:?}");
+    assert!(bad[0].starts_with("pqc_seal.rs"), "wrong row named: {bad:?}");
+
+    // A non-feature cfg is not a feature gate.
+    let wrong = "#[cfg(test)]\npub mod pqc_seal;\n";
+    let pqc_only = [Registered {
+        name: "pqc_seal.rs",
+        exempt: &[(
+            "alloc::",
+            "pqc feature is alloc-using by design; default build remains zero-alloc",
+        )],
+    }];
+    assert_eq!(cfg_gate_violations(wrong, &pqc_only).len(), 1);
+    // And a missing declaration is refused, not skipped.
+    assert_eq!(cfg_gate_violations("", &pqc_only).len(), 1);
+}

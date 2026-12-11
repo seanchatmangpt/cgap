@@ -91,6 +91,32 @@ fn red_witness_bare_array_survives_drop() {
     );
 }
 
+/// Undropped Zeroizing control: two `Zeroizing` secrets built from the same
+/// encapsulation; one is dropped, the other is held in a `ManuallyDrop` slot
+/// that is never dropped. The same read path must see zeros in the first and
+/// the full secret in the second, so a read that always returns zeros (or a
+/// drop that wipes shared storage) cannot pass.
+#[test]
+fn undropped_zeroizing_control_keeps_secret_while_dropped_twin_is_wiped() {
+    let (ek, dk) = keypair();
+    let (ct, ss_enc) = encapsulate_with_entropy(1, &ek, &[1u8; 32]).expect("encaps");
+    let twin = decapsulate(1, &dk, &ct).expect("decaps");
+    let live = *ss_enc;
+    assert_ne!(live, [0u8; 32]);
+    assert_eq!(*twin, live);
+
+    let mut dropped = ManuallyDrop::new(twin);
+    let control = ManuallyDrop::new(ss_enc); // never dropped
+    // SAFETY: dropped exactly once; storage read back afterwards only.
+    unsafe { ManuallyDrop::drop(&mut dropped) };
+    assert_eq!(read_back(&dropped, |s| (&**s).as_ptr()), [0u8; 32], "dropped twin must be wiped");
+    assert_eq!(
+        read_back(&control, |s| (&**s).as_ptr()),
+        live,
+        "RED WITNESS: undropped Zeroizing control must still hold the secret"
+    );
+}
+
 /// Static gate: no `pub fn` in the facade returns a bare `[u8; 32]` secret.
 /// `Ok(())` iff the source has no bare-secret return.
 fn bare_return_verdict(src: &str) -> Result<(), String> {
