@@ -235,7 +235,8 @@ fn corridor_hop(
     // DECRYPT IN PLACE: keystream from the SAME ChaCha20 block sequence the
     // seal used (counter starts at 1 in seal's keystream_xor).
     let mut keystream = vec![0u8; vw.body_len];
-    cgap_crypto::chacha::chacha20_xor_stream(key, &nonce.to_bytes(), 1, &mut keystream);
+    cgap_crypto::chacha::chacha20_xor_stream(key, &nonce.to_bytes(), 1, &mut keystream)
+        .expect("chacha20 keystream counter must not overflow for one window");
     decrypt_in_place(&vw, &keystream, &mut window).expect("decrypt_in_place");
 
     // CHAIN APPEND (AB-7): payload_digest composed over the DECRYPTED

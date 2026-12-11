@@ -30,6 +30,8 @@
 //!
 //! `docs/jira/v26.11.1/lanes/ab-3-chacha.md` (this lane).
 
+use zeroize::Zeroizing;
+
 // ---------------------------------------------------------------- SIGMA
 
 /// RFC 8439 §2.3 "expand 32-byte k" constants, as u32 words.
@@ -71,7 +73,17 @@ fn u32_from_le(bytes: &[u8]) -> u32 {
 /// RFC 8439 §2.3. Serialized little-endian.
 #[must_use]
 pub fn chacha20_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; 64] {
-    let state: [u32; 16] = [
+    *chacha20_block_zeroizing(key, counter, nonce)
+}
+
+/// Block function with every secret-bearing temporary (key-word state,
+/// working state, output keystream) wrapped in `Zeroizing`.
+fn chacha20_block_zeroizing(
+    key: &[u8; 32],
+    counter: u32,
+    nonce: &[u8; 12],
+) -> Zeroizing<[u8; 64]> {
+    let state: Zeroizing<[u32; 16]> = Zeroizing::new([
         SIGMA[0],
         SIGMA[1],
         SIGMA[2],
@@ -88,14 +100,14 @@ pub fn chacha20_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; 64
         u32_from_le(&nonce[0..4]),
         u32_from_le(&nonce[4..8]),
         u32_from_le(&nonce[8..12]),
-    ];
+    ]);
 
-    let mut working = state;
+    let mut working: Zeroizing<[u32; 16]> = Zeroizing::new(*state);
     for _ in 0..10 {
         double_round(&mut working);
     }
 
-    let mut out = [0u8; 64];
+    let mut out = Zeroizing::new([0u8; 64]);
     for (i, w) in working.iter().enumerate() {
         let mixed = w.wrapping_add(state[i]);
         out[i * 4..i * 4 + 4].copy_from_slice(&mixed.to_le_bytes());
@@ -106,24 +118,50 @@ pub fn chacha20_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; 64
 /// Pull-model XOR stream: encrypt/decrypt `buf` in place with the ChaCha20
 /// keystream starting at `counter`, advancing one block per 64 bytes.
 ///
-/// The final partial block is handled on the stack (no allocation). The
-/// counter wraps mod 2^32 (`wrapping_add`), matching the stress walk gate.
-pub fn chacha20_xor_stream(key: &[u8; 32], nonce: &[u8; 12], mut counter: u32, buf: &mut [u8]) {
+/// The final partial block is handled on the stack (no allocation).
+///
+/// RFC 8439 §2.3: the block counter is a 32-bit word and MUST NOT wrap
+/// (reusing keystream under one key/nonce is a two-time pad). A stream
+/// whose last block would need a counter above `u32::MAX` is refused up
+/// front with [`CounterOverflow`]; `buf` is untouched on refusal. Counter
+/// `u32::MAX` itself is a lawful final block.
+///
+/// # Errors
+/// [`CounterOverflow`] when `counter + ceil(buf.len() / 64) - 1 > u32::MAX`.
+pub fn chacha20_xor_stream(
+    key: &[u8; 32],
+    nonce: &[u8; 12],
+    mut counter: u32,
+    buf: &mut [u8],
+) -> Result<(), CounterOverflow> {
+    let blocks = buf.len().div_ceil(64) as u64;
+    if blocks > 0 && u64::from(counter) + blocks - 1 > u64::from(u32::MAX) {
+        return Err(CounterOverflow);
+    }
     for chunk in buf.chunks_exact_mut(64) {
-        let ks = chacha20_block(key, counter, nonce);
+        let ks = chacha20_block_zeroizing(key, counter, nonce);
         for (b, k) in chunk.iter_mut().zip(ks.iter()) {
             *b ^= k;
         }
-        counter = counter.wrapping_add(1);
+        // Checked above: only the very last block may sit at u32::MAX, and
+        // after it no further block is requested, so saturating is unreachable
+        // in a way that could repeat a counter.
+        counter = counter.saturating_add(1);
     }
     let tail = buf.chunks_exact_mut(64).into_remainder();
     if !tail.is_empty() {
-        let ks = chacha20_block(key, counter, nonce);
+        let ks = chacha20_block_zeroizing(key, counter, nonce);
         for (b, k) in tail.iter_mut().zip(ks.iter()) {
             *b ^= k;
         }
     }
+    Ok(())
 }
+
+/// Typed refusal: the requested stream would exhaust the 32-bit ChaCha20
+/// block counter (RFC 8439 §2.3) and repeat keystream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CounterOverflow;
 
 // ------------------------------------------------------------ RFC 8439
 
@@ -188,7 +226,7 @@ mod tests {
         let plaintext = b"Ladies and Gentlemen of the class of '99: If I could offer you \
                          only one tip for the future, sunscreen would be it.";
         let mut buf = plaintext.to_vec();
-        chacha20_xor_stream(&key, &nonce, counter, &mut buf);
+        chacha20_xor_stream(&key, &nonce, counter, &mut buf).unwrap();
         let want = hex("6e2e359a2568f98041ba0728dd0d6981\
              e97e7aec1d4360c20a27afccfd9fae0b\
              f91b65c5524733ab8f593dabcd62b357\
@@ -201,7 +239,7 @@ mod tests {
         assert_eq!(buf.len(), 114);
         assert_eq!(&buf[..], &want[..]);
         // Chicago: real round-trip through the same ciphertext.
-        chacha20_xor_stream(&key, &nonce, counter, &mut buf);
+        chacha20_xor_stream(&key, &nonce, counter, &mut buf).unwrap();
         assert_eq!(&buf[..], &plaintext[..]);
     }
 
@@ -219,7 +257,7 @@ mod tests {
         let plaintext = *b"Ladies and Gentlemen of the class of '99: If I could offer you \
                           only one tip for the future, sunscreen would be it.";
         let mut buf = plaintext;
-        chacha20_xor_stream(&key, &nonce, 1, &mut buf);
+        chacha20_xor_stream(&key, &nonce, 1, &mut buf).unwrap();
         // Independent verification: ct ^ ks must reproduce the plaintext.
         for (blk, chunk) in buf.chunks_exact(64).enumerate() {
             let ks = chacha20_block(&key, 1 + blk as u32, &nonce);
@@ -250,7 +288,7 @@ mod tests {
             for _ in 0..runs {
                 buf.iter_mut().for_each(|b| *b = 0xA5);
                 let t0 = std::time::Instant::now();
-                chacha20_xor_stream(&key, &nonce, 0, &mut buf);
+                chacha20_xor_stream(&key, &nonce, 0, &mut buf).unwrap();
                 let dt = t0.elapsed().as_nanos();
                 if dt < min_ns {
                     min_ns = dt;
@@ -286,28 +324,35 @@ mod tests {
         }
     }
 
-    /// Counter-wrap walk: xor_stream over counters 0xFFFFFFF0..=0xFFFFFFFF
-    /// (+32 blocks of material) must be byte-identical to 32 independent
-    /// `chacha20_block` calls with wrapping counters.
+    /// Counter-edge walk: xor_stream over counters 0xFFFFFFF0..=0xFFFFFFFF
+    /// (exactly 16 blocks, the last lawful stream) is byte-identical to 16
+    /// independent `chacha20_block` calls; one block more (17) would wrap
+    /// the 32-bit counter and is refused with the buffer untouched.
     #[test]
-    fn stress_counter_wrap_walk() {
+    fn stress_counter_edge_walk_and_overflow_refusal() {
         let key = [0x11u8; 32];
         let nonce = [0x22u8; 12];
-        let blocks = 32u32;
+        let blocks = 16u32;
         let start = 0xFFFF_FFF0u32;
         let len = blocks as usize * 64;
         let mut buf = vec![0u8; len];
-        chacha20_xor_stream(&key, &nonce, start, &mut buf);
+        chacha20_xor_stream(&key, &nonce, start, &mut buf).unwrap();
         for blk in 0..blocks {
-            let ks = chacha20_block(&key, start.wrapping_add(blk), &nonce);
+            let ks = chacha20_block(&key, start + blk, &nonce);
             let lo = blk as usize * 64;
             assert_eq!(
                 &buf[lo..lo + 64],
                 &ks[..],
-                "wrap block {blk} (counter 0x{:08X}) mismatch",
-                start.wrapping_add(blk)
+                "edge block {blk} (counter 0x{:08X}) mismatch",
+                start + blk
             );
         }
+        let mut over = vec![0xA5u8; len + 1];
+        assert_eq!(
+            chacha20_xor_stream(&key, &nonce, start, &mut over),
+            Err(CounterOverflow)
+        );
+        assert!(over.iter().all(|&b| b == 0xA5), "refusal must not write");
     }
 
     /// 100k random-position round-trips: xor_stream applied twice from the
@@ -325,16 +370,18 @@ mod tests {
             rng.fill(&mut buf);
             let orig = buf.clone();
             let ctr = if i % 4 == 0 {
-                (rng.next_u64() & 0xFFFF_FFFF) as u32
+                // Clamp below the overflow edge (<= 600 B = 10 blocks): the
+                // no-wrap law refuses streams that would cross u32::MAX.
+                ((rng.next_u64() & 0xFFFF_FFFF) as u32).min(0xFFFF_FFF0)
             } else {
                 0
             };
             if i % 8 == 0 {
                 rng.fill(&mut nonce);
             }
-            chacha20_xor_stream(&key, &nonce, ctr, &mut buf);
+            chacha20_xor_stream(&key, &nonce, ctr, &mut buf).unwrap();
             assert_ne!(buf, orig, "iteration {i}: xor changed nothing?");
-            chacha20_xor_stream(&key, &nonce, ctr, &mut buf);
+            chacha20_xor_stream(&key, &nonce, ctr, &mut buf).unwrap();
             assert_eq!(buf, orig, "iteration {i}: round-trip failed (len {len})");
         }
     }
@@ -347,10 +394,10 @@ mod tests {
         let nonce = [0xC3u8; 12];
         for len in 1..=63usize {
             let mut buf = vec![0u8; len];
-            chacha20_xor_stream(&key, &nonce, 7, &mut buf);
+            chacha20_xor_stream(&key, &nonce, 7, &mut buf).unwrap();
             let ks = chacha20_block(&key, 7, &nonce);
             assert_eq!(&buf[..], &ks[..len]);
-            chacha20_xor_stream(&key, &nonce, 7, &mut buf);
+            chacha20_xor_stream(&key, &nonce, 7, &mut buf).unwrap();
             assert!(buf.iter().all(|&b| b == 0));
         }
     }

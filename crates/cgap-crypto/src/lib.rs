@@ -8,6 +8,11 @@
 
 extern crate alloc;
 
+/// Re-export of the `zeroize` runtime dependency so downstream no-dep
+/// surfaces (cgap-aoq session keys) wipe through the same primitive
+/// without declaring a second dependency edge.
+pub use zeroize;
+
 #[cfg(test)]
 #[macro_use]
 extern crate std;

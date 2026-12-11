@@ -15,6 +15,7 @@
 //! Feature `decaps-only`: keygen/encaps cfg'd out when enabled.
 
 use crate::fips203 as f3;
+use zeroize::Zeroizing;
 
 /// Encapsulation key bytes (1184).
 pub const EK_LEN: usize = f3::EK_BYTES;
@@ -44,20 +45,22 @@ fn cmov(r: &mut [u8], x: &[u8], b: u8) {
 // ---------------------------------------------------------------------------
 
 pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; DK_LEN]) {
-    let mut buf = [0u8; 33];
+    // Secret temporaries (d-bearing buffer, G output, sigma, s/e vectors) are
+    // `Zeroizing`: wiped on every return path.
+    let mut buf = Zeroizing::new([0u8; 33]);
     buf[..32].copy_from_slice(d);
     buf[32] = f3::K as u8;
-    let mut g = [0u8; 64];
-    f3::hash_g(&mut g, &buf);
+    let mut g = Zeroizing::new([0u8; 64]);
+    f3::hash_g(&mut g, &buf[..]);
     let mut rho = [0u8; 32];
-    let mut sigma = [0u8; 32];
+    let mut sigma = Zeroizing::new([0u8; 32]);
     rho.copy_from_slice(&g[..32]);
     sigma.copy_from_slice(&g[32..]);
 
     let mut a = [[[0i16; f3::N]; f3::K]; f3::K];
     f3::gen_matrix(&mut a, &rho, false);
-    let mut s_hat = [[0i16; f3::N]; f3::K];
-    let mut e_hat = [[0i16; f3::N]; f3::K];
+    let mut s_hat = Zeroizing::new([[0i16; f3::N]; f3::K]);
+    let mut e_hat = Zeroizing::new([[0i16; f3::N]; f3::K]);
     for (i, slot) in s_hat.iter_mut().enumerate() {
         *slot = f3::sample_poly_cbd_prf(&sigma, i as u8);
     }
@@ -74,7 +77,7 @@ pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; D
     let mut t_hat = [[0i16; f3::N]; f3::K];
     for i in 0..f3::K {
         let mut acc = [0i16; f3::N];
-        let mut prod = [0i16; f3::N];
+        let mut prod = Zeroizing::new([0i16; f3::N]);
         for j in 0..f3::K {
             f3::poly_basemul_montgomery(&mut prod, &a[i][j], &s_hat[j]);
             f3::poly_add_assign(&mut acc, &prod);
@@ -96,14 +99,14 @@ pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; D
     let mut h_ek = [0u8; 32];
     f3::hash_h(&mut h_ek, &ek_full);
     for i in 0..f3::K {
-        let mut pb = [0u8; 384];
-        let mut si = s_hat[i];
+        let mut pb = Zeroizing::new([0u8; 384]);
+        let mut si = Zeroizing::new(s_hat[i]);
         // FIPS 203: dk stores canonical ByteEncode12(shat). Kyber-R3 code
         // packed shat unreduced (self-consistent with its own frombytes,
         // but NOT conformant); liboqs/FIPS 203 reduces first. Reduce here.
         f3::poly_reduce(&mut si);
         f3::poly_tobytes(&mut pb, &si);
-        dk[384 * i..384 * (i + 1)].copy_from_slice(&pb);
+        dk[384 * i..384 * (i + 1)].copy_from_slice(&pb[..]);
     }
     dk[1152..1152 + EK_LEN].copy_from_slice(&ek_full);
     dk[1152 + EK_LEN..1152 + EK_LEN + 32].copy_from_slice(&h_ek);
@@ -118,9 +121,9 @@ pub fn keygen(d: &[u8; 32], z: &[u8; 32], ek: &mut [u8; EK_LEN], dk: &mut [u8; D
 pub fn encaps(ek: &[u8; EK_LEN], m: &[u8; 32], ct: &mut [u8; CT_LEN], ss: &mut [u8; SS_LEN]) {
     let mut h_ek = [0u8; 32];
     f3::hash_h(&mut h_ek, ek);
-    let mut kr = [0u8; 64];
+    let mut kr = Zeroizing::new([0u8; 64]);
     f3::hash_g_parts(&mut kr, &[m, &h_ek]);
-    let mut r = [0u8; 32];
+    let mut r = Zeroizing::new([0u8; 32]);
     r.copy_from_slice(&kr[32..]);
     pke_encrypt(ek, m, &r, ct);
     ss.copy_from_slice(&kr[..32]);
@@ -141,22 +144,24 @@ fn pke_encrypt(ek: &[u8; EK_LEN], m: &[u8; 32], r: &[u8; 32], ct: &mut [u8; CT_L
     rho.copy_from_slice(&ek[1152..]);
     let mut at = [[[0i16; f3::N]; f3::K]; f3::K];
     f3::gen_matrix(&mut at, &rho, true);
-    let mut y_hat = [[0i16; f3::N]; f3::K];
+    // Encryption randomness vectors are secret until the ciphertext is
+    // formed: `Zeroizing` wipes them on every return path.
+    let mut y_hat = Zeroizing::new([[0i16; f3::N]; f3::K]);
     for (i, slot) in y_hat.iter_mut().enumerate() {
         *slot = f3::sample_poly_cbd_prf(r, i as u8);
         f3::ntt(slot);
     }
-    let mut e1 = [[0i16; f3::N]; f3::K];
+    let mut e1 = Zeroizing::new([[0i16; f3::N]; f3::K]);
     for (i, slot) in e1.iter_mut().enumerate() {
         *slot = f3::sample_poly_cbd_prf(r, (f3::K + i) as u8);
     }
-    let e2 = f3::sample_poly_cbd_prf(r, (2 * f3::K) as u8);
+    let e2 = Zeroizing::new(f3::sample_poly_cbd_prf(r, (2 * f3::K) as u8));
 
     // u_j = sum_i A^T[j][i] . y_i  + e1_j   (invntt_tomont then add)
     let mut u = [[0i16; f3::N]; f3::K];
     for j in 0..f3::K {
         let mut acc = [0i16; f3::N];
-        let mut prod = [0i16; f3::N];
+        let mut prod = Zeroizing::new([0i16; f3::N]);
         for i in 0..f3::K {
             f3::poly_basemul_montgomery(&mut prod, &at[j][i], &y_hat[i]);
             f3::poly_add_assign(&mut acc, &prod);
@@ -171,14 +176,14 @@ fn pke_encrypt(ek: &[u8; EK_LEN], m: &[u8; 32], r: &[u8; 32], ct: &mut [u8; CT_L
     let v: [i16; f3::N];
     {
         let mut acc = [0i16; f3::N];
-        let mut prod = [0i16; f3::N];
+        let mut prod = Zeroizing::new([0i16; f3::N]);
         for i in 0..f3::K {
             f3::poly_basemul_montgomery(&mut prod, &t_hat[i], &y_hat[i]);
             f3::poly_add_assign(&mut acc, &prod);
         }
         f3::intt_tomont(&mut acc);
         f3::poly_add_assign(&mut acc, &e2);
-        let mut mp = [0i16; f3::N];
+        let mut mp = Zeroizing::new([0i16; f3::N]);
         f3::poly_frommsg(&mut mp, m);
         f3::poly_add_assign(&mut acc, &mp);
         f3::poly_reduce(&mut acc);
@@ -200,10 +205,12 @@ fn pke_encrypt(ek: &[u8; EK_LEN], m: &[u8; 32], r: &[u8; 32], ct: &mut [u8; CT_L
 // K-PKE decrypt
 // ---------------------------------------------------------------------------
 
-fn pke_decrypt(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; 32] {
-    let mut s_hat = [[0i16; f3::N]; f3::K];
+fn pke_decrypt(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> Zeroizing<[u8; 32]> {
+    // The decapsulation key's secret vector and every value derived from it
+    // are `Zeroizing`; the recovered message is returned wrapped.
+    let mut s_hat = Zeroizing::new([[0i16; f3::N]; f3::K]);
     for i in 0..f3::K {
-        let mut pb = [0u8; 384];
+        let mut pb = Zeroizing::new([0u8; 384]);
         pb.copy_from_slice(&dk[384 * i..384 * (i + 1)]);
         f3::poly_frombytes(&mut s_hat[i], &pb);
     }
@@ -219,10 +226,10 @@ fn pke_decrypt(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; 32] {
     f3::poly_decompress4(&mut v, &vb);
 
     // w = v - s_hat^T . u_hat   (start from v, subtract the product)
-    let mut w = v;
+    let mut w = Zeroizing::new(v);
     {
-        let mut acc = [0i16; f3::N];
-        let mut prod = [0i16; f3::N];
+        let mut acc = Zeroizing::new([0i16; f3::N]);
+        let mut prod = Zeroizing::new([0i16; f3::N]);
         for i in 0..f3::K {
             let mut ui = u[i];
             f3::ntt(&mut ui);
@@ -233,7 +240,7 @@ fn pke_decrypt(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; 32] {
         f3::poly_sub_assign(&mut w, &acc);
         f3::poly_reduce(&mut w);
     }
-    let mut m = [0u8; 32];
+    let mut m = Zeroizing::new([0u8; 32]);
     f3::poly_tomsg(&mut m, &w);
     m
 }
@@ -250,10 +257,10 @@ pub fn decaps(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; SS_LEN] {
     let m = pke_decrypt(dk, ct);
     let mut h_ek = [0u8; 32];
     h_ek.copy_from_slice(&dk[1152 + EK_LEN..1152 + EK_LEN + 32]);
-    let mut kr = [0u8; 64];
-    f3::hash_g_parts(&mut kr, &[&m, &h_ek]);
-    let mut k_bar = [0u8; 32];
-    let mut r = [0u8; 32];
+    let mut kr = Zeroizing::new([0u8; 64]);
+    f3::hash_g_parts(&mut kr, &[&m[..], &h_ek]);
+    let mut k_bar = Zeroizing::new([0u8; 32]);
+    let mut r = Zeroizing::new([0u8; 32]);
     k_bar.copy_from_slice(&kr[..32]);
     r.copy_from_slice(&kr[32..]);
     let mut ek = [0u8; EK_LEN];
@@ -267,11 +274,13 @@ pub fn decaps(dk: &[u8; DK_LEN], ct: &[u8; CT_LEN]) -> [u8; SS_LEN] {
     }
     let fail = ((fold as u64).wrapping_neg() >> 63) as u8;
     // Rejection key J(z || ct), computed unconditionally.
-    let mut z = [0u8; 32];
+    let mut z = Zeroizing::new([0u8; 32]);
     z.copy_from_slice(&dk[1152 + EK_LEN + 32..]);
-    let mut rej = [0u8; 32];
+    let mut rej = Zeroizing::new([0u8; 32]);
     f3::hash_j(&mut rej, &z, ct);
-    let mut ss = k_bar;
-    cmov(&mut ss, &rej, fail);
+    // The returned shared secret is the caller's to wipe; every temporary
+    // that held it (k_bar, rej, kr) is wiped on return.
+    let mut ss = *k_bar;
+    cmov(&mut ss, &rej[..], fail);
     ss
 }

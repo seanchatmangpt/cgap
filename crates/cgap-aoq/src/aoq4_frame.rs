@@ -4,13 +4,15 @@
 // length/alignment -> header decode -> state -> seq/epoch -> anchor SHA-512 -> GMAC.
 // Header/anchor/flag/KDF primitives come from the landed cgap aoq4_header.rs /
 // aoq4_kdf.rs (reused, not reimplemented); the GMAC is the pinned aes-gcm 0.11.1.
-// NOT mirrored (disclosed): fmam frame.rs:270-280 verify_frame_pccf — cgap-aoq
-// has no pccf_v2 module and pccf is outside this lane's lease; the E58C code
-// exists in the closed refusal namespace so the wire vocabulary is unchanged.
+// verify_frame_pccf (fmam frame.rs:270-280) is mirrored by `verify_frame_pccf`
+// below in ENVELOPE form (L02-cgap): flag + 768-byte length + header binding +
+// authority-keyed SHA-512 seal, all refusals E58C. The hash-ladder root
+// recomputation (fmam pccf_v2.rs terminals_of/root_of, 2040 SHA-512 steps) is
+// NOT mirrored: `Ok(())` means well-formed and sealed, not range-proved.
 use crate::aoq4_gmac::{frame_iv, gmac_tag, gmac_verify};
 use crate::aoq4_header::{
-    ANCHOR_LEN, FLAG_REFUSAL_FRAME, FLAG_SHA512_ANCHOR, HOT_LEN, Aoq4AnchorHeader, Aoq4HotHeader,
-    check_flags, fnv_triage,
+    ANCHOR_LEN, FLAG_PCCF_V2_768, FLAG_REFUSAL_FRAME, FLAG_SHA512_ANCHOR, HOT_LEN,
+    Aoq4AnchorHeader, Aoq4HotHeader, check_flags, fnv_triage,
 };
 use crate::aoq4_kdf::sha512;
 use crate::aoq4_keyschedule::SessionKeys;
@@ -266,6 +268,59 @@ impl Aoq4Frame {
             payload: payload.to_vec(),
         })
     } // fmam frame.rs:154-249 (validation order is the pinned law)
+}
+
+/// PccfV2 envelope width: 768 bytes (fmam pccf_v2.rs `PCCF_V2_LEN`).
+pub const PCCF_V2_LEN: usize = 768;
+const PCCF_V2_MAGIC: [u8; 4] = *b"PCC2";
+const PCCF_V2_VERSION: u16 = 2;
+const PCCF_OFF_ROOT: usize = 0x40;
+const PCCF_OFF_SEAL: usize = 0x2C0;
+const PCCF_DOM_SEAL: [u8; 16] = *b"AOQ4-HL2-SEAL-V2";
+
+/// With `FLAG_PCCF_V2_768` the payload must begin with the 768-byte SHA-512
+/// PccfV2 envelope; any failure -> E58C `PccfLadderProofInvalid` (fmam
+/// frame.rs:270-280). A frame WITHOUT the flag, or whose payload is shorter
+/// than 768 bytes (e.g. the retired 736-byte body), is refused.
+///
+/// Checks (all folded, no early-exit between content checks): magic `PCC2`,
+/// version 2, envelope profile == frame profile, `lower <= upper`, and the
+/// envelope seal `SHA-512(DOM_SEAL || header64 || root_rv || authority_pk)`.
+/// The hash-ladder root is NOT recomputed (not mirrored; see file header):
+/// `Ok(())` = well-formed and sealed against the stated authority digest, not
+/// range-proved. The seal is NOT authenticating: its only key input is the
+/// public `authority_pk_sha512`, so anyone who knows that digest can mint a
+/// verifying envelope (pinned by `l02_pccf_court`). It is a binding/integrity
+/// check, not sender authentication. This also checks fewer conditions than
+/// fmam pccf_v2.rs:179-226 (no profile-set membership, claim-domain bytes,
+/// ctrl/comp bounds or recomputed root).
+pub fn verify_frame_pccf(frame: &Aoq4Frame, authority_pk_sha512: &[u8; 64]) -> Aoq4Result<()> {
+    if frame.hot.frame_flags & FLAG_PCCF_V2_768 == 0 || frame.payload.len() < PCCF_V2_LEN {
+        return Err(Aoq4Refusal::PccfLadderProofInvalid);
+    }
+    let env = &frame.payload[..PCCF_V2_LEN];
+    let u16le = |o: usize| u16::from_le_bytes([env[o], env[o + 1]]);
+    let u64le = |o: usize| {
+        let mut a = [0u8; 8];
+        a.copy_from_slice(&env[o..o + 8]);
+        u64::from_le_bytes(a)
+    };
+    let mut ok = ct_eq(&env[0..4], &PCCF_V2_MAGIC);
+    ok &= u16le(0x04) == PCCF_V2_VERSION;
+    ok &= u16le(0x06) == frame.hot.profile_id;
+    ok &= u64le(0x08) <= u64le(0x10);
+    let mut seal_in = Vec::with_capacity(16 + PCCF_OFF_ROOT + 64 + 64);
+    seal_in.extend_from_slice(&PCCF_DOM_SEAL);
+    seal_in.extend_from_slice(&env[0..PCCF_OFF_ROOT]);
+    seal_in.extend_from_slice(&env[PCCF_OFF_ROOT..PCCF_OFF_ROOT + 64]);
+    seal_in.extend_from_slice(authority_pk_sha512);
+    let seal = sha512(&seal_in);
+    ok &= ct_eq(&seal, &env[PCCF_OFF_SEAL..PCCF_V2_LEN]);
+    if ok {
+        Ok(())
+    } else {
+        Err(Aoq4Refusal::PccfLadderProofInvalid)
+    }
 }
 
 /// Phi_lease admission: the anchor's lease_nullifier_256 must equal

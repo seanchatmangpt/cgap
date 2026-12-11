@@ -567,7 +567,10 @@ pub fn hash_g_parts(out: &mut [u8; 64], parts: &[&[u8]]) {
 
 /// PRF_eta: SHAKE-256(key || nonce) into out (eta*64 bytes for eta=2).
 pub fn prf(out: &mut [u8], key: &[u8; 32], nonce: u8) {
-    let mut s = crate::fips202::Sponge::new(crate::fips202::Shake256::RATE);
+    // The sponge absorbs the secret key: wipe its Keccak state on every path.
+    let mut s = zeroize::Zeroizing::new(crate::fips202::Sponge::new(
+        crate::fips202::Shake256::RATE,
+    ));
     s.absorb(&key[..]);
     s.absorb(&[nonce]);
     s.squeeze_into(out);
@@ -575,7 +578,10 @@ pub fn prf(out: &mut [u8], key: &[u8; 32], nonce: u8) {
 
 /// J: SHAKE-256(z || c), 32 bytes.
 pub fn hash_j(out: &mut [u8; 32], z: &[u8; 32], c: &[u8]) {
-    let mut s = crate::fips202::Sponge::new(crate::fips202::Shake256::RATE);
+    // z is the implicit-rejection secret: wipe the sponge state on drop.
+    let mut s = zeroize::Zeroizing::new(crate::fips202::Sponge::new(
+        crate::fips202::Shake256::RATE,
+    ));
     s.absorb(&z[..]);
     s.absorb(c);
     s.squeeze_into(out);
@@ -586,6 +592,15 @@ pub struct XofState {
     inner: crate::fips202::Sponge,
     buf: [u8; XOF_BLOCKBYTES],
     buf_pos: usize,
+}
+
+impl Drop for XofState {
+    /// Wipe the Keccak state and the squeezed block buffer.
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.inner);
+        zeroize::Zeroize::zeroize(&mut self.buf);
+        self.buf_pos = XOF_BLOCKBYTES;
+    }
 }
 
 impl XofState {
@@ -660,11 +675,12 @@ pub fn sample_ntt(seed: &[u8; 32], b0: u8, b1: u8) -> [i16; N] {
 
 /// SamplePolyCBD from (seed, nonce) via PRF; eta hardcoded to 2 (=PRF_OUT).
 pub fn sample_poly_cbd_prf(seed: &[u8; 32], nonce: u8) -> [i16; N] {
-    let mut buf = [0u8; PRF_OUT_ETA];
-    prf(&mut buf, seed, nonce);
+    // PRF output is secret-derived randomness: wiped on every return path.
+    let mut buf = zeroize::Zeroizing::new([0u8; PRF_OUT_ETA]);
+    prf(&mut buf[..], seed, nonce);
     let mut p = [0i16; N];
     // eta = 2 is the ML-KEM-768 constant; infallible kernel, no Result to unwrap.
-    cbd_eta2(&mut p, &buf);
+    cbd_eta2(&mut p, &buf[..]);
     p
 }
 

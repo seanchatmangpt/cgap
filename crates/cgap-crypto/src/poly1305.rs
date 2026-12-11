@@ -6,7 +6,7 @@
 //! final reduction + selection: the `h >= p` branch is a branchless mask
 //! select, never a data-dependent branch).
 //!
-//! Zero dependencies, `#![no_std]`-safe, no handwritten assembly, no
+//! No dependencies beyond `zeroize`, `#![no_std]`-safe, no handwritten assembly, no
 //! unguarded memory access (crate-level forbidden). Limb
 //! invariant: `h[i] < 2^26` between blocks; `h < 2^131` overall, so the
 //! finish's `h + 5 - 2^130` trick reduces `mod p = 2^130 - 5` in exactly
@@ -29,6 +29,19 @@ pub struct Poly1305 {
     pad: [u32; 4],
     buffer: [u8; BLOCK_LEN],
     leftover: usize,
+}
+
+impl Drop for Poly1305 {
+    /// Wipe the one-time key halves (`r`, `s` = `pad`), the accumulator and
+    /// the partial-block buffer when the state is dropped (including the
+    /// by-value consumption in [`finish`]).
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.r);
+        zeroize::Zeroize::zeroize(&mut self.h);
+        zeroize::Zeroize::zeroize(&mut self.pad);
+        zeroize::Zeroize::zeroize(&mut self.buffer);
+        self.leftover = 0;
+    }
 }
 
 /// Clamp-and-load the one-time key: `r` = key[0..16] little-endian,

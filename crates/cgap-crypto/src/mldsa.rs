@@ -34,56 +34,19 @@
 
 use crate::fips202::{Shake128, Shake256, Sponge};
 
-/// In-tree secret wipe (volatile writes + compiler fence); replaces the
-/// external `zeroize` runtime dep (boundary_gate --deps E=0).
+/// Secret wipe alias over the `zeroize` crate (runtime dependency since
+/// L02-cgap; the hand-rolled volatile/black_box module is retired). `Wipe`
+/// is kept as a thin trait so existing `x.wipe()` call sites compile
+/// unchanged; `Zeroizing` is `zeroize::Zeroizing`.
 mod wipe {
-    use core::ops::{Deref, DerefMut};
-    use core::sync::atomic::{compiler_fence, Ordering};
+    pub use zeroize::Zeroizing;
 
     pub trait Wipe {
         fn wipe(&mut self);
     }
-    impl Wipe for u8 {
+    impl<T: zeroize::Zeroize + ?Sized> Wipe for T {
         fn wipe(&mut self) {
-            *self = 0;
-            core::hint::black_box(&*self);
-            compiler_fence(Ordering::SeqCst);
-        }
-    }
-    impl Wipe for i32 {
-        fn wipe(&mut self) {
-            *self = 0;
-            core::hint::black_box(&*self);
-            compiler_fence(Ordering::SeqCst);
-        }
-    }
-    impl<T: Wipe, const M: usize> Wipe for [T; M] {
-        fn wipe(&mut self) {
-            for x in self.iter_mut() {
-                x.wipe();
-            }
-        }
-    }
-    pub struct Zeroizing<T: Wipe>(T);
-    impl<T: Wipe> Zeroizing<T> {
-        pub fn new(v: T) -> Self {
-            Zeroizing(v)
-        }
-    }
-    impl<T: Wipe> Deref for Zeroizing<T> {
-        type Target = T;
-        fn deref(&self) -> &T {
-            &self.0
-        }
-    }
-    impl<T: Wipe> DerefMut for Zeroizing<T> {
-        fn deref_mut(&mut self) -> &mut T {
-            &mut self.0
-        }
-    }
-    impl<T: Wipe> Drop for Zeroizing<T> {
-        fn drop(&mut self) {
-            self.0.wipe();
+            zeroize::Zeroize::zeroize(self);
         }
     }
 }
@@ -778,8 +741,9 @@ pub struct SignKeyInternal {
     pub t0: [[i32; N]; K],
 }
 
-/// Secret key material is overwritten on drop (R3-02). the in-tree `wipe` helper uses
-/// volatile writes plus a compiler fence, so the wipe is not optimized away.
+/// Secret key material is overwritten on drop (R3-02). the `wipe` helper is an alias
+/// over the `zeroize` crate (volatile writes plus a compiler fence), so the wipe is not
+/// optimized away.
 /// Covered: the struct's own fields on drop; inside this module the
 /// temporaries of `sign_internal` (rho', NTT-domain s1/s2/t0, y, yhat, c*s1
 /// scratch, c*t0), `derive_key_seeds`/`derive_rho_prime` staging buffers,

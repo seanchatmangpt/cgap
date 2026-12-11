@@ -31,6 +31,7 @@ use crate::codec;
 use crate::error::AoqError;
 use crate::header::AoqHeader;
 use crate::pin_table::PinTable;
+use cgap_crypto::zeroize::{Zeroize, Zeroizing};
 
 /// ML-KEM-768 encapsulation key width (const-pinned).
 pub const EK_BYTES: usize = 1184;
@@ -377,6 +378,16 @@ pub struct Session<'k, K: KemSeam> {
     pins: Option<&'k mut PinTable>,
 }
 
+impl<K: KemSeam> Drop for Session<'_, K> {
+    /// Traffic keys are wiped when the session is dropped (volatile writes
+    /// via `zeroize`; not optimizable away). `transcript`/`pending_ct` are
+    /// public wire-derived values and stay.
+    fn drop(&mut self) {
+        self.send_key.zeroize();
+        self.recv_key.zeroize();
+    }
+}
+
 impl<'k, K: KemSeam> Session<'k, K> {
     /// Construct a session in [`SessionState::HandshakeInit`] at a given
     /// epoch, key id, and starting frame ordinal (constructor state, not a
@@ -544,18 +555,24 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 let mut ek = [0u8; EK_BYTES];
                 ek.copy_from_slice(frame.payload[..EK_BYTES].as_ref());
                 let (ct, ss) = self.kem.encapsulate(&ek)?;
+                // Secret temporaries (shared secret, master, direction keys)
+                // are `Zeroizing`: wiped on every path out of this cell.
+                let ss = Zeroizing::new(ss);
                 let transcript = kdf_checked(transcript_tag(self.kem, &ek, &ss, self.epoch))?;
                 // Direction-split traffic keys from the handshake master:
                 // derive(CTX_HANDSHAKE, ss, ek), then keyed split via the
                 // const CTX_SEND/CTX_RECV contexts (lawful order: the
                 // contexts bind the direction; swapping them at either
                 // site flips the direction-separation court).
-                let hs_master = kdf_checked(derive(self.kem, CTX_HANDSHAKE, &ss, &ek))?;
-                let send_key = kdf_checked(self.kem.kdf(&[CTX_SEND, &hs_master]))?;
-                let recv_key = kdf_checked(self.kem.kdf(&[CTX_RECV, &hs_master]))?;
+                let hs_master =
+                    Zeroizing::new(kdf_checked(derive(self.kem, CTX_HANDSHAKE, &ss, &ek))?);
+                let send_key =
+                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_SEND, &hs_master[..]]))?);
+                let recv_key =
+                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_RECV, &hs_master[..]]))?);
                 self.transcript = transcript;
-                self.send_key = send_key;
-                self.recv_key = recv_key;
+                self.send_key = *send_key;
+                self.recv_key = *recv_key;
                 self.pending_ct = ct;
                 self.advance();
                 self.state = SessionState::HandshakeWait;
@@ -615,16 +632,21 @@ impl<'k, K: KemSeam> Session<'k, K> {
                 let mut ek = [0u8; EK_BYTES];
                 ek.copy_from_slice(frame.payload[..EK_BYTES].as_ref());
                 let (ct, ss) = self.kem.encapsulate(&ek)?;
+                let ss = Zeroizing::new(ss);
                 // Two-round rekey derivation over the rekey context, then a
                 // fresh transcript binding the new ek. The rekey keys are
                 // STORED (P2 M1 fix: the prior code derived into a local and
                 // dropped it — the traffic keys never rotated).
-                let rk_master = kdf_checked(derive(self.kem, CTX_REKEY, &ss, &ek))?;
-                let send_key = kdf_checked(self.kem.kdf(&[CTX_SEND, &rk_master]))?;
-                let recv_key = kdf_checked(self.kem.kdf(&[CTX_RECV, &rk_master]))?;
-                let transcript = kdf_checked(self.kem.kdf(&[CTX_TRANSCRIPT, &rk_master, &ek]))?;
-                self.send_key = send_key;
-                self.recv_key = recv_key;
+                let rk_master =
+                    Zeroizing::new(kdf_checked(derive(self.kem, CTX_REKEY, &ss, &ek))?);
+                let send_key =
+                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_SEND, &rk_master[..]]))?);
+                let recv_key =
+                    Zeroizing::new(kdf_checked(self.kem.kdf(&[CTX_RECV, &rk_master[..]]))?);
+                let transcript =
+                    kdf_checked(self.kem.kdf(&[CTX_TRANSCRIPT, &rk_master[..], &ek]))?;
+                self.send_key = *send_key;
+                self.recv_key = *recv_key;
                 self.transcript = transcript;
                 self.pending_ct = ct;
                 self.budget_used = 0;

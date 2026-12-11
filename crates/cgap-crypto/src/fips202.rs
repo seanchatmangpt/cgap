@@ -104,6 +104,17 @@ pub struct Sponge {
     squeezing: bool,
 }
 
+/// Wipe the Keccak state (absorbed key material lives there). Not a `Drop`
+/// (Sponge is `Clone` and destructured in places); wrap in
+/// `zeroize::Zeroizing` where the sponge absorbed secrets.
+impl zeroize::Zeroize for Sponge {
+    fn zeroize(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.state);
+        self.pos = 0;
+        self.squeezing = false;
+    }
+}
+
 impl Sponge {
     /// New sponge with the given rate in bytes.
     pub fn new(rate: usize) -> Self {

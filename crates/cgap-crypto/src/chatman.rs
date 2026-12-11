@@ -282,7 +282,9 @@ pub fn keyed_digest_parts(
             max: KEYED_MAX_INPUT_LEN,
         });
     }
-    let mut data = [0u8; KEYED_MAX_INPUT_LEN];
+    // The concatenation buffer may carry key-bound secret input: wiped on
+    // every return path.
+    let mut data = zeroize::Zeroizing::new([0u8; KEYED_MAX_INPUT_LEN]);
     let mut off = 0;
     for part in parts {
         data[off..off + part.len()].copy_from_slice(part);

@@ -23,10 +23,11 @@
 //! constant-time equality (all 16 bytes OR-folded, then the diff folded
 //! to one bit) — no early exit, no data-dependent branching.
 //!
-//! Zero dependencies, no handwritten assembly, no unguarded memory access
+//! No dependencies beyond `zeroize`, no handwritten assembly, no unguarded memory access
 //! (crate-level forbidden).
 
 use crate::poly1305::{self, Poly1305};
+use zeroize::Zeroizing;
 
 /// ChaCha20 key width: 32 bytes.
 pub const KEY_LEN: usize = 32;
@@ -153,9 +154,16 @@ fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
 }
 
 /// ChaCha20 block function (RFC 8439 §2.3): 20 rounds + original-state add.
-fn chacha20_block(key: &[u8; KEY_LEN], counter: u32, nonce: [u32; 3]) -> [u8; BLOCK_LEN] {
+///
+/// The returned keystream block and the working state (key words) are
+/// `Zeroizing`: wiped when the caller drops them.
+fn chacha20_block(
+    key: &[u8; KEY_LEN],
+    counter: u32,
+    nonce: [u32; 3],
+) -> Zeroizing<[u8; BLOCK_LEN]> {
     let k = |i: usize| u32::from_le_bytes(key[i * 4..i * 4 + 4].try_into().expect("4 bytes"));
-    let mut s: [u32; 16] = [
+    let mut s: Zeroizing<[u32; 16]> = Zeroizing::new([
         SIGMA[0],
         SIGMA[1],
         SIGMA[2],
@@ -172,8 +180,8 @@ fn chacha20_block(key: &[u8; KEY_LEN], counter: u32, nonce: [u32; 3]) -> [u8; BL
         nonce[0],
         nonce[1],
         nonce[2],
-    ];
-    let original = s;
+    ]);
+    let original: Zeroizing<[u32; 16]> = Zeroizing::new(*s);
 
     for _ in 0..10 {
         // Column rounds.
@@ -188,7 +196,7 @@ fn chacha20_block(key: &[u8; KEY_LEN], counter: u32, nonce: [u32; 3]) -> [u8; BL
         quarter_round(&mut s, 3, 4, 9, 14);
     }
 
-    let mut out = [0u8; BLOCK_LEN];
+    let mut out = Zeroizing::new([0u8; BLOCK_LEN]);
     for i in 0..16 {
         let w = s[i].wrapping_add(original[i]);
         out[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
@@ -197,11 +205,12 @@ fn chacha20_block(key: &[u8; KEY_LEN], counter: u32, nonce: [u32; 3]) -> [u8; BL
 }
 
 /// One-time Poly1305 key from ChaCha20 block counter 0 (RFC 8439 §2.6:
-/// first 32 keystream bytes of block 0).
+/// first 32 keystream bytes of block 0). `Zeroizing`: the one-time key is
+/// wiped when the caller drops it.
 #[inline]
-fn poly1305_key(key: &[u8; KEY_LEN], nonce: &Nonce96) -> [u8; poly1305::KEY_LEN] {
+fn poly1305_key(key: &[u8; KEY_LEN], nonce: &Nonce96) -> Zeroizing<[u8; poly1305::KEY_LEN]> {
     let block = chacha20_block(key, 0, nonce.nonce_words());
-    let mut k = [0u8; poly1305::KEY_LEN];
+    let mut k = Zeroizing::new([0u8; poly1305::KEY_LEN]);
     k.copy_from_slice(&block[..poly1305::KEY_LEN]);
     k
 }

@@ -8,7 +8,7 @@ edition.workspace = true
 publish = true
 categories = ['no-std', 'cryptography']
 keywords = ['blake3', 'keyed', 'seal', 'merkle', 'no_std']
-description = "Sovereign, zero-dependency #![no_std] keyed BLAKE3 cryptography kernel (keyed digest engine, sealed transcripts, Merkle helpers) on the cgap-blake3 substrate."
+description = "Sovereign #![no_std] keyed BLAKE3 cryptography kernel (keyed digest engine, sealed transcripts, Merkle helpers) on the cgap-blake3 substrate; sole external runtime dependency is zeroize."
 license-file = "../../LICENSE.md"
 # P28-SIL v2.1.0 sovereign license instrument:
 #   urn:avec:license:p28-sil:v2.1.0-sovereign
@@ -22,6 +22,12 @@ license-file = "../../LICENSE.md"
 # + chunk/parent/root flags. cgap-blake3 itself exposes NO keyed API (its
 # external-vector test says so loudly); the keyed mode lives here.
 cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
+# Secret-wipe primitive (volatile writes): runtime dependency since L02-cgap.
+# Replaces the hand-rolled mldsa.rs wipe module; secret-bearing temporaries in
+# kem/fips203/aead/chacha/poly1305/chatman/mldsa are `Zeroizing`. no_std, no
+# default features (no alloc/derive). The lease.rs AE8 court still scans for
+# the zeroize rlib; it is now present as a normal (not dev-only) dependency.
+zeroize = { version = "1", default-features = false }
 
 [features]
 # decaps-only: soft gate (keygen/encaps dead_code-allowed) for the
@@ -35,20 +41,18 @@ name = "primitives"
 harness = false
 
 [dev-dependencies]
-# lease.rs AE8 court scans for a zeroize rlib; dev-only (not runtime).
-zeroize = { version = "1", default-features = false }
 # BM-9: exact-at-authoring-time pin (same law as crates/bench: `cargo search
 # divan` 2026-11-01 -> 0.1.21; exact only, a caret pin drifts silently).
 divan = "=0.1.21"
 # ZP-18: timing fences for benches/tests (dev-only edge; the lib surface
-# stays zero-dep no_std).
+# stays no_std; its only external runtime dependency is zeroize).
 cgap-aoq = { path = "../cgap-aoq" }
 # Courts compute Merkle leaves/parents and cross-check digests against the
 # real unkeyed kernel (Chicago: real collaborators, no mocks).
 cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
 # AB-4 (PG-A3): RFC 8439 cross-check court — the REAL RustCrypto
 # chacha20poly1305 validates the local donna kernel byte-for-byte, both
-# directions. DEV-ONLY: the lib dependency surface stays zero-dep.
+# directions. DEV-ONLY: the lib dependency surface is cgap-blake3 + zeroize.
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 
 [package.metadata.docs.rs]
