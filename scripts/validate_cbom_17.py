@@ -19,8 +19,15 @@ What this checks (a SUBSET, not the schema)
   (UNVERIFIED), so a 1.7-only value would be a false refusal, never a false pass.
 
 Usage: validate_cbom_17.py [path]   exit 0 valid subset, 1 invalid, 2 unreadable
-       validate_cbom_17.py --self-test   exit 0 only when the valid control passes and every
-                                          planted fault is refused
+       validate_cbom_17.py --self-test   exit 0 only when ALL of these hold:
+                                          1. the valid control passes;
+                                          2. every planted fault is refused, and the duplicate
+                                             bom-ref plant is refused by the duplicate check
+                                             ALONE (no other error rides along);
+                                          3. when the real CBOM exists at DEFAULT: it is refused
+                                             as 1.6, and the same document with only
+                                             specVersion/$schema bumped to 1.7 passes the
+                                             structural subset (a skipped probe is loud).
 """
 
 from __future__ import annotations
@@ -67,7 +74,6 @@ def _check_inner(doc: object) -> list[str]:
         r = meta["component"].get("bom-ref")
         if isinstance(r, str):
             refs.append(r)
-    asset_refs: set[str] = set()
     for i, c in enumerate(comps):
         who = f"components[{i}]"
         if not isinstance(c, dict):
@@ -81,7 +87,6 @@ def _check_inner(doc: object) -> list[str]:
             errs.append(f"{who}: name missing")
         if c.get("type") != "cryptographic-asset":
             continue
-        asset_refs.add(ref) if isinstance(ref, str) else None
         cp = c.get("cryptoProperties")
         if not isinstance(cp, dict):
             errs.append(f"{who}: cryptographic-asset lacks cryptoProperties")
@@ -153,11 +158,24 @@ def _mut(fn):
     return d
 
 
+def _plant_duplicate_ref(d: dict) -> None:
+    """Append a well-formed algorithm asset reusing bom-ref "a": every dependency and cipherSuite
+    ref still resolves, so only the duplicate-bom-ref check can refuse this document."""
+    d["components"].append({
+        "type": "cryptographic-asset", "bom-ref": "a", "name": "dup",
+        "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {
+            "primitive": "hash", "cryptoFunctions": ["digest"]}}})
+
+
 def self_test() -> int:
     fails = 0
     errs = check(_control())
     if errs:
         print(f"SELF-TEST FAIL: valid control refused: {errs}")
+        fails += 1
+    dup_errs = check(_mut(_plant_duplicate_ref))
+    if dup_errs != ["duplicate bom-ref"]:
+        print(f"SELF-TEST FAIL: duplicate plant not isolated to the duplicate check: {dup_errs}")
         fails += 1
     faults = {
         "specVersion 1.6": lambda d: d.update(specVersion="1.6"),
@@ -170,7 +188,7 @@ def self_test() -> int:
         "bad protocol type": lambda d: d["components"][1]["cryptoProperties"]["protocolProperties"].update(type="nope"),
         "dangling cipher ref": lambda d: d["components"][1]["cryptoProperties"]["protocolProperties"]["cipherSuites"][0]["algorithms"].append("ghost"),
         "dangling dependency": lambda d: d["dependencies"].append({"ref": "ghost"}),
-        "duplicate bom-ref": lambda d: d["components"][1].update({"bom-ref": "a"}),
+        "duplicate bom-ref": _plant_duplicate_ref,
         "bad serialNumber": lambda d: d.update(serialNumber="not-a-uuid"),
         "non-dict dependency": lambda d: d.update(dependencies=[7]),
         "non-dict component": lambda d: d["components"].append(5),

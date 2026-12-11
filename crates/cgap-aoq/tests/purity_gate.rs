@@ -675,13 +675,83 @@ fn registration_exemption_attribute_flips_both_ways() {
     assert!(gate_side_scan(&text, "rfc0089_certificate.rs", REGISTERED[12].exempt).is_empty());
 }
 
+/// Parse the `[features]` table of a Cargo.toml text into (name, items)
+/// rows. Handles multi-line arrays and `#` comments; items are the quoted
+/// strings of the array.
+fn parse_features(manifest: &str) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut in_features = false;
+    let mut cur: Option<(String, String)> = None;
+    for raw in manifest.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if let Some((_, buf)) = cur.as_mut() {
+            buf.push(' ');
+            buf.push_str(line);
+        } else {
+            if line.starts_with('[') {
+                in_features = line == "[features]";
+                continue;
+            }
+            if !in_features || line.is_empty() {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                cur = Some((k.trim().to_string(), v.to_string()));
+            }
+        }
+        let done = cur.as_ref().is_some_and(|(_, buf)| {
+            let opens = buf.matches('[').count();
+            opens > 0 && opens == buf.matches(']').count()
+        });
+        if done {
+            if let Some((k, buf)) = cur.take() {
+                let items = buf
+                    .split('"')
+                    .skip(1)
+                    .step_by(2)
+                    .map(str::to_string)
+                    .collect();
+                out.push((k, items));
+            }
+        }
+    }
+    out
+}
+
+/// Features reachable from `[features].default` (transitively), plus the
+/// list of every defined feature name.
+fn default_closure(manifest: &str) -> (Vec<String>, Vec<String>) {
+    let table = parse_features(manifest);
+    let defined: Vec<String> = table.iter().map(|(k, _)| k.clone()).collect();
+    let mut reach: Vec<String> = Vec::new();
+    let mut work: Vec<String> = table
+        .iter()
+        .filter(|(k, _)| k == "default")
+        .flat_map(|(_, v)| v.clone())
+        .collect();
+    while let Some(f) = work.pop() {
+        if reach.contains(&f) {
+            continue;
+        }
+        if let Some((_, items)) = table.iter().find(|(k, _)| *k == f) {
+            work.extend(items.iter().cloned());
+        }
+        reach.push(f);
+    }
+    (reach, defined)
+}
+
 /// B95: an exemption row is only lawful if the module it exempts is
 /// compiled out of the default build. For every Registered row with a
-/// non-empty exempt list, the `pub mod <stem>;` line in lib.rs must be
-/// preceded (through contiguous comment / attribute lines) by a
-/// `#[cfg(feature = "...")]` attribute. Returns one refusal per violation.
-fn cfg_gate_violations(lib: &str, entries: &[Registered]) -> Vec<String> {
+/// non-empty exempt list, the line DIRECTLY above `pub mod <stem>;` in
+/// lib.rs must be an attribute-only `#[cfg(feature = "<name>")]` line (no
+/// other item on it, no comment between), and `<name>` must be a defined
+/// feature that is not reachable from `[features].default` in the
+/// `manifest` text (read from Cargo.toml at run time by the caller).
+/// Returns one refusal per violation.
+fn cfg_gate_violations(lib: &str, entries: &[Registered], manifest: &str) -> Vec<String> {
     let lines: Vec<&str> = lib.lines().collect();
+    let (default_reach, defined) = default_closure(manifest);
     let mut bad = Vec::new();
     for entry in entries {
         if entry.exempt.is_empty() {
@@ -696,23 +766,28 @@ fn cfg_gate_violations(lib: &str, entries: &[Registered]) -> Vec<String> {
             ));
             continue;
         };
-        let mut gated = false;
-        let mut j = idx;
-        while j > 0 {
-            j -= 1;
-            let l = lines[j].trim();
-            if l.starts_with("#[cfg(feature = \"") {
-                gated = true;
-                break;
-            }
-            if l.starts_with("//") || l.starts_with("#[") {
-                continue;
-            }
-            break;
-        }
-        if !gated {
+        let feature = idx
+            .checked_sub(1)
+            .map(|p| lines[p].trim())
+            .and_then(|l| l.strip_prefix("#[cfg(feature = \""))
+            .and_then(|l| l.strip_suffix("\")]"))
+            .filter(|f| !f.is_empty() && !f.contains('"'));
+        let Some(feature) = feature else {
             bad.push(format!(
-                "{}: CFG-GATE: exempt row but `{decl}` is not preceded by #[cfg(feature = ...)]",
+                "{}: CFG-GATE: exempt row but `{decl}` is not directly preceded by an \
+                 attribute-only #[cfg(feature = \"...\")] line",
+                entry.name
+            ));
+            continue;
+        };
+        if !defined.iter().any(|d| d == feature) {
+            bad.push(format!(
+                "{}: CFG-GATE: feature {feature:?} is not defined in Cargo.toml [features]",
+                entry.name
+            ));
+        } else if default_reach.iter().any(|d| d == feature) {
+            bad.push(format!(
+                "{}: CFG-GATE: feature {feature:?} is default-enabled in Cargo.toml [features].default",
                 entry.name
             ));
         }
@@ -728,12 +803,18 @@ fn exempt_rows_are_cfg_feature_gated_in_lib_rs() {
     assert_eq!(REGISTERED.len(), 23, "REGISTERED length drifted");
     let exempt_rows = REGISTERED.iter().filter(|r| !r.exempt.is_empty()).count();
     assert!(exempt_rows >= 1, "no exempt rows: court would be vacuous");
-    let bad = cfg_gate_violations(&lib, &REGISTERED);
+    let bad = cfg_gate_violations(&lib, &REGISTERED, &real_manifest());
     assert!(
         bad.is_empty(),
         "EXEMPT ROW NOT FEATURE-GATED:\n{}",
         bad.join("\n")
     );
+}
+
+/// The crate's own Cargo.toml, read at run time (never a baked copy).
+fn real_manifest() -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+        .expect("read crates/cgap-aoq/Cargo.toml")
 }
 
 #[test]
@@ -750,7 +831,8 @@ fn cfg_gate_court_poison_must_flip() {
         .filter(|l| !l.trim().starts_with("#[cfg(feature = \""))
         .collect::<Vec<_>>()
         .join("\n");
-    let bad = cfg_gate_violations(&stripped, &REGISTERED);
+    let manifest = real_manifest();
+    let bad = cfg_gate_violations(&stripped, &REGISTERED, &manifest);
     assert_eq!(
         bad.len(),
         exempt_rows,
@@ -766,7 +848,7 @@ fn cfg_gate_court_poison_must_flip() {
     assert!(lines[at - 1].trim().starts_with("#[cfg(feature = \""));
     let mut poisoned = lines.clone();
     poisoned.remove(at - 1);
-    let bad = cfg_gate_violations(&poisoned.join("\n"), &REGISTERED);
+    let bad = cfg_gate_violations(&poisoned.join("\n"), &REGISTERED, &manifest);
     assert_eq!(bad.len(), 1, "exactly pqc_seal must be refused: {bad:?}");
     assert!(bad[0].starts_with("pqc_seal.rs"), "wrong row named: {bad:?}");
 
@@ -779,7 +861,43 @@ fn cfg_gate_court_poison_must_flip() {
             "pqc feature is alloc-using by design; default build remains zero-alloc",
         )],
     }];
-    assert_eq!(cfg_gate_violations(wrong, &pqc_only).len(), 1);
+    assert_eq!(cfg_gate_violations(wrong, &pqc_only, &manifest).len(), 1);
     // And a missing declaration is refused, not skipped.
-    assert_eq!(cfg_gate_violations("", &pqc_only).len(), 1);
+    assert_eq!(cfg_gate_violations("", &pqc_only, &manifest).len(), 1);
+
+    // Red Witness (one-line different item): the cfg sits on the SAME line as
+    // another item, so it does not own the next line's `pub mod`.
+    let one_line = "#[cfg(feature = \"pqc\")] pub mod other;\npub mod pqc_seal;\n";
+    let bad = cfg_gate_violations(one_line, &pqc_only, &manifest);
+    assert_eq!(bad.len(), 1, "one-line cfg owner must be refused: {bad:?}");
+    assert!(bad[0].contains("attribute-only"), "wrong reason: {bad:?}");
+    // Red Witness (not directly above): a comment between attribute and mod.
+    let gap = "#[cfg(feature = \"pqc\")]\n// note\npub mod pqc_seal;\n";
+    let bad = cfg_gate_violations(gap, &pqc_only, &manifest);
+    assert_eq!(bad.len(), 1, "non-adjacent cfg must be refused: {bad:?}");
+    assert!(bad[0].contains("attribute-only"), "wrong reason: {bad:?}");
+    // Control: the well-formed pair passes against the real manifest.
+    let good = "#[cfg(feature = \"pqc\")]\npub mod pqc_seal;\n";
+    assert!(cfg_gate_violations(good, &pqc_only, &manifest).is_empty());
+
+    // Red Witness (default-enabled): the real manifest with pqc added to
+    // [features].default must refuse the otherwise well-formed gate, for the
+    // default reason (not the attribute reason).
+    let planted_manifest = manifest.replacen("[features]\n", "[features]\ndefault = [\"pqc\"]\n", 1);
+    assert_ne!(planted_manifest, manifest, "plant must change the manifest");
+    let bad = cfg_gate_violations(good, &pqc_only, &planted_manifest);
+    assert_eq!(bad.len(), 1, "default-enabled pqc must be refused: {bad:?}");
+    assert!(bad[0].contains("default-enabled"), "wrong reason: {bad:?}");
+    // Transitive + multi-line default: default -> a -> pqc.
+    let transitive = "[features]\ndefault = [\n  \"a\", # c\n]\na = [\"pqc\"]\npqc = []\n";
+    let bad = cfg_gate_violations(good, &pqc_only, transitive);
+    assert_eq!(bad.len(), 1, "transitive default must be refused: {bad:?}");
+    assert!(bad[0].contains("default-enabled"), "wrong reason: {bad:?}");
+    // Control: same table without the default edge passes.
+    let clean_manifest = "[features]\ndefault = []\na = [\"pqc\"]\npqc = []\n";
+    assert!(cfg_gate_violations(good, &pqc_only, clean_manifest).is_empty());
+    // Undefined feature is refused.
+    let bad = cfg_gate_violations(good, &pqc_only, "[features]\ncert = []\n");
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    assert!(bad[0].contains("not defined"), "wrong reason: {bad:?}");
 }

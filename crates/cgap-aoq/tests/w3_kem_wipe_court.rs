@@ -119,21 +119,58 @@ fn undropped_zeroizing_control_keeps_secret_while_dropped_twin_is_wiped() {
 
 /// Static gate: no `pub fn` in the facade returns a bare `[u8; 32]` secret.
 /// `Ok(())` iff the source has no bare-secret return.
+///
+/// Two structural checks, neither a literal-substring match on a signature:
+/// 1. the `SharedSecret` alias line itself must be exactly
+///    `pub type SharedSecret = Zeroizing<[u8; 32]>;` (whitespace-insensitive);
+/// 2. every `pub fn` signature is parsed across lines (text from `pub fn` to
+///    the first `{`, whitespace removed) and its return type (after `->`)
+///    must not contain a bare `[u8; 32]` / `[u8; kernel::SS_LEN]`; the two
+///    secret-returning facade fns must return `SharedSecret`.
 fn bare_return_verdict(src: &str) -> Result<(), String> {
-    for (n, line) in src.lines().enumerate() {
-        let l = line.trim();
-        if l.starts_with("//") {
-            continue;
-        }
-        let bare = l.contains("Result<[u8; 32], AoqError>")
-            || l.contains("[u8; kernel::CT_LEN], [u8; 32])")
-            || l.contains("[u8; 32]), AoqError>");
-        if bare {
-            return Err(format!("line {}: bare [u8; 32] secret return: {l}", n + 1));
-        }
+    let code: String = src
+        .lines()
+        .filter(|l| !l.trim().starts_with("//"))
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let aliases: Vec<String> = code
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("pub type SharedSecret"))
+        .map(|l| l.chars().filter(|c| !c.is_whitespace()).collect())
+        .collect();
+    if aliases.len() != 1 {
+        return Err(format!("SharedSecret alias: want exactly one line, found {}", aliases.len()));
     }
-    if !src.contains("Zeroizing") {
-        return Err("kem.rs does not mention Zeroizing".into());
+    if aliases[0] != "pubtypeSharedSecret=Zeroizing<[u8;32]>;" {
+        return Err(format!("SharedSecret alias is not Zeroizing<[u8; 32]>: {}", aliases[0]));
+    }
+
+    let mut seen_secret_fns = 0usize;
+    let mut rest = code.as_str();
+    while let Some(at) = rest.find("pub fn ") {
+        let tail = &rest[at + "pub fn ".len()..];
+        let Some(end) = tail.find('{') else {
+            return Err("pub fn signature without a body brace".into());
+        };
+        let sig: String = tail[..end].chars().filter(|c| !c.is_whitespace()).collect();
+        let name = sig.split('(').next().unwrap_or("").to_string();
+        let ret = sig.split_once("->").map_or("", |(_, r)| r);
+        if ret.contains("[u8;32]") || ret.contains("[u8;kernel::SS_LEN]") {
+            return Err(format!("pub fn {name}: bare [u8; 32] secret in return type: {ret}"));
+        }
+        if name == "encapsulate_with_entropy" || name == "decapsulate" {
+            seen_secret_fns += 1;
+            if !ret.contains("SharedSecret") {
+                return Err(format!("pub fn {name}: return type does not carry SharedSecret: {ret}"));
+            }
+        }
+        rest = &tail[end..];
+    }
+    if seen_secret_fns != 2 {
+        return Err(format!("expected 2 secret-returning facade fns, parsed {seen_secret_fns}"));
     }
     Ok(())
 }
@@ -146,15 +183,34 @@ fn static_gate_accepts_real_source_and_refuses_planted_fault() {
     // Red Witness: plant the pre-B54 signature; the gate must fire.
     let planted = src.replace("Result<SharedSecret, AoqError>", "Result<[u8; 32], AoqError>");
     assert_ne!(planted, src, "plant must change the source");
-    assert!(
-        bare_return_verdict(&planted).is_err(),
-        "RED WITNESS: planted bare return must be refused"
-    );
+    let err = bare_return_verdict(&planted).expect_err("RED WITNESS: planted bare return must be refused");
+    assert!(err.contains("pub fn decapsulate"), "refused for the wrong reason: {err}");
 
     let planted_enc = src.replace(
         "[u8; kernel::CT_LEN], SharedSecret)",
         "[u8; kernel::CT_LEN], [u8; 32])",
     );
     assert_ne!(planted_enc, src);
-    assert!(bare_return_verdict(&planted_enc).is_err());
+    let err = bare_return_verdict(&planted_enc).expect_err("planted bare tuple element must be refused");
+    assert!(err.contains("pub fn encapsulate_with_entropy"), "wrong reason: {err}");
+
+    // Red Witness (multi-line): the bare element split across lines, which no
+    // single-line substring match sees.
+    let planted_multi = src.replace(
+        "Result<([u8; kernel::CT_LEN], SharedSecret), AoqError>",
+        "Result<(\n        [u8; kernel::CT_LEN],\n        [u8; 32],\n    ), AoqError>",
+    );
+    assert_ne!(planted_multi, src);
+    let err = bare_return_verdict(&planted_multi).expect_err("multi-line bare return must be refused");
+    assert!(err.contains("pub fn encapsulate_with_entropy"), "wrong reason: {err}");
+
+    // Red Witness (alias): every signature still says SharedSecret, so only
+    // the alias-line check can refuse this plant.
+    let planted_alias = src.replace(
+        "pub type SharedSecret = Zeroizing<[u8; 32]>;",
+        "pub type SharedSecret = [u8; 32];",
+    );
+    assert_ne!(planted_alias, src);
+    let err = bare_return_verdict(&planted_alias).expect_err("bare alias must be refused");
+    assert!(err.contains("SharedSecret alias"), "alias plant refused by another layer: {err}");
 }
