@@ -176,7 +176,7 @@ fn app_frame(
     seq: u32,
     payload: &[u8],
 ) -> Vec<u8> {
-    sealed_app_frame(&s.recv_key(), epoch, ordinal, seq, payload)
+    sealed_app_frame(s.recv_key_ref(), epoch, ordinal, seq, payload)
 }
 
 fn rekey_frame(epoch: u16, ordinal: u32, ek: &[u8; EK_BYTES]) -> Vec<u8> {
@@ -519,7 +519,7 @@ fn s6_two_round_kdf() {
 fn s7_epoch_ordinal_wire_law() {
     let mut s = established(0, 0, 1); // ordinal now 2
                                       // RETIRED epoch (u16::MAX): refused even with the right ordinal.
-    let w = sealed_app_frame(&s.recv_key(), 65535, 2, 0, b"");
+    let w = sealed_app_frame(s.recv_key_ref(), 65535, 2, 0, b"");
     let f = parse_frame(&w).unwrap();
     assert!(matches!(
         s.step(&f),
@@ -529,7 +529,7 @@ fn s7_epoch_ordinal_wire_law() {
         })
     ));
     // Wrong epoch (1) refused.
-    let w = sealed_app_frame(&s.recv_key(), 1, 2, 0, b"");
+    let w = sealed_app_frame(s.recv_key_ref(), 1, 2, 0, b"");
     let f = parse_frame(&w).unwrap();
     assert!(matches!(
         s.step(&f),
@@ -631,8 +631,8 @@ fn s8_tenk_soak_ordinal_wrap() {
 fn s9_direction_keys_derived_stored_and_send_ne_recv() {
     let mut s = Session::new(&KEM, 0, 7, 0);
     // Pre-handshake: keys are the zero value, loudly not Established.
-    assert_eq!(s.send_key(), [0u8; 32]);
-    assert_eq!(s.recv_key(), [0u8; 32]);
+    assert_eq!(*s.send_key_ref(), [0u8; 32]);
+    assert_eq!(*s.recv_key_ref(), [0u8; 32]);
 
     let ek1 = ek_of(1);
     step(&mut s, &ek_frame(0, 7, 0, &ek1)).unwrap();
@@ -641,8 +641,16 @@ fn s9_direction_keys_derived_stored_and_send_ne_recv() {
     let master = derive(&KEM, CTX_HANDSHAKE, &ss, &ek1);
     let exp_send = KEM.kdf(&[CTX_SEND, &master]);
     let exp_recv = KEM.kdf(&[CTX_RECV, &master]);
-    assert_eq!(s.send_key(), exp_send, "send_key = kdf(CTX_SEND, master)");
-    assert_eq!(s.recv_key(), exp_recv, "recv_key = kdf(CTX_RECV, master)");
+    assert_eq!(
+        *s.send_key_ref(),
+        exp_send,
+        "send_key = kdf(CTX_SEND, master)"
+    );
+    assert_eq!(
+        *s.recv_key_ref(),
+        exp_recv,
+        "recv_key = kdf(CTX_RECV, master)"
+    );
     assert_ne!(exp_send, exp_recv, "directions must separate");
     let _ = exp_ct;
 
@@ -651,15 +659,23 @@ fn s9_direction_keys_derived_stored_and_send_ne_recv() {
     // handshake inputs, not of session identity).
     let mut s2 = Session::new(&KEM, 0, 7, 0);
     step(&mut s2, &ek_frame(0, 7, 0, &ek1)).unwrap();
-    assert_eq!(s2.send_key(), s.send_key(), "same ss => same keys");
-    assert_eq!(s2.recv_key(), s.recv_key(), "same ss => same keys");
+    assert_eq!(
+        *s2.send_key_ref(),
+        *s.send_key_ref(),
+        "same ss => same keys"
+    );
+    assert_eq!(
+        *s2.recv_key_ref(),
+        *s.recv_key_ref(),
+        "same ss => same keys"
+    );
 
     // ek sensitivity: a different ek derives a different key set.
     let mut s3 = Session::new(&KEM, 0, 7, 0);
     step(&mut s3, &ek_frame(0, 7, 0, &ek_of(2))).unwrap();
     assert_ne!(
-        s3.send_key(),
-        s.send_key(),
+        *s3.send_key_ref(),
+        *s.send_key_ref(),
         "different ek => different keys"
     );
 }
@@ -674,8 +690,8 @@ fn s10_rekey_rotates_stored_keys_not_dropped() {
     let ek1 = ek_of(1);
     step(&mut s, &ek_frame(0, 7, 0, &ek1)).unwrap();
     step(&mut s, &fin_frame(0, 7, 1, &KEM, &ek1)).unwrap();
-    let old_send = s.send_key();
-    let old_recv = s.recv_key();
+    let old_send = *s.send_key_ref();
+    let old_recv = *s.recv_key_ref();
     assert_ne!(old_send, [0u8; 32]);
 
     let ek2 = ek_of(5);
@@ -685,21 +701,21 @@ fn s10_rekey_rotates_stored_keys_not_dropped() {
     let master2 = derive(&KEM, CTX_REKEY, &ss2, &ek2);
     let want_send = KEM.kdf(&[CTX_SEND, &master2]);
     let want_recv = KEM.kdf(&[CTX_RECV, &master2]);
-    assert_eq!(s.send_key(), want_send, "rekey send_key stored");
-    assert_eq!(s.recv_key(), want_recv, "rekey recv_key stored");
+    assert_eq!(*s.send_key_ref(), want_send, "rekey send_key stored");
+    assert_eq!(*s.recv_key_ref(), want_recv, "rekey recv_key stored");
     assert_ne!(
-        s.send_key(),
+        *s.send_key_ref(),
         old_send,
         "rekey must rotate away the old keys"
     );
     assert_ne!(
-        s.recv_key(),
+        *s.recv_key_ref(),
         old_recv,
         "rekey must rotate away the old keys"
     );
     assert_ne!(
-        s.send_key(),
-        s.recv_key(),
+        *s.send_key_ref(),
+        *s.recv_key_ref(),
         "directions separate after rekey"
     );
 }

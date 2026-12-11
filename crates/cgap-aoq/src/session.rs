@@ -416,7 +416,9 @@ pub fn confirm_tag<K: KemSeam>(
 }
 
 /// The session state machine over an injected KEM seam.
-#[derive(Debug)]
+///
+/// `Debug` is a manual impl that redacts both traffic keys: a derived impl would print
+/// `send_key` and `recv_key` to any log that formats a session.
 pub struct Session<'k, K: KemSeam> {
     kem: &'k K,
     state: SessionState,
@@ -435,6 +437,20 @@ pub struct Session<'k, K: KemSeam> {
     rng: &'k dyn RandomnessSeam,
     /// Optional peer identity pin table; `None` = no pin check.
     pins: Option<&'k mut PinTable>,
+}
+
+impl<K: KemSeam> core::fmt::Debug for Session<'_, K> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Session")
+            .field("state", &self.state)
+            .field("epoch", &self.epoch)
+            .field("key_id", &self.key_id)
+            .field("ordinal", &self.ordinal)
+            .field("budget_used", &self.budget_used)
+            .field("send_key", &"<redacted>")
+            .field("recv_key", &"<redacted>")
+            .finish_non_exhaustive()
+    }
 }
 
 impl<K: KemSeam> Drop for Session<'_, K> {
@@ -556,6 +572,10 @@ impl<'k, K: KemSeam> Session<'k, K> {
     /// `Drop`. Retained only so existing callers keep compiling; migrate
     /// to [`Session::send_key_ref`] or [`Session::send_key_wiped`].
     #[must_use]
+    #[deprecated(
+        since = "26.12.5",
+        note = "B56: returns an unwiped Copy array; use send_key_ref() or send_key_wiped()"
+    )]
     pub const fn send_key(&self) -> [u8; 32] {
         self.send_key
     }
@@ -565,6 +585,10 @@ impl<'k, K: KemSeam> Session<'k, K> {
     /// LEGACY (B56): see [`Session::send_key`]; migrate to
     /// [`Session::recv_key_ref`] or [`Session::recv_key_wiped`].
     #[must_use]
+    #[deprecated(
+        since = "26.12.5",
+        note = "B56: returns an unwiped Copy array; use recv_key_ref() or recv_key_wiped()"
+    )]
     pub const fn recv_key(&self) -> [u8; 32] {
         self.recv_key
     }

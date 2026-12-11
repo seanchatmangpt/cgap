@@ -217,7 +217,7 @@ fn emit_frame(s: &Session<'static, TestKem>, seq: u32, body: &[u8]) -> (Vec<u8>,
         &mut tag,
         body,
         &prefix,
-        &s.recv_key(),
+        s.recv_key_ref(),
         &nonce,
     );
     body_bytes[4 + body.len()..].copy_from_slice(&tag);
@@ -252,7 +252,7 @@ fn handshake(c: usize) -> Session<'static, TestKem> {
     .unwrap();
     fin[64] = FrameKind::HandshakeFinish.id();
     fin[65..65 + CT_BYTES].copy_from_slice(&ct);
-    let tag = confirm_tag(&KEM, &s.recv_key(), &s.transcript(), &ct);
+    let tag = confirm_tag(&KEM, s.recv_key_ref(),&s.transcript(), &ct);
     fin[65 + CT_BYTES..65 + FINISH_BODY_BYTES].copy_from_slice(&tag);
     s.step(&parse_frame(&fin).unwrap()).unwrap();
     assert_eq!(s.state(), SessionState::Established);

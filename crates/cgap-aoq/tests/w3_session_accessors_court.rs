@@ -151,6 +151,9 @@ fn established(seed: u8) -> Session<'static, TestKem> {
     s
 }
 
+// The legacy accessor is deprecated (B56) but this court must still prove it
+// is the raw-Copy witness the non-Copy assertions are measured against.
+#[allow(deprecated)]
 #[test]
 fn wiped_accessors_are_not_copy_and_legacy_probe_is_live() {
     let s = established(1);
@@ -171,6 +174,8 @@ fn wiped_accessors_are_not_copy_and_legacy_probe_is_live() {
     );
 }
 
+// Legacy parity leg deliberately calls the deprecated accessors.
+#[allow(deprecated)]
 #[test]
 fn wiped_and_borrowed_accessors_carry_the_same_key_bytes() {
     let s = established(2);
@@ -252,4 +257,20 @@ fn seam_wiped_defaults_match_raw_seams() {
         derive(&KEM, CTX_HANDSHAKE, &ss, &ek),
         "derive_wiped is byte-identical to derive"
     );
+}
+
+// Debug formatting must never print traffic keys (skeptic W4-S1). Red Witness: the same check
+// on a bare key array does contain the digits, proving the detector can fire.
+#[test]
+fn debug_formatting_redacts_traffic_keys() {
+    let s = established(9);
+    let send = *s.send_key_ref();
+    assert_ne!(send, [0u8; 32], "fixture must hold a nonzero key");
+    let shown = format!("{s:?}");
+    assert!(shown.contains("<redacted>"), "{shown}");
+    let needle = format!("{:?}", &send[..8]);
+    let needle = needle.trim_start_matches('[').trim_end_matches(']').to_string();
+    assert!(!shown.contains(&needle), "Debug leaked key bytes: {shown}");
+    let bare = format!("{send:?}");
+    assert!(bare.contains(&needle), "red witness: bare array must show the bytes");
 }

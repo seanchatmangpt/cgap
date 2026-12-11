@@ -312,7 +312,7 @@ fn c7_compose_emit_verified_law() {
     let (ct, _) = kem.encapsulate(&ek).unwrap();
     fin[65..65 + CT_BYTES].copy_from_slice(&ct);
     let confirm =
-        cgap_aoq::session::confirm_tag(&kem, &session.recv_key(), &session.transcript(), &ct);
+        cgap_aoq::session::confirm_tag(&kem, session.recv_key_ref(), &session.transcript(), &ct);
     fin[65 + CT_BYTES..].copy_from_slice(&confirm);
     let frame = parse_frame(&fin).unwrap();
     session.step(&frame).unwrap();

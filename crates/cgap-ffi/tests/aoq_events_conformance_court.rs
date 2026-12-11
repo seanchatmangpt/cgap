@@ -249,12 +249,12 @@ fn run_happy_walk(tap: &AoqEventTap, ek_fresh: &[u8; EK_BYTES]) {
         &finish_frame(1, &pending_ct, &ek),
         FrameKind::HandshakeFinish,
     );
-    let w2 = app_frame(&session.recv_key(), 2, 0, b"pl16");
+    let w2 = app_frame(session.recv_key_ref(), 2, 0, b"pl16");
     step_with(&mut session, &w2, FrameKind::AppData);
-    let w3 = app_frame(&session.recv_key(), 3, 1, b"pl16");
+    let w3 = app_frame(session.recv_key_ref(), 3, 1, b"pl16");
     step_with(&mut session, &w3, FrameKind::AppData);
     step_with(&mut session, &rekey_frame(4, ek_fresh), FrameKind::Rekey);
-    let w5 = app_frame(&session.recv_key(), 5, 2, b"pl16");
+    let w5 = app_frame(session.recv_key_ref(), 5, 2, b"pl16");
     step_with(&mut session, &w5, FrameKind::AppData);
     step_with(&mut session, &close_frame(6), FrameKind::Close);
 }
@@ -329,7 +329,7 @@ fn c2_refusals_emit_nothing() {
                                                            // Refusal 2: wrong ordinal.
     let wrong_ord = ek_frame(7, &ek);
     // Refusal 3: AppData in HandshakeInit (refusal cell of the table).
-    let app_early = app_frame(&session.recv_key(), 0, 0, b"x");
+    let app_early = app_frame(session.recv_key_ref(), 0, 0, b"x");
 
     let mut refused: usize = 0;
     for buf in [&bad_epoch, &wrong_ord, &app_early] {

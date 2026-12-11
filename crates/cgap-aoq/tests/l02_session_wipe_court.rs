@@ -156,8 +156,8 @@ fn session_keys_are_zeroed_in_backing_storage_on_drop() {
 
     // Control: identical session, never dropped.
     let mut control = ManuallyDrop::new(established(1));
-    let control_send = control.send_key();
-    let control_recv = control.recv_key();
+    let control_send = *control.send_key_ref();
+    let control_recv = *control.recv_key_ref();
     assert_ne!(control_send, [0u8; 32], "handshake derived a send key");
     assert_ne!(control_recv, [0u8; 32], "handshake derived a recv key");
     assert_ne!(control_send, control_recv, "direction-split keys differ");
@@ -169,7 +169,7 @@ fn session_keys_are_zeroed_in_backing_storage_on_drop() {
 
     // Subject: same construction, then the real Drop glue.
     let mut slot = ManuallyDrop::new(established(1));
-    assert_eq!(slot.send_key(), control_send, "deterministic handshake");
+    assert_eq!(*slot.send_key_ref(), control_send, "deterministic handshake");
     let base = &mut *slot as *mut Session<'static, TestKem> as *const u8;
     let s_send = find_offsets(base, size, &control_send);
     let s_recv = find_offsets(base, size, &control_recv);
@@ -197,5 +197,5 @@ fn session_keys_are_zeroed_in_backing_storage_on_drop() {
         !window_is_zero(control_base, c_send[0]) && !window_is_zero(control_base, c_recv[0]),
         "control session lost its keys without a drop: scan is not reading live storage"
     );
-    assert_eq!(control.send_key(), control_send);
+    assert_eq!(*control.send_key_ref(), control_send);
 }

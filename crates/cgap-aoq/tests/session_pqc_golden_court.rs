@@ -132,8 +132,8 @@ fn golden_handshake_to_first_appdata() {
     s.step(&frame).unwrap();
     assert_eq!(s.state(), SessionState::HandshakeWait);
     assert_eq!(&hx(&s.transcript()), TRANSCRIPT_PIN, "transcript");
-    assert_eq!(&hx(&s.send_key()), SEND_KEY_PIN, "send_key");
-    assert_eq!(&hx(&s.recv_key()), RECV_KEY_PIN, "recv_key");
+    assert_eq!(&hx(s.send_key_ref()), SEND_KEY_PIN, "send_key");
+    assert_eq!(&hx(s.recv_key_ref()), RECV_KEY_PIN, "recv_key");
 
     // Independent peer-view re-derivation agrees with the machine.
     let m = shake32(&[b"w2a/mlkem/m", &ek_srv]);
@@ -144,12 +144,12 @@ fn golden_handshake_to_first_appdata() {
     let hs_master = derive(&kem, CTX_HANDSHAKE, &ss, &ek_srv);
     assert_eq!(s.transcript(), transcript, "peer-view transcript");
     assert_eq!(
-        s.send_key(),
+        *s.send_key_ref(),
         shake32(&[CTX_SEND, &hs_master]),
         "peer-view send_key"
     );
     assert_eq!(
-        s.recv_key(),
+        *s.recv_key_ref(),
         shake32(&[CTX_RECV, &hs_master]),
         "peer-view recv_key"
     );
@@ -196,7 +196,7 @@ fn recv_direction_frame(
     let (ct, rest) = tail.split_at_mut(payload.len());
     let (tag_out, _) = rest.split_at_mut(16);
     let mut tag = [0u8; 16];
-    cgap_aoq::aead::seal_detached(ct, &mut tag, payload, covered, &s.recv_key(), &nonce);
+    cgap_aoq::aead::seal_detached(ct, &mut tag, payload, covered, s.recv_key_ref(), &nonce);
     tag_out.copy_from_slice(&tag);
     69 + payload.len() + 16
 }
@@ -251,8 +251,8 @@ fn rekey_exhaustion_and_rotation() {
     assert_eq!(s.budget_used(), 0);
     assert_eq!(s.epoch(), 1);
     assert_eq!(s.ordinal(), ord + 1);
-    assert_eq!(&hx(&s.send_key()), POST_REKEY_SEND_PIN, "rotated send_key");
-    assert_eq!(&hx(&s.recv_key()), POST_REKEY_RECV_PIN, "rotated recv_key");
+    assert_eq!(&hx(s.send_key_ref()), POST_REKEY_SEND_PIN, "rotated send_key");
+    assert_eq!(&hx(s.recv_key_ref()), POST_REKEY_RECV_PIN, "rotated recv_key");
     assert_eq!(
         &hx(&s.transcript()),
         POST_REKEY_TRANSCRIPT_PIN,
@@ -280,7 +280,7 @@ fn rekey_exhaustion_and_rotation() {
         &frame.payload[4..14],
         &tag,
         frame.prefix,
-        &s.send_key(),
+        s.send_key_ref(),
         &nonce,
     )
     .expect("post-rekey frame opens under send_key");

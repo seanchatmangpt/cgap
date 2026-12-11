@@ -252,7 +252,7 @@ fn lawful_walk() -> TapSink {
 
     // AppData x2 (ordinals 2, 3)
     for seq in 0..2u32 {
-        let wire = app_frame(seq, s.ordinal(), 1, &s.recv_key());
+        let wire = app_frame(seq, s.ordinal(), 1, s.recv_key_ref());
         s.step(&parse_frame(&wire).expect("parse"))
             .expect("lawful app step");
         tap_step(&mut sink, &s, FrameKind::AppData, &license);
@@ -265,7 +265,7 @@ fn lawful_walk() -> TapSink {
     tap_step(&mut sink, &s, FrameKind::Rekey, &license);
 
     // AppData (ordinal 5): budget back to 1
-    let wire = app_frame(9, s.ordinal(), 1, &s.recv_key());
+    let wire = app_frame(9, s.ordinal(), 1, s.recv_key_ref());
     s.step(&parse_frame(&wire).expect("parse"))
         .expect("lawful app step");
     tap_step(&mut sink, &s, FrameKind::AppData, &license);

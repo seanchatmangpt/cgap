@@ -41,7 +41,7 @@ PROTOCOL_TYPES = {"tls", "ssh", "ipsec", "ike", "sstp", "wpa", "other"}
 UUID_RE = re.compile(r"^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-def check(doc: object) -> list[str]:
+def _check_inner(doc: object) -> list[str]:
     errs: list[str] = []
     if not isinstance(doc, dict):
         return ["document is not an object"]
@@ -119,6 +119,14 @@ def check(doc: object) -> list[str]:
     return errs
 
 
+def check(doc: object) -> list[str]:
+    """Typed refusal on malformed structure: a traceback would exit 1, the same code as 'invalid'."""
+    try:
+        return _check_inner(doc)
+    except (AttributeError, TypeError, KeyError, IndexError, ValueError) as exc:
+        return [f"CBOM17-REFUSED: malformed structure ({type(exc).__name__}: {exc})"]
+
+
 def _control() -> dict:
     return {
         "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
@@ -164,6 +172,9 @@ def self_test() -> int:
         "dangling dependency": lambda d: d["dependencies"].append({"ref": "ghost"}),
         "duplicate bom-ref": lambda d: d["components"][1].update({"bom-ref": "a"}),
         "bad serialNumber": lambda d: d.update(serialNumber="not-a-uuid"),
+        "non-dict dependency": lambda d: d.update(dependencies=[7]),
+        "non-dict component": lambda d: d["components"].append(5),
+        "non-dict cipherSuite": lambda d: d["components"][1]["cryptoProperties"]["protocolProperties"].update(cipherSuites=[3]),
     }
     for name, fn in faults.items():
         if not check(_mut(fn)):

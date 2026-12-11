@@ -65,9 +65,9 @@ fn real_handshake_through_bridge_has_nonzero_keys() {
     s.step(&frame)
         .expect("lawful handshake must not hit KDF refusal");
     assert_eq!(s.state(), SessionState::HandshakeWait);
-    assert_ne!(s.send_key(), [0u8; 32]);
-    assert_ne!(s.recv_key(), [0u8; 32]);
-    assert_ne!(s.send_key(), s.recv_key(), "direction split");
+    assert_ne!(*s.send_key_ref(), [0u8; 32]);
+    assert_ne!(*s.recv_key_ref(), [0u8; 32]);
+    assert_ne!(s.send_key_ref(), s.recv_key_ref(), "direction split");
     assert_ne!(s.transcript(), [0u8; 32]);
     assert_ne!(
         s.fingerprint(),
@@ -103,8 +103,8 @@ fn session_aborts_on_kdf_sentinel_without_mutation() {
     let mut s = Session::new(&kem, EPOCH, KEY_ID, 0);
     let before = (
         s.state(),
-        s.send_key(),
-        s.recv_key(),
+        *s.send_key_ref(),
+        *s.recv_key_ref(),
         s.transcript(),
         s.ordinal(),
     );
@@ -113,8 +113,8 @@ fn session_aborts_on_kdf_sentinel_without_mutation() {
     assert_eq!(s.step(&frame), Err(SessionError::KemRefused { op: 2 }));
     let after = (
         s.state(),
-        s.send_key(),
-        s.recv_key(),
+        *s.send_key_ref(),
+        *s.recv_key_ref(),
         s.transcript(),
         s.ordinal(),
     );
