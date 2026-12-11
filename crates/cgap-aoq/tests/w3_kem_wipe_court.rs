@@ -117,6 +117,134 @@ fn undropped_zeroizing_control_keeps_secret_while_dropped_twin_is_wiped() {
     );
 }
 
+// ---- B111: compile-time pin (no text scan, no parser) ---------------------
+//
+// `Wiped` is test-local, so nothing outside this file can implement it. It is
+// implemented ONLY for `Zeroizing<[u8; 32]>`, for `Result<T, E>` with
+// `T: Wiped`, and for 2-tuples `(P, S)` with `P: Public`, `S: Wiped`.
+// `Public` is implemented ONLY for the exact ciphertext array type. A bare
+// `[u8; 32]` anywhere in a return type therefore fails to compile at the
+// `assert_wiped` call sites below.
+
+trait Wiped {}
+trait Public {}
+
+impl Wiped for Zeroizing<[u8; 32]> {}
+impl<T: Wiped, E> Wiped for Result<T, E> {}
+impl<P: Public, S: Wiped> Wiped for (P, S) {}
+impl Public for [u8; kernel::CT_LEN] {}
+
+fn assert_wiped<R: Wiped>(_: &R) {}
+
+/// Runtime view of the same trait bound (inherent-over-trait method
+/// priority): `probe!(T)` is true iff `T: Wiped`. Used only for Red Witnesses
+/// that a non-wiped shape is NOT accepted by the pin.
+struct Probe<T>(core::marker::PhantomData<T>);
+trait NotWiped {
+    fn is_wiped(&self) -> bool {
+        false
+    }
+}
+impl<T> NotWiped for Probe<T> {}
+impl<T: Wiped> Probe<T> {
+    fn is_wiped(&self) -> bool {
+        true
+    }
+}
+macro_rules! probe {
+    ($t:ty) => {
+        Probe::<$t>(core::marker::PhantomData).is_wiped()
+    };
+}
+
+#[test]
+fn real_return_values_satisfy_compile_time_wiped_pin() {
+    let (ek, dk) = keypair();
+    let enc = encapsulate_with_entropy(1, &ek, &[1u8; 32]);
+    assert_wiped(&enc);
+    let (ct, ss) = enc.expect("encaps");
+    let dec = decapsulate(1, &dk, &ct);
+    assert_wiped(&dec);
+    assert_eq!(*dec.expect("decaps"), *ss, "pinned values must be live and agree");
+}
+
+/// Red Witness: the pin is non-vacuous. The pre-B54 shapes (bare secret,
+/// bare tuple element, bare Result payload) are NOT `Wiped`, while the real
+/// shapes are.
+#[test]
+fn red_witness_wiped_pin_rejects_bare_shapes() {
+    assert!(probe!(Zeroizing<[u8; 32]>), "control: Zeroizing secret must be Wiped");
+    assert!(probe!(Result<Zeroizing<[u8; 32]>, ()>), "control: Result of Zeroizing");
+    assert!(probe!(Result<([u8; kernel::CT_LEN], Zeroizing<[u8; 32]>), ()>), "control: real encaps shape");
+    assert!(!probe!([u8; 32]), "RED WITNESS: bare secret must not be Wiped");
+    assert!(!probe!(Result<[u8; 32], ()>), "RED WITNESS: bare Result payload");
+    assert!(!probe!(Result<([u8; kernel::CT_LEN], [u8; 32]), ()>), "RED WITNESS: bare tuple element");
+    assert!(!probe!(([u8; 32], Zeroizing<[u8; 32]>)), "RED WITNESS: bare secret in public slot");
+}
+
+/// Every `pub fn` in `src/kem.rs` must be named here; a new one fails the
+/// court until it is pinned (and given an `assert_wiped` call if it returns
+/// a secret).
+const PINNED_PUB_FNS: [&str; 2] = ["encapsulate_with_entropy", "decapsulate"];
+
+fn pub_fn_names(src: &str) -> Vec<String> {
+    let code: String = src
+        .lines()
+        .filter(|l| !l.trim().starts_with("//"))
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut names = Vec::new();
+    let mut pos = 0usize;
+    while let Some(after_fn) = find_pub_fn(&code, pos) {
+        let name: String = code[after_fn..]
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        names.push(name);
+        pos = after_fn;
+    }
+    names
+}
+
+fn enumeration_verdict(src: &str) -> Result<(), String> {
+    let found = pub_fn_names(src);
+    for n in &found {
+        if !PINNED_PUB_FNS.contains(&n.as_str()) {
+            return Err(format!("unpinned pub fn in kem.rs: {n}"));
+        }
+    }
+    for p in PINNED_PUB_FNS {
+        if !found.iter().any(|n| n == p) {
+            return Err(format!("pinned pub fn missing from kem.rs: {p}"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn pub_fn_enumeration_is_pinned_and_refuses_planted_fn() {
+    let src = include_str!("../src/kem.rs");
+    assert_eq!(enumeration_verdict(src), Ok(()), "real kem.rs pub fns must all be pinned");
+
+    // Red Witness: a planted extra pub fn (plain and qualified) is refused.
+    for planted in [
+        "pub fn extra_secret() -> u8 { 0 }",
+        "pub const fn extra_const() -> u8 { 0 }",
+        "pub unsafe fn extra_unsafe() -> u8 { 0 }",
+    ] {
+        let extra = format!("{src}\n{planted}\n");
+        let err = enumeration_verdict(&extra).expect_err("RED WITNESS: planted pub fn must be refused");
+        assert!(err.contains("unpinned pub fn") && err.contains("extra_"), "wrong reason: {err}");
+    }
+    // Red Witness: a pinned fn that vanished is also refused.
+    let renamed = src.replace("pub fn decapsulate", "fn decapsulate");
+    assert_ne!(renamed, src);
+    let err = enumeration_verdict(&renamed).expect_err("missing pinned fn must be refused");
+    assert!(err.contains("missing") && err.contains("decapsulate"), "wrong reason: {err}");
+}
+
 /// Static gate: no `pub fn` in the facade returns a bare `[u8; 32]` secret.
 /// `Ok(())` iff the source has no bare-secret return.
 ///
