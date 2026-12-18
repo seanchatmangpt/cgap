@@ -38,6 +38,11 @@ pub const OFF_HEADER_GMAC_TAG: usize = 0x30;
 
 pub const FLAG_SHA512_ANCHOR: u16 = 0x0001;
 pub const FLAG_PCCF_V2_768: u16 = 0x0002;
+/// Owner of the `0x0004` bit in the AOQ4 header flag namespace. The
+/// ash_graphlaw P28S `.oabi` flag registry uses `0x0004` for "transpiled"
+/// in a separate namespace. Cross-family bit reuse requires an explicit
+/// ruling. Never reuse the bit silently. New flag bits land in cgap-aoq
+/// first.
 pub const FLAG_ARROW_SLAB: u16 = 0x0004;
 pub const FLAG_BLIND_ROUTE: u16 = 0x0008;
 pub const FLAG_REKEY_BOUNDARY: u16 = 0x0010;

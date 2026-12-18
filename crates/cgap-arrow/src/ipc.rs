@@ -85,12 +85,23 @@ pub const CONTINUATION: u32 = 0xFFFF_FFFF;
 /// End-of-stream marker (metadata_size slot carries 0x00000000).
 pub const EOS: u32 = 0x0000_0000;
 /// Metadata header magic `"IPC1"`.
+///
+/// FORMAT OWNER OF RECORD: this module is the format owner of record for
+/// the sealed IPC window family (IPC1 `0x4950_4331`, 64B `MetaHeader`).
+/// Consumers: the fmam.wasm 0x02xx bank; the arcus Go re-implementation,
+/// bound by the arcus parity court (WO-BB-1c, 2026-12-18). New flag bits
+/// and layout changes land here first.
 pub const MAGIC: u32 = 0x4950_4331;
 /// AOQ1 header magic, `"AOQ1"` (PG-A2 §2 per-magic fork; landed ontology
 /// `packs/aoq-pack/ontology.ttl`). The parse fork below carries the
 /// per-magic law: big-endian header, version 2, FNV-1a32 digest over
 /// `[0x00,0x3C)` stored at `0x3C`, closed epoch enum in the flags-word
 /// position, `body_len` u32 LE + 16-byte tag in the metadata padding.
+///
+/// OWNER POINTER: the AOQ1 envelope owner of record is
+/// `crates/cgap-ffi/src/aoq/frame.rs` (R-1 ruling: 64B envelope, IPC1
+/// prefix-compatible, FNV-1a32 digest). This constant is parse-fork-local:
+/// a convenience constant for the per-magic parse fork, not an owner claim.
 pub const AOQ1_MAGIC: u32 = 0x414F_5131;
 /// AOQ1 tag offset in the window (`PREFIX_SIZE + 64 + 4`): the padding
 /// carries `body_len` u32 LE at +0 and the tag at +4.
