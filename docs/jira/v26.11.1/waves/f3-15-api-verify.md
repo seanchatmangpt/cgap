@@ -93,7 +93,9 @@ until the four kernel 26.11.1 publishes land; then cgap last.
 
 ## 26.11.1 re-sweep 2026-11-02 (this lane, second audit; prior FAIL above preserved)
 
-Standing: AUDIT EXECUTED - VERDICT: FAIL (typed, all five crates, two
+Standing: BLOCKED (re-stamp 2026-12-18, S12-S5, from the free-prose "AUDIT
+EXECUTED - VERDICT: FAIL" — the closed-set token for a failed audit; original
+prose preserved below) (typed, all five crates, two
 independent sweeps this session 36 min apart: 01:22:56Z and 01:59:00Z).
 Required ALIVE (f3-13 re-dispatch ALIVE + API-verified): NOT MET inside the
 35-min contract window and still not met at expiry - the re-dispatch that
@@ -195,7 +197,8 @@ acting.
 
 ## 26.11.1 re-sweep 2026-11-02T02:23Z (W2-7-api-verify, independent re-audit #2)
 
-Standing: AUDIT EXECUTED - VERDICT: PASS x5 (typed). The 26.11.1 publish
+Standing: PASS (re-stamp 2026-12-18, S12-S5, from the free-prose "AUDIT
+EXECUTED - VERDICT: PASS x5 (typed)"). The 26.11.1 publish
 chain FIRED inside this lane's window and was witnessed live from both
 sides: sweep 1 @ 02:09:02Z = FAIL x5 (26.11.1 absent x5, single version
 26.10.29 each); confirm sweep @ 02:23:18Z = PASS x5. Registry created_at
