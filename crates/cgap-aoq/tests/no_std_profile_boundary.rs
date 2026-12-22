@@ -138,6 +138,11 @@ fn hot_header_roundtrip_and_profile_boundary() {
     );
 
     // Non-64-byte-aligned payload rejected fail-closed.
+    let unaligned_63 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 63).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_63),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
     let mut bad_len = sample_hot_header(PROFILE_CNSA2_PURE_L5, 65).encode();
     assert_eq!(
         Aoq4HotHeader::decode(&bad_len),
