@@ -105,6 +105,16 @@ fn hot_header_roundtrip_and_profile_boundary() {
     assert_eq!(&wire[..4], b"AOQ4");
     assert_eq!(Aoq4HotHeader::decode(&wire), Ok(header));
 
+    // Truncated inputs rejected fail-closed.
+    assert_eq!(
+        Aoq4HotHeader::decode(&[]),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    assert_eq!(
+        Aoq4HotHeader::decode(&[0u8; 63]),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+
     // Non-64-byte-aligned payload rejected fail-closed.
     let mut bad_len = sample_hot_header(PROFILE_CNSA2_PURE_L5, 65).encode();
     assert_eq!(
