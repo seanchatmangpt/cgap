@@ -115,6 +115,14 @@ fn hot_header_roundtrip_and_profile_boundary() {
         Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
     );
 
+    // Corrupted magic rejected fail-closed.
+    let mut bad_magic = wire;
+    bad_magic[..4].copy_from_slice(b"AOQ1");
+    assert_eq!(
+        Aoq4HotHeader::decode(&bad_magic),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+
     // Non-64-byte-aligned payload rejected fail-closed.
     let mut bad_len = sample_hot_header(PROFILE_CNSA2_PURE_L5, 65).encode();
     assert_eq!(
