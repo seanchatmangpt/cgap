@@ -179,7 +179,15 @@ fn anchor_uses_full_sha512_slab_and_no_legacy_digest_prefix() {
         &anchor_wire[OFF_SLAB_SHA512..OFF_SLAB_SHA512 + 64],
         &expected_slab[..]
     );
-    assert_eq!(Aoq4AnchorHeader::decode(&anchor_wire), Ok(anchor));
+    assert_eq!(
+        &anchor_wire[OFF_SLAB_SHA512 + 32..OFF_SLAB_SHA512 + 64],
+        &expected_slab[32..64]
+    );
+    let decoded = Aoq4AnchorHeader::decode(&anchor_wire)
+        .expect("encoded anchor header must decode cleanly");
+    assert_eq!(decoded, anchor);
+    assert_eq!(&decoded.slab_sha512[32..64], &expected_slab[32..64]);
+    assert_ne!(&decoded.slab_sha512[32..64], &[0u8; 32]);
     assert_eq!(
         Aoq4AnchorHeader::decode(&anchor_wire[..ANCHOR_LEN - 1]),
         Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
