@@ -105,6 +105,11 @@ fn hot_header_roundtrip_and_profile_boundary() {
     assert_eq!(&wire[..4], b"AOQ4");
     assert_eq!(Aoq4HotHeader::decode(&wire), Ok(header));
 
+    // Zero-length payload (`0 % 64 == 0`) accepted cleanly on a valid profile header.
+    let zero_payload = sample_hot_header(PROFILE_CNSA2_PURE_L5, 0);
+    let zero_payload_wire = zero_payload.encode();
+    assert_eq!(Aoq4HotHeader::decode(&zero_payload_wire), Ok(zero_payload));
+
     // Truncated inputs rejected fail-closed.
     assert_eq!(
         Aoq4HotHeader::decode(&[]),
