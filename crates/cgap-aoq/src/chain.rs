@@ -22,6 +22,9 @@
 //!
 //! `no_std`, alloc-free, no wall clock. Digest substrate is the
 //! caller-injected [`ChainDigest`] seam (R-K1: the crate ships no crypto).
+//!
+//! Note: `DIGEST_BYTES = 32` is a legacy chain width pending the `64 B`
+//! `SHA-512` ABI v2 cutover.
 
 use crate::aead::TAG_LEN;
 use crate::error::AoqError;
