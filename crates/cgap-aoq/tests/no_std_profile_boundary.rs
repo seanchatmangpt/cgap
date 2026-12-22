@@ -153,3 +153,51 @@ fn anchor_uses_full_sha512_slab_and_no_legacy_digest_prefix() {
     );
     assert_eq!(Aoq4AnchorHeader::decode(&anchor_wire), Ok(anchor));
 }
+
+#[test]
+fn hot_header_rejects_every_reserved_flag_bit_fail_closed() {
+    let mut seen_mask = 0u16;
+    for bit in 0u16..16 {
+        let flag = 1u16 << bit;
+        if flag & RESERVED_MASK == 0 {
+            continue;
+        }
+        seen_mask |= flag;
+
+        assert_eq!(
+            check_flags(flag),
+            Err(Aoq4Refusal::HeaderOrOpcodeInvalid),
+            "reserved bit {bit} ({flag:#06x}) must be refused"
+        );
+        assert_eq!(
+            check_flags(FLAG_SHA512_ANCHOR | flag),
+            Err(Aoq4Refusal::HeaderOrOpcodeInvalid),
+            "reserved bit {bit} combined with valid flag must be refused"
+        );
+
+        let mut header = sample_hot_header(PROFILE_CNSA2_PURE_L5, 64);
+        header.frame_flags = flag;
+        assert_eq!(
+            Aoq4HotHeader::decode(&header.encode()),
+            Err(Aoq4Refusal::HeaderOrOpcodeInvalid),
+            "decode must refuse reserved bit {bit} ({flag:#06x})"
+        );
+
+        header.frame_flags = FLAG_SHA512_ANCHOR | flag;
+        assert_eq!(
+            Aoq4HotHeader::decode(&header.encode()),
+            Err(Aoq4Refusal::HeaderOrOpcodeInvalid),
+            "decode must refuse reserved bit {bit} combined with valid flag"
+        );
+    }
+    assert_eq!(seen_mask, RESERVED_MASK);
+
+    // Complement (all defined flag bits) passes without silent masking.
+    let mut valid = sample_hot_header(PROFILE_CNSA2_PURE_L5, 64);
+    valid.frame_flags = !RESERVED_MASK;
+    assert_eq!(check_flags(valid.frame_flags), Ok(()));
+    assert_eq!(
+        Aoq4HotHeader::decode(&valid.encode()).map(|h| h.frame_flags),
+        Ok(!RESERVED_MASK)
+    );
+}
