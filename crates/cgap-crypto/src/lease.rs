@@ -131,6 +131,7 @@ impl Lease {
     /// without a consumed tick must not leak past the crate boundary.
     /// Defense-in-depth: also TRAPS when already exhausted, so no phi with
     /// `tick >= tick_ceiling` can ever be emitted by this crate.
+    #[cfg(feature = "legacy-chatman")]
     pub(crate) fn phi(&self) -> PhiLease {
         let t = self.tick.0;
         if t >= self.tick_ceiling {

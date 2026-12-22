@@ -97,11 +97,30 @@ impl core::fmt::Display for ImportArrowError {
     }
 }
 
+/// Checked byte-length sum across `buffer_lens`, bounded to the `u32`
+/// `MetaHeader::body_len` wire field and safe for [`window_len`].
+fn sum_buffer_lens(buffer_lens: &[u64]) -> Option<(usize, u32)> {
+    let mut total: usize = 0;
+    for &l in buffer_lens {
+        let len = usize::try_from(l).ok()?;
+        total = total.checked_add(len)?;
+    }
+    let body_len = u32::try_from(total).ok()?;
+    // Guard `ipc::window_len(total, alignment)` against `usize` overflow on
+    // 32-bit targets where `u32::MAX == usize::MAX`.
+    if total > (usize::MAX - 256) / 2 {
+        return None;
+    }
+    Some((total, body_len))
+}
+
 /// The sealed window's exact byte length for `buffer_lens` at
 /// `params.alignment` — the probe answer (C-ABI: `out == NULL`).
 #[must_use]
 pub fn import_arrow_window_len(buffer_lens: &[u64], params: ImportParams) -> usize {
-    let total: usize = buffer_lens.iter().map(|&l| l as usize).sum();
+    let Some((total, _)) = sum_buffer_lens(buffer_lens) else {
+        return usize::MAX;
+    };
     window_len(total, params.alignment as usize)
 }
 
@@ -148,7 +167,12 @@ pub fn import_arrow(
             supplied: buffer_lens.len(),
         });
     }
-    let total: usize = buffer_lens.iter().map(|&l| l as usize).sum();
+    let Some((total, body_len)) = sum_buffer_lens(buffer_lens) else {
+        return Err(ImportArrowError::Truncated {
+            needed: usize::MAX,
+            got: out.len(),
+        });
+    };
     let needed = window_len(total, alignment);
     if out.len() < needed {
         return Err(ImportArrowError::Truncated {
@@ -175,7 +199,10 @@ pub fn import_arrow(
     };
     let mut body = alloc::vec::Vec::with_capacity(total);
     for i in 0..n_buffers as usize {
-        let len = buffer_lens[i] as usize;
+        let len = usize::try_from(buffer_lens[i]).map_err(|_| ImportArrowError::Truncated {
+            needed: usize::MAX,
+            got: out.len(),
+        })?;
         if len == 0 {
             continue;
         }
@@ -194,7 +221,7 @@ pub fn import_arrow(
         version: ipc::LAYOUT_VERSION,
         flags: 0,
         schema_digest: *schema_digest,
-        body_len: total as u32,
+        body_len,
         alignment: params.alignment,
         seq: params.seq,
         reserved0: 0,
@@ -432,5 +459,35 @@ mod tests {
             ),
             Err(ImportArrowError::Truncated { .. })
         ));
+    }
+
+    #[test]
+    fn rejects_sum_overflow_and_u32_body_len_overflow() {
+        let (array, schema, _lens, digest) = exported_pair(4);
+        let params = ImportParams {
+            alignment: 8,
+            seq: 0,
+        };
+        let mut out = [0u8; 256];
+
+        let usize_overflow = [u64::MAX, 1];
+        assert_eq!(import_arrow_window_len(&usize_overflow, params), usize::MAX);
+        assert_eq!(
+            import_arrow(&array, &schema, &digest, &usize_overflow, params, &mut out),
+            Err(ImportArrowError::Truncated {
+                needed: usize::MAX,
+                got: out.len(),
+            })
+        );
+
+        let u32_overflow = [u64::from(u32::MAX), 1];
+        assert_eq!(import_arrow_window_len(&u32_overflow, params), usize::MAX);
+        assert_eq!(
+            import_arrow(&array, &schema, &digest, &u32_overflow, params, &mut out),
+            Err(ImportArrowError::Truncated {
+                needed: usize::MAX,
+                got: out.len(),
+            })
+        );
     }
 }

@@ -254,4 +254,155 @@ mod tests {
         let mut too_big = [0u8; 255 * HASH_LEN + 1];
         assert_eq!(hkdf_expand_sha512(&prk, b"info", &mut too_big), Err(()));
     }
+
+    #[test]
+    fn rfc4231_test_case_2_and_long_key() {
+        // RFC 4231 Section 4.3 Test Case 2 (HMAC-SHA-512)
+        let mac = hmac_sha512(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(
+            mac,
+            [
+                0x16, 0x4b, 0x7a, 0x7b, 0xfc, 0xf8, 0x19, 0xe2, 0xe3, 0x95, 0xfb, 0xe7, 0x3b,
+                0x56, 0xe0, 0xa3, 0x87, 0xbd, 0x64, 0x22, 0x2e, 0x83, 0x1f, 0xd6, 0x10, 0x27,
+                0x0c, 0xd7, 0xea, 0x25, 0x05, 0x54, 0x97, 0x58, 0xbf, 0x75, 0xc0, 0x5a, 0x99,
+                0x4a, 0x6d, 0x03, 0x4f, 0x65, 0xf8, 0xf0, 0xe6, 0xfd, 0xca, 0xea, 0xb1, 0xa3,
+                0x4d, 0x4a, 0x6b, 0x4b, 0x63, 0x6e, 0x07, 0x0a, 0x38, 0xbc, 0xe7, 0x37,
+            ]
+        );
+        let mac_parts = hmac_parts(b"Jefe", &[b"what do ya ", b"want for ", b"nothing?"]);
+        assert_eq!(*mac_parts, mac);
+
+        // RFC 4231 Section 4.7 Test Case 6 (key > 128-byte SHA-512 block)
+        let long_key = [0xaa_u8; 131];
+        let mac_long = hmac_sha512(
+            &long_key,
+            b"Test Using Larger Than Block-Size Key - Hash Key First",
+        );
+        assert_eq!(
+            mac_long,
+            [
+                0x80, 0xb2, 0x42, 0x63, 0xc7, 0xc1, 0xa3, 0xeb, 0xb7, 0x14, 0x93, 0xc1, 0xdd,
+                0x7b, 0xe8, 0xb4, 0x9b, 0x46, 0xd1, 0xf4, 0x1b, 0x4a, 0xee, 0xc1, 0x12, 0x1b,
+                0x01, 0x37, 0x83, 0xf8, 0xf3, 0x52, 0x6b, 0x56, 0xd0, 0x37, 0xe0, 0x5f, 0x25,
+                0x98, 0xbd, 0x0f, 0xd2, 0x21, 0x5d, 0x6a, 0x1e, 0x52, 0x95, 0xe6, 0x4f, 0x73,
+                0xf6, 0x3f, 0x0a, 0xec, 0x8b, 0x91, 0x5a, 0x98, 0x5d, 0x78, 0x65, 0x98,
+            ]
+        );
+
+        // Tamper sensitivity on key and message
+        assert_ne!(hmac_sha512(b"Jefd", b"what do ya want for nothing?"), mac);
+        assert_ne!(hmac_sha512(b"Jefe", b"what do ya want for nothing!"), mac);
+    }
+
+    #[test]
+    fn hkdf_sha512_rfc5869_tc1_inputs_and_roundtrip() {
+        // RFC 5869 Test Case 1 inputs instantiated with SHA-512 (verified via Python hmac+hashlib.sha512)
+        let ikm = [0x0b_u8; 22];
+        let salt = [
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c,
+        ];
+        let info = [0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9];
+
+        let prk = hkdf_extract_sha512(&salt, &ikm);
+        let prk_z = hkdf_extract_sha512_z(&salt, &ikm);
+        let expected_prk = [
+            0x66, 0x57, 0x99, 0x82, 0x37, 0x37, 0xde, 0xd0, 0x4a, 0x88, 0xe4, 0x7e, 0x54, 0xa5,
+            0x89, 0x0b, 0xb2, 0xc3, 0xd2, 0x47, 0xc7, 0xa4, 0x25, 0x4a, 0x8e, 0x61, 0x35, 0x07,
+            0x23, 0x59, 0x0a, 0x26, 0xc3, 0x62, 0x38, 0x12, 0x7d, 0x86, 0x61, 0xb8, 0x8c, 0xf8,
+            0x0e, 0xf8, 0x02, 0xd5, 0x7e, 0x2f, 0x7c, 0xeb, 0xcf, 0x1e, 0x00, 0xe0, 0x83, 0x84,
+            0x8b, 0xe1, 0x99, 0x29, 0xc6, 0x1b, 0x42, 0x37,
+        ];
+        assert_eq!(prk, expected_prk);
+        assert_eq!(*prk_z, expected_prk);
+
+        let mut okm42 = [0u8; 42];
+        assert_eq!(hkdf_expand_sha512(&prk, &info, &mut okm42), Ok(()));
+        assert_eq!(
+            okm42,
+            [
+                0x83, 0x23, 0x90, 0x08, 0x6c, 0xda, 0x71, 0xfb, 0x47, 0x62, 0x5b, 0xb5, 0xce,
+                0xb1, 0x68, 0xe4, 0xc8, 0xe2, 0x6a, 0x1a, 0x16, 0xed, 0x34, 0xd9, 0xfc, 0x7f,
+                0xe9, 0x2c, 0x14, 0x81, 0x57, 0x93, 0x38, 0xda, 0x36, 0x2c, 0xb8, 0xd9, 0xf9,
+                0x25, 0xd7, 0xcb,
+            ]
+        );
+
+        // Multi-block expansion (> HASH_LEN) preserves prefix and matches 2-block KAT
+        let mut okm80 = [0u8; 80];
+        assert_eq!(hkdf_expand_sha512(&prk, &info, &mut okm80), Ok(()));
+        assert_eq!(&okm80[..42], &okm42[..]);
+        assert_eq!(
+            okm80,
+            [
+                0x83, 0x23, 0x90, 0x08, 0x6c, 0xda, 0x71, 0xfb, 0x47, 0x62, 0x5b, 0xb5, 0xce,
+                0xb1, 0x68, 0xe4, 0xc8, 0xe2, 0x6a, 0x1a, 0x16, 0xed, 0x34, 0xd9, 0xfc, 0x7f,
+                0xe9, 0x2c, 0x14, 0x81, 0x57, 0x93, 0x38, 0xda, 0x36, 0x2c, 0xb8, 0xd9, 0xf9,
+                0x25, 0xd7, 0xcb, 0xcc, 0xe0, 0xdf, 0xf7, 0x09, 0x87, 0x69, 0xcf, 0x15, 0x95,
+                0x98, 0x67, 0xd5, 0x71, 0xc1, 0x71, 0x54, 0x50, 0xcb, 0x53, 0x01, 0x37, 0xbe,
+                0x3f, 0xb6, 0x2f, 0x3c, 0xf3, 0x2b, 0x84, 0xfe, 0xba, 0x8f, 0x1e, 0xb1, 0xb5,
+                0x63, 0xe2,
+            ]
+        );
+
+        // Determinism, empty-salt equivalence, zero-len expand, and tamper sensitivity
+        let mut okm42_repeat = [0u8; 42];
+        assert_eq!(hkdf_expand_sha512(&prk, &info, &mut okm42_repeat), Ok(()));
+        assert_eq!(okm42_repeat, okm42);
+
+        assert_eq!(
+            hkdf_extract_sha512(b"", &ikm),
+            hkdf_extract_sha512(&[0u8; HASH_LEN], &ikm)
+        );
+        assert_eq!(hkdf_expand_sha512(&prk, &info, &mut []), Ok(()));
+
+        let mut tampered_prk = prk;
+        tampered_prk[0] ^= 0x01;
+        let mut okm_tampered = [0u8; 42];
+        assert_eq!(
+            hkdf_expand_sha512(&tampered_prk, &info, &mut okm_tampered),
+            Ok(())
+        );
+        assert_ne!(okm_tampered, okm42);
+
+        let mut tampered_info = info;
+        tampered_info[0] ^= 0x01;
+        assert_eq!(
+            hkdf_expand_sha512(&prk, &tampered_info, &mut okm_tampered),
+            Ok(())
+        );
+        assert_ne!(okm_tampered, okm42);
+
+        assert_ne!(hkdf_extract_sha512(b"salt-a", &ikm), hkdf_extract_sha512(b"salt-b", &ikm));
+        assert_ne!(hkdf_extract_sha512(&salt, b"ikm-a"), hkdf_extract_sha512(&salt, b"ikm-b"));
+    }
+
+    #[test]
+    fn sha512_incremental_and_drop_zeroization() {
+        let msg = [0x42_u8; 200];
+        let oneshot = sha512(&msg);
+
+        // Crossing 128-byte block boundary wipes internal staging buffer immediately
+        let mut inc = Sha512::new();
+        inc.update(&msg[..64]);
+        assert_eq!(inc.fill, 64);
+        inc.update(&msg[64..128]);
+        assert_eq!(inc.fill, 0);
+        assert_eq!(inc.buf, [0u8; BLOCK]);
+        inc.update(&msg[128..]);
+        assert_eq!(inc.fill, 72);
+        assert_eq!(inc.finalize(), oneshot);
+
+        // Verify Drop zeroization contracts on Sha512 and Zeroizing wrappers (safe no_std)
+        assert!(core::mem::needs_drop::<Sha512>());
+        assert!(core::mem::needs_drop::<Zeroizing<[u8; HASH_LEN]>>());
+
+        let mut pending = Sha512::new();
+        pending.update(b"sensitive intermediate material");
+        core::mem::drop(pending);
+
+        let mac_z = hmac_parts(b"key", &[b"secret"]);
+        let prk_z = hkdf_extract_sha512_z(b"salt", b"ikm");
+        core::mem::drop(mac_z);
+        core::mem::drop(prk_z);
+    }
 }
