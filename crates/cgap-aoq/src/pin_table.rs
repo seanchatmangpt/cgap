@@ -28,7 +28,8 @@
 
 /// Fixed capacity (overflow is a typed refusal, never eviction).
 pub const PIN_TABLE_CAP: usize = 64;
-/// Pinned fingerprint width (fp/2 image digest width).
+/// Pinned fingerprint width (fp/2 image digest width; `PIN_FP_BYTES = 32` is
+/// a legacy width pending the `64 B` SHA-512 ABI v2 cutover).
 pub const PIN_FP_BYTES: usize = 32;
 /// Fixed 64-hex transcript constant cited by both sides' cross-language
 /// courts (same literal in arcus aoq_pin_table.go).
