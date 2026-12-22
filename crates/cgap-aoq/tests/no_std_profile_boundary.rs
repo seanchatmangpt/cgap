@@ -86,6 +86,19 @@ fn hot_header_roundtrip_and_profile_boundary() {
         Err(Aoq4Refusal::ProfileDowngradeForbidden)
     );
 
+    // Distinct from `aoq-wire` profile IDs (`0x0014`/`0x0015`): `cgap-aoq` admits only `0xC2A0`/`0xC2A1`.
+    for invalid_profile_id in [0x0000u16, 0x0014, 0x0015, 0xFFFF] {
+        assert_eq!(
+            validate_profile(invalid_profile_id),
+            Err(Aoq4Refusal::ProfileDowngradeForbidden)
+        );
+        let invalid_wire = sample_hot_header(invalid_profile_id, 256).encode();
+        assert_eq!(
+            Aoq4HotHeader::decode(&invalid_wire),
+            Err(Aoq4Refusal::ProfileDowngradeForbidden)
+        );
+    }
+
     let header = sample_hot_header(PROFILE_CNSA2_PURE_L5, 256);
     let wire = header.encode();
     assert_eq!(wire.len(), HOT_LEN);
