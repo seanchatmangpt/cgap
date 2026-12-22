@@ -46,7 +46,7 @@ pub mod rfc0089_certificate;
 // `pqc_seal` returns an owned buffer, so this surface is alloc-using and
 // rides the `pqc` feature (same gating precedent as `cert`); the default
 // embedded surface stays no-alloc / no_std.
-#[cfg(feature = "pqc")]
+#[cfg(any(feature = "pqc", feature = "aoq4-frame"))]
 extern crate alloc;
 #[cfg(feature = "pqc")]
 pub mod pqc_seal;
@@ -66,8 +66,6 @@ pub mod nullifier_dir_store;
 // (same gating precedent as `cert`/`pqc`); the default embedded surface stays
 // no_std / cgap-crypto-only. `admit_anchored` additionally needs the durable
 // nullifier store, so it rides `nullifier-fs` too.
-#[cfg(feature = "aoq4-frame")]
-extern crate alloc;
 #[cfg(feature = "aoq4-frame")]
 pub mod aoq4_refusal;
 #[cfg(feature = "aoq4-frame")]
