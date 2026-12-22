@@ -1,0 +1,142 @@
+//! Integration boundary court for `cgap-aoq`'s default `no_std` AOQ4 header surface.
+//!
+//! Verifies:
+//! - `Aoq4HotHeader` is 64 B (64-byte aligned, `size % 64 == 0`) and matches `HOT_LEN`.
+//! - `Aoq4AnchorHeader` is 128 B (`size % 64 == 0`) and matches `ANCHOR_LEN`.
+//! - `validate_profile` admits only the two pinned Level-5 profiles (`0xC2A0`, `0xC2A1`).
+//! - `Aoq4HotHeader::decode` enforces `payload_byte_len % 64 == 0`, magic, version, and flags.
+//! - `Aoq4AnchorHeader::for_slab` computes digests exclusively from `aoq4_kdf::sha512`
+//!   (full 64 B `slab_sha512`, plus first 32 B of SHA-512 for the two auxiliary anchor slots)
+//!   with zero reliance on legacy digest prefixes.
+
+use cgap_aoq::aoq4_header::{
+    Aoq4AnchorHeader, Aoq4HotHeader, Aoq4Refusal, ANCHOR_LEN, FLAG_SHA512_ANCHOR, HOT_LEN, MAGIC,
+    OFF_EPOCH_ID, OFF_HEADER_GMAC_TAG, OFF_LEASE_NULLIFIER, OFF_ONTOLOGY_ANCHOR, OFF_SLAB_SHA512,
+    OFF_WIRE_VERSION, PROFILE_CNSA2_PURE_L5, PROFILE_NATO_EU_HYBRID_L5, RESERVED_MASK,
+    WIRE_VERSION, check_flags, validate_profile,
+};
+use cgap_aoq::aoq4_kdf::sha512;
+
+fn sample_hot_header(profile_id: u16, payload_byte_len: u64) -> Aoq4HotHeader {
+    let mut header = Aoq4HotHeader {
+        magic: MAGIC,
+        wire_version: WIRE_VERSION,
+        frame_flags: FLAG_SHA512_ANCHOR,
+        profile_id,
+        opcode_or_refusal: 0x0001,
+        triage_or_band: 0,
+        epoch_id: 7,
+        sequence_no: 42,
+        payload_byte_len,
+        route_tag: 0x0102_0304_0506_0708,
+        header_gmac_tag: [0xA5; 16],
+    };
+    header.set_triage();
+    header
+}
+
+#[test]
+fn aoq4_header_and_anchor_sizes_are_64_byte_multiples() {
+    assert_eq!(core::mem::size_of::<Aoq4HotHeader>(), 64);
+    assert_eq!(core::mem::size_of::<Aoq4HotHeader>(), HOT_LEN);
+    assert_eq!(core::mem::size_of::<Aoq4HotHeader>() % 64, 0);
+    assert_eq!(core::mem::align_of::<Aoq4HotHeader>(), 64);
+
+    assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>(), 128);
+    assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>(), ANCHOR_LEN);
+    assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>() % 64, 0);
+
+    assert_eq!(
+        core::mem::offset_of!(Aoq4HotHeader, wire_version),
+        OFF_WIRE_VERSION
+    );
+    assert_eq!(
+        core::mem::offset_of!(Aoq4HotHeader, epoch_id),
+        OFF_EPOCH_ID
+    );
+    assert_eq!(
+        core::mem::offset_of!(Aoq4HotHeader, header_gmac_tag),
+        OFF_HEADER_GMAC_TAG
+    );
+
+    assert_eq!(
+        core::mem::offset_of!(Aoq4AnchorHeader, slab_sha512),
+        OFF_SLAB_SHA512
+    );
+    assert_eq!(
+        core::mem::offset_of!(Aoq4AnchorHeader, ontology_anchor_256),
+        OFF_ONTOLOGY_ANCHOR
+    );
+    assert_eq!(
+        core::mem::offset_of!(Aoq4AnchorHeader, lease_nullifier_256),
+        OFF_LEASE_NULLIFIER
+    );
+}
+
+#[test]
+fn hot_header_roundtrip_and_profile_boundary() {
+    assert_eq!(validate_profile(PROFILE_CNSA2_PURE_L5), Ok(()));
+    assert_eq!(validate_profile(PROFILE_NATO_EU_HYBRID_L5), Ok(()));
+    assert_eq!(
+        validate_profile(0x0000),
+        Err(Aoq4Refusal::ProfileDowngradeForbidden)
+    );
+    assert_eq!(
+        validate_profile(0xC2A2),
+        Err(Aoq4Refusal::ProfileDowngradeForbidden)
+    );
+
+    let header = sample_hot_header(PROFILE_CNSA2_PURE_L5, 256);
+    let wire = header.encode();
+    assert_eq!(wire.len(), HOT_LEN);
+    assert_eq!(&wire[..4], b"AOQ4");
+    assert_eq!(Aoq4HotHeader::decode(&wire), Ok(header));
+
+    // Non-64-byte-aligned payload rejected fail-closed.
+    let mut bad_len = sample_hot_header(PROFILE_CNSA2_PURE_L5, 65).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&bad_len),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+
+    // Reserved flag bit rejected fail-closed.
+    assert_eq!(
+        check_flags(RESERVED_MASK),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    bad_len[0x06] = 0x40;
+    assert_eq!(
+        Aoq4HotHeader::decode(&bad_len),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+}
+
+#[test]
+fn anchor_uses_full_sha512_slab_and_no_legacy_digest_prefix() {
+    let slab = b"no_std-profile-boundary-slab-bytes";
+    let ttl = b"@prefix ex: <urn:example:boundary> .";
+    let lease = b"phi-lease-boundary-epoch-7";
+
+    let anchor = Aoq4AnchorHeader::for_slab(slab, ttl, lease);
+    let expected_slab = sha512(slab);
+    let expected_ttl = sha512(ttl);
+    let expected_lease = sha512(lease);
+
+    assert_eq!(anchor.slab_sha512.len(), 64);
+    assert_eq!(anchor.slab_sha512, expected_slab);
+    assert_ne!(&anchor.slab_sha512[32..64], &[0u8; 32]);
+
+    assert_eq!(anchor.ontology_anchor_256.len(), 32);
+    assert_eq!(anchor.ontology_anchor_256, expected_ttl[..32]);
+
+    assert_eq!(anchor.lease_nullifier_256.len(), 32);
+    assert_eq!(anchor.lease_nullifier_256, expected_lease[..32]);
+
+    let anchor_wire = anchor.encode();
+    assert_eq!(anchor_wire.len(), ANCHOR_LEN);
+    assert_eq!(
+        &anchor_wire[OFF_SLAB_SHA512..OFF_SLAB_SHA512 + 64],
+        &expected_slab[..]
+    );
+    assert_eq!(Aoq4AnchorHeader::decode(&anchor_wire), Ok(anchor));
+}

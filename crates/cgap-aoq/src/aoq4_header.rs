@@ -284,6 +284,8 @@ mod tests {
     #[test]
     fn header_and_anchor_struct_sizes() {
         assert_eq!(core::mem::size_of::<Aoq4HotHeader>(), 64);
+        assert_eq!(core::mem::size_of::<Aoq4HotHeader>() % 64, 0);
         assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>(), 128);
+        assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>() % 64, 0);
     }
 }
