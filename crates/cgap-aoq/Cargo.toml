@@ -12,7 +12,9 @@ publish = true
 # (src/pqc_seal.rs) — typed delegation to cgap-crypto's pqc_seal kernel.
 [features]
 cert = []
-pqc = []
+# Gate all facades that delegate into cgap-crypto.
+crypto = ["dep:cgap-crypto"]
+pqc = ["dep:cgap-crypto"]
 # AOQ4 v26.12.8: std-using durable phi_lease nullifier store (O_CREAT|O_EXCL + fsync).
 nullifier-fs = []
 # AOQ4 v26.12.8 KD-07 close (L-KD7C): alloc + aes-gcm-using frame layer
@@ -29,7 +31,8 @@ aoq4-frame = ["dep:aes-gcm"]
 # RFC-0089 §8.4 certificate module, digest substrate still injected via
 # the `*_with` seam forms.
 [dependencies]
-cgap-crypto = { path = "../cgap-crypto", version = "26.12.5" }
+zeroize = { version = "1", default-features = false }
+cgap-crypto = { path = "../cgap-crypto", version = "26.12.5", optional = true, default-features = false }
 # KD-07 close (L-KD7C), gated behind `aoq4-frame`: AES-256-GMAC for the AOQ4
 # header tag. Byte-exact pin of fmam-aoq4's dependency (fmam-aoq4/Cargo.toml:37);
 # 0.11.1 verified present in the local cargo cache before adding.

@@ -21,7 +21,7 @@ license-file = "../../LICENSE.md"
 # engine in `src/chatman.rs` binds cgap-blake3's public `compress_scalar`
 # + chunk/parent/root flags. cgap-blake3 itself exposes NO keyed API (its
 # external-vector test says so loudly); the keyed mode lives here.
-cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
+cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5", optional = true }
 # Secret-wipe primitive (volatile writes): runtime dependency since L02-cgap.
 # Replaces the hand-rolled mldsa.rs wipe module; secret-bearing temporaries in
 # kem/fips203/aead/chacha/poly1305/chatman/mldsa are `Zeroizing`. no_std, no
@@ -30,9 +30,12 @@ cgap-blake3 = { path = "../cgap-blake3", version = "26.12.5" }
 zeroize = { version = "1", default-features = false }
 
 [features]
+default = []
 # decaps-only: soft gate (keygen/encaps dead_code-allowed) for the
 # rekey-verifier compile surface.
 decaps-only = []
+# Quarantine gate for legacy 32-byte keyed digest (`src/chatman.rs`).
+legacy-chatman = ["dep:cgap-blake3"]
 
 [[bench]]
 # BM-9: crypto primitives first bench (divan membrane, ZP-18 composed:

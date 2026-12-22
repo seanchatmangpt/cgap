@@ -31,7 +31,7 @@ use crate::codec;
 use crate::error::AoqError;
 use crate::header::AoqHeader;
 use crate::pin_table::PinTable;
-use cgap_crypto::zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, Zeroizing};
 
 /// ML-KEM-768 encapsulation key width (const-pinned).
 pub const EK_BYTES: usize = 1184;

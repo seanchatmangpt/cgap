@@ -19,6 +19,7 @@ extern crate std;
 
 pub mod aead;
 pub mod chacha;
+#[cfg(feature = "legacy-chatman")]
 pub mod chatman;
 pub mod fips202;
 pub mod fips203;

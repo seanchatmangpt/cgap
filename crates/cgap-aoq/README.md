@@ -10,7 +10,7 @@ The runtime library dependency graph is strictly acyclic and layered:
 cgap-aoq -> cgap-crypto
 ```
 
-- **Default (`no_std`, no `alloc`)**: `cgap-aoq` depends on a single runtime crate, `cgap-crypto` (`path = "../cgap-crypto"`), which supplies the underlying AEAD, KDF, and post-quantum seal kernels. Facade modules such as `src/aead.rs` delegate directly to `cgap-crypto`.
+- **Default (`no_std`, no `alloc`)**: default features keep full 64-byte FIPS 180-4 `SHA-512` (`aoq4_kdf`, with local `HMAC-SHA-512` and `HKDF-SHA-512`) with zero legacy digest default dependency. See the [wire decoupling plan](../../docs/CGAP_AOQ_WIRE_DECOUPLING_PLAN.md) for the exact `[features]` and `[dependencies]` steps that sever the transitive `cgap-crypto -> <legacy digest crate>` edge and depend directly on `zeroize` on the default surface. `Cargo.toml` now lists `cgap-crypto` (`path = "../cgap-crypto"`) as an optional dependency behind the `crypto` and `pqc` features, with direct `zeroize` on the default `#![no_std]` surface (pending Tick-4 foreground `cargo tree` / `cargo test` verification).
 - **Optional runtime dependency**: enabling `aoq4-frame` pulls in `aes-gcm = "=0.11.1"` (`default-features = false`, `features = ["aes", "alloc", "zeroize"]`) for AES-256-GMAC header tags.
 - **Test / development dependencies**: `dev-dependencies` (used only by integration tests and courts, never by the embedded library surface) include `cgap-arrow`, `wire-shm`, `cgap-audit`, and legacy digest test fixtures.
 

@@ -3,7 +3,7 @@
 use crate::aoq4_header::{Aoq4Refusal, Aoq4Result};
 // B55: every secret-bearing intermediate (HMAC key block, ipad/opad, inner digest,
 // HKDF T blocks, SHA-512 state/buffer/schedule) is wiped by volatile writes.
-use cgap_crypto::zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, Zeroizing};
 
 const BLOCK: usize = 128;
 const HASH_LEN: usize = 64;

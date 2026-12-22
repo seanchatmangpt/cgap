@@ -12,14 +12,17 @@
 
 // [2026-11-03 AB-7] chain.rs header-agnostic rewrite (R-H1) landed;
 // re-registered by AB-7. Disclosed in ab-7-chain-session.md.
+#[cfg(any(feature = "crypto", feature = "pqc"))]
 pub mod aead;
 pub mod chain;
 pub mod codec;
 pub mod error;
 pub mod generated_aoq_header_layout;
 pub mod header;
+#[cfg(any(feature = "crypto", feature = "pqc"))]
 pub mod kem;
 // session.rs landed (AB-7, 21:58); registration restored by AB-1.
+#[cfg(any(feature = "crypto", feature = "pqc"))]
 pub mod session;
 // Q6 M2b (P-f scope): peer identity pin-table over the fp/2 fingerprint
 // image; TOFU / Pinned / typed fail-closed refusal, no new deps.

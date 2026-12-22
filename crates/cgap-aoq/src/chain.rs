@@ -26,8 +26,10 @@
 //! Note: `DIGEST_BYTES = 32` is a legacy chain width pending the `64 B`
 //! `SHA-512` ABI v2 cutover.
 
-use crate::aead::TAG_LEN;
 use crate::error::AoqError;
+
+/// Detached AEAD tag length in bytes (keeps `chain.rs` independent of `cgap-crypto`).
+const TAG_LEN: usize = 16;
 
 /// Digest seam: caller-injected hash substrate (32-byte digests).
 pub trait ChainDigest {
