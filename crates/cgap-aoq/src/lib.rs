@@ -15,6 +15,7 @@
 #[cfg(any(feature = "crypto", feature = "pqc"))]
 pub mod aead;
 pub mod chain;
+pub mod cnsa2_allowlist;
 pub mod codec;
 pub mod error;
 pub mod generated_aoq_header_layout;
