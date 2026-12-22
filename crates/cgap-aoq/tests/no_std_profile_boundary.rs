@@ -238,6 +238,81 @@ fn hot_header_roundtrip_and_profile_boundary() {
         Aoq4HotHeader::decode(&unaligned_895),
         Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
     );
+    let unaligned_959 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 959).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_959),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1023 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1023).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1023),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1087 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1087).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1087),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1151 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1151).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1151),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1215 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1215).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1215),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1279 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1279).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1279),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1343 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1343).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1343),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1407 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1407).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1407),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1471 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1471).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1471),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1535 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1535).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1535),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1599 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1599).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1599),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1663 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1663).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1663),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1727 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1727).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1727),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1791 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1791).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1791),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    let unaligned_1855 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1855).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1855),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
 
     // Reserved flag bit rejected fail-closed.
     assert_eq!(
