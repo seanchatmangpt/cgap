@@ -1,0 +1,11 @@
+[package]
+name = "cgap-sha512"
+description = "Zero-alloc #![no_std] FIPS 180-4 SHA-512, RFC 2104 HMAC-SHA-512, and RFC 5869 HKDF-SHA-512 substrate"
+version.workspace = true
+license-file.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = true
+
+[dependencies]
+zeroize = { version = "1", default-features = false }

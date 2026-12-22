@@ -32,6 +32,7 @@ aoq4-frame = ["dep:aes-gcm"]
 # the `*_with` seam forms.
 [dependencies]
 zeroize = { version = "1", default-features = false }
+cgap-sha512 = { workspace = true }
 cgap-crypto = { path = "../cgap-crypto", version = "26.12.5", optional = true, default-features = false }
 # KD-07 close (L-KD7C), gated behind `aoq4-frame`: AES-256-GMAC for the AOQ4
 # header tag. Byte-exact pin of fmam-aoq4's dependency (fmam-aoq4/Cargo.toml:37);

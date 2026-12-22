@@ -33,6 +33,8 @@ members = [
     "crates/cgap-court",
     # v26.11.3 W6 lane B1: centralized branchless ALU/SWAR mechanics.
     "crates/cgap-branchless",
+    # v26.12.22: single shared #![no_std] FIPS 180-4 SHA-512 / HMAC / HKDF substrate.
+    "crates/cgap-sha512",
     # v26.11.3 AoQ Wave-1 lane AB-1: AOQ1 wire-law header kernel.
     "crates/cgap-aoq",
     # v26.11.3 P5 phases 1-2: CBMQS std host tool (certificate emit/verify).
@@ -45,6 +47,7 @@ members = [
 [workspace.dependencies]
 # v26.11.3 W6 lane W1: centralized branchless ALU/SWAR mechanics.
 cgap-branchless = { path = "crates/cgap-branchless", version = "26.12.5", default-features = false }
+cgap-sha512 = { path = "crates/cgap-sha512", version = "26.12.5", default-features = false }
 
 [workspace.package]
 license-file = "LICENSE.md"
