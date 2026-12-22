@@ -167,11 +167,27 @@ fn anchor_uses_full_sha512_slab_and_no_legacy_digest_prefix() {
     assert_eq!(anchor.slab_sha512, expected_slab);
     assert_ne!(&anchor.slab_sha512[32..64], &[0u8; 32]);
 
+    assert_eq!(core::mem::size_of_val(&anchor.ontology_anchor_256), 32);
     assert_eq!(anchor.ontology_anchor_256.len(), 32);
     assert_eq!(anchor.ontology_anchor_256, expected_ttl[..32]);
 
+    assert_eq!(core::mem::size_of_val(&anchor.lease_nullifier_256), 32);
     assert_eq!(anchor.lease_nullifier_256.len(), 32);
     assert_eq!(anchor.lease_nullifier_256, expected_lease[..32]);
+    assert_ne!(anchor.ontology_anchor_256, anchor.lease_nullifier_256);
+
+    // Distinct domain tags yield distinct 32-byte auxiliary anchor digests.
+    let tagged_anchor = Aoq4AnchorHeader::for_slab(
+        slab,
+        b"aoq4:ontology-anchor:v1",
+        b"aoq4:lease-nullifier:v1",
+    );
+    assert_eq!(tagged_anchor.ontology_anchor_256.len(), 32);
+    assert_eq!(tagged_anchor.lease_nullifier_256.len(), 32);
+    assert_ne!(
+        tagged_anchor.ontology_anchor_256,
+        tagged_anchor.lease_nullifier_256
+    );
 
     let anchor_wire = anchor.encode();
     assert_eq!(anchor_wire.len(), ANCHOR_LEN);
