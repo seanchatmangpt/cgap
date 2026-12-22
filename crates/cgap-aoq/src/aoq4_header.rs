@@ -280,4 +280,10 @@ mod tests {
         let decoded = Aoq4AnchorHeader::decode(&wire).expect("valid 128B anchor");
         assert_eq!(decoded, anchor);
     }
+
+    #[test]
+    fn header_and_anchor_struct_sizes() {
+        assert_eq!(core::mem::size_of::<Aoq4HotHeader>(), 64);
+        assert_eq!(core::mem::size_of::<Aoq4AnchorHeader>(), 128);
+    }
 }
