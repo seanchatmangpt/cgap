@@ -1,5 +1,10 @@
 # `cgap-aoq` Wire Decoupling Plan: Severing the Legacy Digest Edge
 
+> **Archival Status (`v26.12.21`):** Decoupling milestones recorded for this release tag:
+> - `cgap`: tagged `v26.12.21` (`49dc9402`, `no_std_profile_boundary` `4/4`)
+> - `smalt`: tagged `v26.12.21` (`22547b9c`, `crates/aoq-wire` `--release` `138/138`)
+> - **Standing:** `PARTIAL_ALIVE` · `ga_eligible = false` · `OWNED_LOCAL_UNPLUGGABLE_ONLY`
+
 **Goal:** Sever the transitive dependency chain `cgap-aoq -> cgap-crypto -> <legacy digest crate>` while preserving full 64-byte FIPS 180-4 `SHA-512` (`aoq4_kdf.rs`), `HMAC-SHA-512`, `HKDF-SHA-512`, and `zeroize` secret wiping on the `#![no_std]` library surface.
 
 **Status:** Plan only (edit-only lane; no build/test execution).

@@ -1,5 +1,13 @@
 # Release Notes — cgap v26.10.29
 
+## [v26.12.21] - 2026-12-22
+
+- Tagged `v26.12.21` on `main` (`49dc9402`, `ahead = 0`).
+- `no_std_profile_boundary`: `4/4` (unaligned payload RWs through `1919 B`).
+- Standing labels: `PARTIAL_ALIVE`, `ga_eligible = false`,
+  `SHA-512-CHAIN-PHASE0`, `dcat_enabled = false`,
+  `OWNED_LOCAL_UNPLUGGABLE_ONLY`.
+
 ## v26.12.5 (2026-12-05)
 
 Workspace version bump 26.11.17 -> 26.12.5 (`Cargo.toml:51`); charter at

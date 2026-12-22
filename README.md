@@ -184,3 +184,15 @@ and XIP rule execution is BLOCKED-on-owner (`gate-5-silicon.md`).
 Re-derive the member and publish counts cited above from `Cargo.toml` at the as-of commit,
 not from this table; the registry lists that earlier READMEs carried were point-in-time API
 reads and are superseded by the flag table in `docs/jira/v26.11.2/01-release-gates.md`.
+
+## Release status (`v26.12.21`)
+
+| item | value |
+|---|---|
+| annotated tag | `v26.12.21` (`49dc9402`, `origin/main` `ahead = 0`) |
+| `no_std_profile_boundary` | `4/4` (unaligned payload RWs through `1919 B`) |
+| standing | `PARTIAL_ALIVE` |
+| `ga_eligible` | `false` |
+| `crypto_mode` | `SHA-512-CHAIN-PHASE0` |
+| `dcat_enabled` | `false` |
+| environment scope | `OWNED_LOCAL_UNPLUGGABLE_ONLY` |
