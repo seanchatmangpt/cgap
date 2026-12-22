@@ -99,11 +99,20 @@ fn hot_header_roundtrip_and_profile_boundary() {
         );
     }
 
+    assert_ne!(PROFILE_CNSA2_PURE_L5, PROFILE_NATO_EU_HYBRID_L5);
+
     let header = sample_hot_header(PROFILE_CNSA2_PURE_L5, 256);
     let wire = header.encode();
     assert_eq!(wire.len(), HOT_LEN);
     assert_eq!(&wire[..4], b"AOQ4");
     assert_eq!(Aoq4HotHeader::decode(&wire), Ok(header));
+
+    let hybrid_header = sample_hot_header(PROFILE_NATO_EU_HYBRID_L5, 256);
+    let hybrid_wire = hybrid_header.encode();
+    assert_eq!(hybrid_wire.len(), HOT_LEN);
+    assert_eq!(&hybrid_wire[..4], b"AOQ4");
+    assert_eq!(Aoq4HotHeader::decode(&hybrid_wire), Ok(hybrid_header));
+    assert_ne!(hybrid_header.profile_id, header.profile_id);
 
     // Zero-length payload (`0 % 64 == 0`) accepted cleanly on a valid profile header.
     let zero_payload = sample_hot_header(PROFILE_CNSA2_PURE_L5, 0);
