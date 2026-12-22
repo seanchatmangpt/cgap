@@ -190,6 +190,13 @@ pub const OFF_ONTOLOGY_ANCHOR: usize = 0x40;
 pub const OFF_LEASE_NULLIFIER: usize = 0x60;
 
 /// 128-byte anchor at frame offset 0x40 iff `FLAG_SHA512_ANCHOR`.
+///
+/// Layout budget (`ANCHOR_LEN == 128 B`):
+/// - `slab_sha512`: full 64 B (`[u8; 64]`) SHA-512 digest of the slab.
+/// - `ontology_anchor_256` & `lease_nullifier_256`: 32 B truncation boundary
+///   (`first32(&sha512(...))`) to fit both anchors inside the fixed 128 B v1
+///   anchor header (`64 + 32 + 32 = 128 B`), pending `v2` header expansion
+///   to carry full 64 B (`[u8; 64]`) digests for both fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Aoq4AnchorHeader {
     pub slab_sha512: [u8; 64],
@@ -197,6 +204,9 @@ pub struct Aoq4AnchorHeader {
     pub lease_nullifier_256: [u8; 32],
 }
 
+/// Intentional 32 B truncation boundary (`SHA-512[..32]`) for `ontology_anchor_256`
+/// and `lease_nullifier_256` inside the 128 B v1 anchor header, pending `v2`
+/// header expansion.
 fn first32(d: &[u8; 64]) -> [u8; 32] {
     let mut o = [0u8; 32];
     o.copy_from_slice(&d[..32]);
@@ -232,8 +242,42 @@ impl Aoq4AnchorHeader {
     pub fn for_slab(slab: &[u8], ontology_ttl: &[u8], phi_lease: &[u8]) -> Self {
         Self {
             slab_sha512: sha512(slab),
+            // 32 B truncation boundary (`first32(&sha512(...))`) pending `v2` header expansion.
             ontology_anchor_256: first32(&sha512(ontology_ttl)),
             lease_nullifier_256: first32(&sha512(phi_lease)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anchor_slab_sha512_is_full_64_bytes_and_truncates_auxiliary_anchors_to_32b() {
+        let slab = b"aoq4-slab-payload-full-sha512-verification";
+        let ontology_ttl = b"@prefix ex: <urn:example:> .";
+        let phi_lease = b"lease-phi-epoch-4";
+
+        let anchor = Aoq4AnchorHeader::for_slab(slab, ontology_ttl, phi_lease);
+        let expected_slab: [u8; 64] = sha512(slab);
+        let expected_ont_full: [u8; 64] = sha512(ontology_ttl);
+        let expected_lease_full: [u8; 64] = sha512(phi_lease);
+
+        assert_eq!(core::mem::size_of_val(&anchor.slab_sha512), 64);
+        assert_eq!(anchor.slab_sha512.len(), 64);
+        assert_eq!(anchor.slab_sha512, expected_slab);
+        assert_ne!(anchor.slab_sha512[32..64], [0u8; 32]);
+
+        assert_eq!(core::mem::size_of_val(&anchor.ontology_anchor_256), 32);
+        assert_eq!(anchor.ontology_anchor_256, expected_ont_full[..32]);
+
+        assert_eq!(core::mem::size_of_val(&anchor.lease_nullifier_256), 32);
+        assert_eq!(anchor.lease_nullifier_256, expected_lease_full[..32]);
+
+        let wire = anchor.encode();
+        assert_eq!(&wire[OFF_SLAB_SHA512..OFF_SLAB_SHA512 + 64], &expected_slab[..]);
+        let decoded = Aoq4AnchorHeader::decode(&wire).expect("valid 128B anchor");
+        assert_eq!(decoded, anchor);
     }
 }

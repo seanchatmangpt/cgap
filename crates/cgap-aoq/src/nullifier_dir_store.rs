@@ -52,9 +52,9 @@ impl NullifierDirStore {
         Ok(Self { dir: dir.to_path_buf() })
     }
 
-    /// Spend a lease. Returns lease_nullifier_256 = SHA-512(phi_lease)[0..32].
+    /// Spend a lease. Returns the full 64-byte SHA-512(phi_lease) digest.
     /// Already spent -> E585; any other io failure -> E586.
-    pub fn spend(&self, phi_lease: &[u8]) -> Result<[u8; 32], NullifierRefusal> {
+    pub fn spend_sha512(&self, phi_lease: &[u8]) -> Result<[u8; 64], NullifierRefusal> {
         let digest = sha512(phi_lease);
         let path = self.dir.join(std::format!("{}.spent", hex(&digest)));
         let mut f = match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -69,6 +69,13 @@ impl NullifierDirStore {
         f.sync_all().map_err(io_fail)?;
         drop(f);
         File::open(&self.dir).and_then(|d| d.sync_all()).map_err(io_fail)?;
+        Ok(digest)
+    }
+
+    /// Spend a lease. Returns lease_nullifier_256 = SHA-512(phi_lease)[0..32].
+    /// Already spent -> E585; any other io failure -> E586.
+    pub fn spend(&self, phi_lease: &[u8]) -> Result<[u8; 32], NullifierRefusal> {
+        let digest = self.spend_sha512(phi_lease)?;
         let mut out = [0u8; 32];
         out.copy_from_slice(&digest[..32]);
         Ok(out)
