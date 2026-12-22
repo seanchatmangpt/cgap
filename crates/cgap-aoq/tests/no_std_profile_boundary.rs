@@ -313,6 +313,11 @@ fn hot_header_roundtrip_and_profile_boundary() {
         Aoq4HotHeader::decode(&unaligned_1855),
         Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
     );
+    let unaligned_1919 = sample_hot_header(PROFILE_CNSA2_PURE_L5, 1919).encode();
+    assert_eq!(
+        Aoq4HotHeader::decode(&unaligned_1919),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
 
     // Reserved flag bit rejected fail-closed.
     assert_eq!(
