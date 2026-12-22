@@ -40,6 +40,9 @@ fn verify_aoq_golden_frame(bytes: &[u8]) -> Result<(), &'static str> {
     if bytes[4..7] != [0x26, 0x12, 0x21] {
         return Err("bad_version_tag");
     }
+    if bytes[7] != 0x00 {
+        return Err("bad_reserved_byte");
+    }
     Ok(())
 }
 
@@ -62,4 +65,25 @@ fn aoq_26_12_21_golden_one_byte_flip_red_witness() {
     let mut mutated_ver = read_golden_bytes();
     mutated_ver[4] ^= 0x01;
     assert_eq!(verify_aoq_golden_frame(&mutated_ver), Err("bad_version_tag"));
+
+    // 1-byte flip red witness on last magic byte (byte 3)
+    let mut mutated_magic_end = read_golden_bytes();
+    mutated_magic_end[3] ^= 0x01;
+    assert_eq!(verify_aoq_golden_frame(&mutated_magic_end), Err("bad_magic"));
+
+    // 1-byte flip red witness on last header/prefix version byte (byte 6)
+    let mut mutated_prefix_end = read_golden_bytes();
+    mutated_prefix_end[6] ^= 0x01;
+    assert_eq!(
+        verify_aoq_golden_frame(&mutated_prefix_end),
+        Err("bad_version_tag")
+    );
+
+    // 1-byte flip red witness on reserved/pad byte 7 (0x00)
+    let mut mutated_reserved = read_golden_bytes();
+    mutated_reserved[7] ^= 0x01;
+    assert_eq!(
+        verify_aoq_golden_frame(&mutated_reserved),
+        Err("bad_reserved_byte")
+    );
 }
