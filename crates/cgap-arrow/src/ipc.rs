@@ -149,6 +149,9 @@ pub fn window_frame_flag(window: &[u8]) -> Option<u8> {
 /// digest covers the flag), which is the only seal order `read_verified`'s
 /// digest gate accepts. `hdr` must be at least 64 bytes.
 pub fn stamp_frame_flag(hdr: &mut [u8], flag: u8) {
+    if hdr.len() < 64 {
+        return;
+    }
     hdr[24] = flag;
     let digest = fnv1a32(&hdr[..0x3C]);
     hdr[0x3C..0x40].copy_from_slice(&digest.to_le_bytes());
@@ -526,7 +529,7 @@ fn parse_meta_with(buf: &[u8], allow_fb: bool) -> Result<ParsedMeta<'_>, IpcErro
         0
     };
     let legacy_span = meta_span == meta_span_for(8) || meta_span == meta_span_for(64);
-    let is_fb = !legacy_span || (raw_magic != MAGIC && raw_magic != AOQ1_MAGIC && raw_magic != 0);
+    let is_fb = raw_magic != MAGIC && raw_magic != AOQ1_MAGIC && raw_magic != 0;
     if !is_fb && !legacy_span {
         // Legacy magic with a non-legacy span: BadMetaSize, unchanged law.
         return Err(IpcError::BadMetaSize {
@@ -673,7 +676,7 @@ fn parse_meta_aoq1(buf: &[u8], meta_span: usize) -> Result<ParsedMeta<'_>, IpcEr
         fb: None,
         meta: MetaHeader {
             magic: AOQ1_MAGIC,
-            version: 2,
+            version: 3,
             flags: epoch,
             schema_digest: [0; 32],
             body_len,

@@ -23,7 +23,7 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-const SRC: &str = include_str!("../src/aoq4_kdf.rs");
+const SRC: &str = include_str!("../../cgap-sha512/src/lib.rs");
 
 #[test]
 fn rfc4231_hmac_sha512_known_answers() {
@@ -95,11 +95,11 @@ struct Layout {
     total: core::ops::Range<usize>,
 }
 
-/// Loaded state: buf = 128 x 0xC3, fill = 77, total = 205, h = mixed chaining.
+/// Loaded state: buf[..77] = 77 x 0xC3, buf[77..] = 51 x 0x00, fill = 77, total = 205, h = mixed chaining.
 fn loaded() -> ManuallyDrop<Sha512> {
     let mut s = ManuallyDrop::new(Sha512::new());
     s.update(&[0xC3u8; 77]);
-    s.update(&[0xC3u8; 51]); // fill hits BLOCK: compress, fill = 0, buf stays full
+    s.update(&[0xC3u8; 51]); // fill hits BLOCK: compress, self.buf.zeroize(), fill = 0
     s.update(&[0xC3u8; 77]); // fill = 77
     s
 }
@@ -114,8 +114,12 @@ fn locate() -> Layout {
     assert_eq!(h.start % core::mem::align_of::<u64>(), 0);
 
     let s = snap(&loaded());
-    let run = (0..=s.len() - 128).filter(|&o| s[o..o + 128].iter().all(|&b| b == 0xC3)).collect::<Vec<_>>();
-    assert_eq!(run.len(), 1, "buf run of 128 x 0xC3 not unique: {run:?}");
+    let run = (0..=s.len() - 128)
+        .filter(|&o| {
+            s[o..o + 77].iter().all(|&b| b == 0xC3) && s[o + 77..o + 128].iter().all(|&b| b == 0)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(run.len(), 1, "buf run of 77 x 0xC3 + 51 x 0x00 not unique: {run:?}");
     let buf = run[0]..run[0] + 128;
     let word = |o: usize| usize::from_le_bytes(s[o..o + 8].try_into().unwrap());
     let fills: Vec<usize> = (0..=s.len() - 8).step_by(8).filter(|&o| word(o) == 77).collect();
@@ -148,7 +152,8 @@ fn sha512_every_secret_field_is_wiped_on_drop_with_undropped_control() {
     for (name, r) in [("h", &l.h), ("buf", &l.buf), ("fill", &l.fill), ("total", &l.total)] {
         assert!(!zero_in(&pre, r), "non-vacuity: field {name} holds secret bytes before drop");
     }
-    assert!(pre[l.buf.clone()].iter().all(|&b| b == 0xC3));
+    assert!(pre[l.buf.start..l.buf.start + 77].iter().all(|&b| b == 0xC3));
+    assert!(pre[l.buf.start + 77..l.buf.end].iter().all(|&b| b == 0));
     // SAFETY: dropped exactly once; storage stays valid under ManuallyDrop.
     unsafe { ManuallyDrop::drop(&mut dropped) };
     let post = snap(&dropped);
@@ -222,16 +227,17 @@ fn fn_span(src: &str, sig: &str) -> Option<(usize, usize)> {
 }
 
 /// (function signature prefix, needle, exact occurrence count inside that function).
-const ENTRIES: [(&str, &str, usize); 14] = [
+const ENTRIES: [(&str, &str, usize); 15] = [
     ("fn compress(", "let mut w = Zeroizing::new(", 1),
     ("fn update(", "let b = Zeroizing::new(self.buf)", 1),
+    ("fn update(", "self.buf.zeroize();", 1),
     ("fn hmac_parts(", "let mut k = Zeroizing::new(", 1),
     ("fn hmac_parts(", "let kd = Zeroizing::new(sha512(key))", 1),
     ("fn hmac_parts(", "let mut ipad = Zeroizing::new(", 1),
     ("fn hmac_parts(", "let mut opad = Zeroizing::new(", 1),
     ("fn hmac_parts(", "let inner_d = Zeroizing::new(", 1),
-    ("fn hmac_parts(", "-> Zeroizing<[u8; 64]>", 1),
-    ("fn hkdf_extract_sha512_z(", "-> Zeroizing<[u8; 64]>", 1),
+    ("fn hmac_parts(", "-> Zeroizing<[u8; HASH_LEN]>", 1),
+    ("fn hkdf_extract_sha512_z(", "-> Zeroizing<[u8; HASH_LEN]>", 1),
     ("fn hkdf_expand_sha512(", "let mut t = Zeroizing::new(", 1),
     ("fn drop(", "self.h.zeroize();", 1),
     ("fn drop(", "self.buf.zeroize();", 1),
@@ -264,7 +270,7 @@ fn plant(src: &str, sig: &str, needle: &str, with: &str) -> String {
 
 #[test]
 fn intermediates_are_declared_zeroizing_per_function_and_every_entry_flips() {
-    assert_eq!(verdict(SRC), Ok(()), "real aoq4_kdf.rs must pass the per-function gate");
+    assert_eq!(verdict(SRC), Ok(()), "real cgap-sha512/src/lib.rs must pass the per-function gate");
     for (sig, needle, _) in ENTRIES {
         // Fault 1: wrapper / wipe call removed.
         let removed = plant(SRC, sig, needle, "/*removed*/");

@@ -112,6 +112,7 @@ impl Sha512 {
             if self.fill == BLOCK {
                 let b = Zeroizing::new(self.buf);
                 compress(&mut self.h, &b[..]);
+                self.buf.zeroize();
                 self.fill = 0;
             }
         }

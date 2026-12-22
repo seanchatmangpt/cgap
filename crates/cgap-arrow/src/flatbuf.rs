@@ -144,10 +144,11 @@ fn follow_pos(buf: &[u8], at: usize) -> Result<usize, FbError> {
     let pos = (at as u64)
         .checked_add(s as u64)
         .ok_or(FbError::BadOffset)?;
-    if pos as usize >= buf.len() {
+    let pos = usize::try_from(pos).map_err(|_| FbError::BadOffset)?;
+    if pos >= buf.len() {
         return Err(FbError::BadOffset);
     }
-    Ok(pos as usize)
+    Ok(pos)
 }
 
 /// A parsed table: its region, the table data position (past the soffset),
@@ -1056,11 +1057,11 @@ impl<'o> Builder<'o> {
     fn string(&mut self, s: &str) -> Result<usize, FbError> {
         // Backwards build: NUL FIRST (lands above the bytes), then the
         // bytes, then the length word -> forward layout [len][bytes][NUL].
-        let _ = self.push(&[0u8]);
-        let _ = self.push_aligned(s.as_bytes())?;
+        self.push(&[0u8])?;
+        self.push_aligned(s.as_bytes())?;
         let mut len = [0u8; 4];
         len.copy_from_slice(&(s.len() as u32).to_le_bytes());
-        let _ = self.push(&len);
+        self.push(&len)?;
         Ok(self.used())
     }
 
@@ -1074,7 +1075,7 @@ impl<'o> Builder<'o> {
         // word is placed).
         let _base = self.push_aligned(&[0u8; 4 * MAX_SLOTS][..4 * n])?;
         let count = (n as u32).to_le_bytes();
-        let _ = self.push(&count);
+        self.push(&count)?;
         let vec_off = self.used();
         for (i, e) in elems[..n].iter().enumerate() {
             let at = self
@@ -1150,11 +1151,11 @@ impl<'o> Builder<'o> {
         let mut head = [0u8; 4];
         head[..2].copy_from_slice(&(vt_bytes as u16).to_le_bytes());
         head[2..].copy_from_slice(&table_size.to_le_bytes());
-        let _ = self.push(&head);
+        self.push(&head)?;
         // Soffset (i32, LE): tref_idx - vt_idx. Layout is [so][head][voffs]
         // (so pushed last), so the vtable sits at tref + 4 => so == -4.
         let so = (-4i32).to_le_bytes();
-        let _ = self.push(&so);
+        self.push(&so)?;
         let u_t = self.used();
         for r in rows[..n].iter() {
             let voff = u_t - r.off_start;
@@ -1181,12 +1182,12 @@ impl<'o> Builder<'o> {
         // after the identifier push).
         let _ = root;
         let u_t = self.used();
-        let _ = self.push_aligned(&IDENT4);
+        self.push_aligned(&IDENT4)?;
         // Region-relative root value: the index of the root table
         // reference = U_f - off(tref), computed AFTER this word's own push
         // (alignment padding between ident and tref shifts the index).
         let mut r = [0u8; 4];
-        let _ = self.push(&r);
+        self.push(&r)?;
         let val = (self.used() - u_t) as u32;
         r.copy_from_slice(&val.to_le_bytes());
         let at = self.head;
