@@ -152,6 +152,14 @@ fn anchor_uses_full_sha512_slab_and_no_legacy_digest_prefix() {
         &expected_slab[..]
     );
     assert_eq!(Aoq4AnchorHeader::decode(&anchor_wire), Ok(anchor));
+    assert_eq!(
+        Aoq4AnchorHeader::decode(&anchor_wire[..ANCHOR_LEN - 1]),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
+    assert_eq!(
+        Aoq4AnchorHeader::decode(&[]),
+        Err(Aoq4Refusal::HeaderOrOpcodeInvalid)
+    );
 }
 
 #[test]
