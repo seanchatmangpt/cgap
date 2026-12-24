@@ -66,3 +66,6 @@ tmp/
 
 # nightly_perf.sh consecutive-SKIP counter (runtime state, never evidence)
 docs/jira/**/perf/.skip-streak
+
+# save pass 2026-12-11: patterns the repo markers imply and no tracked file matches
+.env

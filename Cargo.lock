@@ -210,7 +210,9 @@ dependencies = [
  "cgap-audit",
  "cgap-blake3",
  "cgap-crypto",
+ "cgap-sha512",
  "wire-shm",
+ "zeroize",
 ]
 
 [[package]]
@@ -399,6 +401,13 @@ version = "26.12.5"
 dependencies = [
  "cgap-aoq",
  "cgap-arrow",
+]
+
+[[package]]
+name = "cgap-sha512"
+version = "26.12.5"
+dependencies = [
+ "zeroize",
 ]
 
 [[package]]

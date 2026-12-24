@@ -14,9 +14,14 @@
 // re-registered by AB-7. Disclosed in ab-7-chain-session.md.
 #[cfg(any(feature = "crypto", feature = "pqc"))]
 pub mod aead;
+pub mod bis_export_guard;
+pub mod cbom_17_model;
 pub mod chain;
 pub mod cnsa2_allowlist;
 pub mod codec;
+pub mod cra_art14_sla;
+pub mod dcat_uri_guard;
+pub mod learned_hand_gate;
 pub mod error;
 pub mod generated_aoq_header_layout;
 pub mod header;
